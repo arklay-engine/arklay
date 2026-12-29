@@ -4656,7 +4656,7 @@ mod tests {
         let hidden = over.count();
         let apart = differ(&both.0, &both.1);
         // The body's red triangle over the object's wall, and its wall over
-        // the object's green one: 2807 pixels.
+        // the object's green one: about 2800 pixels.
         assert!(hidden > 2500, "the body hides {hidden} of the object");
         assert!(apart * 4 < hidden, "{apart} pixels apart, {hidden} hidden");
         gpu.retire();
@@ -5301,6 +5301,9 @@ mod tests {
             for mode in 0..4 {
                 framebuffer.psx_tile([60 + 60 * i32::from(mode), 90, 40, 80], mode, 90);
             }
+            // Over the whole frame, as RE2's title flashes.
+            framebuffer.psx_tile([0, 0, 320, 240], 1, 24);
+            framebuffer.psx_tile([0, 0, 320, 240], 3, 40);
             framebuffer.draw_line([0, 200], [319, 180], [255, 255, 0]);
             framebuffer.draw_line([200, 10], [190, 230], [0, 255, 0]);
             framebuffer.fade_to_black_weighted(64);
@@ -5372,13 +5375,17 @@ mod tests {
         let draw = |framebuffer: &mut Framebuffer| {
             framebuffer.fill_rect([0, 0, 320, 240], [30, 60, 90, 255]);
             // A little smaller and a little larger than its texels, cut by
-            // the frame's edge, and mirrored.
+            // the frame's edges, mirrored, and far smaller.
             for (dst, mirror) in [
                 ([10, 10, 31, 29], [false; 2]),
                 ([60, 10, 47, 35], [false; 2]),
                 ([300, 225, 47, 29], [false; 2]),
                 ([10, 100, 47, 29], [true, false]),
                 ([80, 100, 29, 47], [false, true]),
+                ([-9, 60, 47, 29], [false; 2]),
+                ([140, -7, 29, 47], [true, false]),
+                ([140, 100, 9, 7], [false; 2]),
+                ([-3, 150, 11, 7], [true, true]),
             ] {
                 framebuffer.draw_sprites(&mut [render::SpriteDraw::rgba(
                     &image,
