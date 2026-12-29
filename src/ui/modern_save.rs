@@ -435,7 +435,7 @@ type PicturePair = (Arc<Picture>, Arc<Picture>);
 /// The pictures the rows share, loaded once per screen.
 #[derive(Default)]
 struct Art {
-    thumbnails: HashMap<(RoomId, u8), Option<PicturePair>>,
+    thumbnails: HashMap<(String, u8), Option<PicturePair>>,
     faces: Option<Option<Image>>,
 }
 
@@ -443,7 +443,7 @@ impl Art {
     /// The camera the save was made in, in colour and in grey.
     fn thumbnail(&mut self, cx: &UiContext<'_>, file: &SaveFile) -> Option<PicturePair> {
         self.thumbnails
-            .entry((file.room_id(), file.camera))
+            .entry((room3(file), file.camera))
             .or_insert_with(|| {
                 let id = RoomId::parse(&format!("{}0", room3(file))).ok()?;
                 let stem = crate::room::Folder::of(cx.pack, id).cut_stem(usize::from(file.camera));

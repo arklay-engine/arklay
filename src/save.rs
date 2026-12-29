@@ -1061,8 +1061,9 @@ impl SaveFile {
     /// ([`block_bytes_room`]).
     ///
     /// Older saves in RE 2's rooms 610 and 700 have the bytes of its rooms 110
-    /// and 200 and no trailer. The door before is what tells them: 610 and 700
-    /// are entered from stages 6 and 7, and 110 and 200 never are.
+    /// and 200 and no trailer. The door before is what tells them: in the
+    /// original game 610 and 700 are entered from stages 6 and 7, and 110 and
+    /// 200 never are. A save that names no door reads as 110 or 200.
     fn block_bytes(&self) -> RoomId {
         let id = block_bytes_room(self.stage.into(), self.room, self.re2.is_some());
         let late = id.stage_index() != self.stage
