@@ -40,8 +40,9 @@
 -- engine's `joint_skin`), which bends it with its four parts and then draws
 -- it at part 0's size: along the part's own axes, or, for a lash stuck in
 -- the car, along the room's. The draw doesn't scale a tentacle whose root is
--- outside the camera's first zone (`Joint_trans2`'s `Hit_ck_point4`), which isn't
--- modelled: the zones of room 704's cuts cover the car.
+-- outside the camera's first zone (`Joint_trans2`'s `Hit_ck_point4`). The parts'
+-- places follow that; the skin doesn't, but the zones of room 704's cuts cover
+-- the car.
 --
 -- `e:var` and `e:set_var` are the fields of the original's work from
 -- `+0x218` on.

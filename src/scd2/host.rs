@@ -2597,7 +2597,7 @@ impl Re2State {
             let out_of_view = character.be_flg & 0x80000 != 0
                 || view.is_some_and(|view| !view.contains_signed(x, z));
             if character.be_flg & 1 != 0 {
-                zombie.place_by_size(out_of_view, &character.work);
+                zombie.place_by_size(character.id, out_of_view, &character.work);
             }
             zombie.compose_pulled(root);
             let of = crate::zombie2::DrawnBody {

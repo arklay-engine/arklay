@@ -1754,7 +1754,7 @@ fn set_enemy_work(
                 character.work.part_rgb = [player2::DEFAULT_PART_RGB; 32];
                 character.work.added_parts = 0;
                 character.work.held_turns.clear();
-                character.work.lean = Default::default();
+                character.work.lean = [0; 3];
                 character.kage = None;
                 // Its `M`s are the identity, and no joint is turned.
                 if let Some(parts) = &mut character.work.jseq2 {
@@ -5111,6 +5111,34 @@ pub(crate) mod tests {
             (body.work.neck.joint, body.work.neck.folded),
             (Some(3), true)
         );
+        // The draw stretches a body in the cut's view, and one out of it is
+        // composed as its pose has it. Its next run reads the same parts.
+        let whole = |parts: &[Option<player2::Matrix>]| {
+            let y = |part: usize| parts[part].unwrap().t[1];
+            y(1) - y(0)
+        };
+        assert_eq!(whole(&zombie.drawn), -50);
+        body.zombie = Some(zombie);
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![Some(Box::new(body))];
+        // The last draws the body as the one before it did, with the parts a
+        // stopped tick kept from an earlier view.
+        for (near, span) in [(-100, -50), (5000, -100), (-100, -50), (-100, -50)] {
+            let far = near + 200;
+            let body = game.re2.characters.0[0].as_deref_mut().unwrap();
+            body.zombie.as_mut().unwrap().parts.clear();
+            game.re2.shown_view = Some(crate::state::Zone {
+                cam_to: 0,
+                cam_from: 0,
+                corners: [[near, near], [near, far], [far, far], [far, near]],
+            });
+            game.re2.tick_parts_down(None);
+            let body = game.re2.characters.0[0].as_deref().unwrap();
+            let zombie = body.zombie.as_ref().unwrap();
+            assert_eq!(whole(&zombie.drawn), span, "view from {near}");
+            assert_eq!(zombie.parts, zombie.drawn);
+            assert_eq!(body.neck_place(), zombie.drawn[3].map(|neck| neck.t));
+        }
     }
 
     /// `Em_30`, `Em_31` and `Em_33` set `Neck_no` to 3: another's look at one
@@ -10072,6 +10100,7 @@ pub(crate) mod tests {
         template.work.hidden_parts = 0x4;
         template.work.part_rgb[3] = 0x20_2020;
         template.work.added_parts = 0x3FF;
+        template.work.lean = [0, 0, 0x40];
         template.work.held_turns = vec![(2, [[0; 3]; 3])];
         template.work.jseq2 = Some(vec![[[0; 3]; 3]]);
         template.work.neck.turn = [0x80, 0x40];
@@ -10122,6 +10151,7 @@ pub(crate) mod tests {
         assert_eq!(embryo.work.own_view_parts, 0);
         assert_eq!(embryo.work.part_rgb, [player2::DEFAULT_PART_RGB; 32]);
         assert_eq!(embryo.work.added_parts, 0);
+        assert_eq!(embryo.work.lean, [0; 3]);
         assert_eq!(embryo.work.held_turns, []);
         assert!(embryo.kage.is_none(), "its shadow is made anew");
         assert_eq!(embryo.work.rest_turns, []);

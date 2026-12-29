@@ -1894,7 +1894,9 @@ impl Zombie {
     /// out of the cut's view (`Hit_ck_point4`, or its `Be_flg`'s 0x80000)
     /// `Joint_trans2` leaves them to `ko_joint_trans3`, which composes a part
     /// as the pose has it, but for those with 0x8000 or 0x1000 of their own.
-    pub(crate) fn place_by_size(&mut self, out_of_view: bool, work: &player2::Work) {
+    /// `id` is the enemy's: G1 and G2 read their parts as the last draw left
+    /// them from [`Self::parts`].
+    pub(crate) fn place_by_size(&mut self, id: u8, out_of_view: bool, work: &player2::Work) {
         let own = work.own_view_parts | work.own_light_parts;
         let mut moved = false;
         for &(part, [sized, posed]) in &self.placed {
@@ -1904,6 +1906,10 @@ impl Zombie {
         }
         if moved {
             self.redraw(work.hidden_parts);
+        }
+        // Moved or not: a stopped tick draws the body, and doesn't run it.
+        if !self.placed.is_empty() && matches!(id, G1_ID | G2_ID) {
+            self.parts.clone_from(&self.drawn);
         }
     }
 
@@ -3614,7 +3620,8 @@ impl Em<'_, '_, '_> {
         self.oba_ck_em();
         self.sca_ck_em();
         // The parts as this tick's draw leaves them, which the step in's hit
-        // (`Workm` of part 6) and G2's neck (part 3's) read on the next.
+        // (`Workm` of part 6) and G2's neck (part 3's) read on the next. Out of
+        // the cut's view [`Zombie::place_by_size`] has them again.
         self.z.parts = self.drawn_tree().compose(&[]);
     }
 
@@ -6281,7 +6288,7 @@ mod tests {
         let mut work = player2::Work::default();
         let mut x = |out_of_view, own_view_parts| {
             work.own_view_parts = own_view_parts;
-            zombie.place_by_size(out_of_view, &work);
+            zombie.place_by_size(ADULT_ID, out_of_view, &work);
             zombie.drawn_part(1).unwrap().t[0]
         };
         assert_eq!(x(false, 0), 50);

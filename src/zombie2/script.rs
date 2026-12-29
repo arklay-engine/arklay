@@ -1015,6 +1015,7 @@ impl UserData for Api {
             work.part_rgb = [player2::DEFAULT_PART_RGB; 32];
             (work.unseen_parts, work.own_view_parts) = (0, 0);
             work.own_light_parts = 0;
+            work.lean = [0; 3];
             Ok(())
         });
         // One part's `Poly_rgb`.
