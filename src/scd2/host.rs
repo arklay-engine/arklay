@@ -2592,11 +2592,14 @@ impl Re2State {
                     zombie.place_drawn(&character.body, &character.work);
                 }
             }
-            zombie.compose_pulled(root);
             let [x, _, z] = character.body.pos;
             let view = self.shown_view;
             let out_of_view = character.be_flg & 0x80000 != 0
                 || view.is_some_and(|view| !view.contains_signed(x, z));
+            if character.be_flg & 1 != 0 {
+                zombie.place_by_size(out_of_view, &character.work);
+            }
+            zombie.compose_pulled(root);
             let of = crate::zombie2::DrawnBody {
                 slot: slot as u8,
                 be_flg: character.be_flg,

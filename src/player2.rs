@@ -10400,6 +10400,17 @@ impl PoseTree {
         self.root.m
     }
 
+    /// Put a part at `t` on its parent; whether that moves it.
+    pub(crate) fn put(&mut self, part: usize, t: [i32; 3]) -> bool {
+        match self.local.get_mut(part) {
+            Some(Some(local)) if local.t != t => {
+                local.t = t;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// `ko_joint_trans2` for a part with `Be_flg`'s `0x800`: its place on its
     /// parent is scaled `by` (0x1000 the whole of it) before it is composed.
     pub(crate) fn stretch(&mut self, part: usize, by: [i32; 3]) {

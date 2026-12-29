@@ -440,8 +440,7 @@ pub fn player_held(
         .and_then(|character| character.zombie.as_ref())
         .and_then(|zombie| zombie.g3_grip());
     let work0 = work0_place(&game.re2.characters.0);
-    let splayer =
-        splayer_work(&game.re2).map_or([0; 2], |partner| [partner.pos[0], partner.pos[2]]);
+    let splayer = splayer_place(&game.re2);
     let re2 = &mut game.re2;
     let mut held = player2::Held {
         holder,
@@ -1755,6 +1754,7 @@ fn set_enemy_work(
                 character.work.part_rgb = [player2::DEFAULT_PART_RGB; 32];
                 character.work.added_parts = 0;
                 character.work.held_turns.clear();
+                character.work.lean = Default::default();
                 character.kage = None;
                 // Its `M`s are the identity, and no joint is turned.
                 if let Some(parts) = &mut character.work.jseq2 {
@@ -3102,6 +3102,12 @@ fn splayer_work(re2: &crate::scd2::host::Re2State) -> Option<crate::zombie2::Spl
         life: partner.partner.as_deref().map_or(0, |words| words.life),
         saved_life: re2.partner_life,
     })
+}
+
+/// `splayer_work`'s `Pos_x` and `Pos_z`. With nobody in it `Set_room` has it
+/// at a work of its own (`0x98E544`), which stands at 0, 0.
+fn splayer_place(re2: &crate::scd2::host::Re2State) -> [i32; 2] {
+    splayer_work(re2).map_or([0; 2], |partner| [partner.pos[0], partner.pos[2]])
 }
 
 /// What an enemy's tick left in `splayer_work` goes back to it.
@@ -7175,6 +7181,23 @@ pub(crate) mod tests {
             assert_ne!(player.pos, [-400, 0, 0], "slot {slot} pushes");
             assert_eq!(game.re2.player.at_em_flg, bit, "slot {slot}");
         }
+    }
+
+    /// Who stands in `splayer_work`, not the player nor an enemy, and the
+    /// origin with nobody there.
+    #[test]
+    fn a_held_player_knows_where_the_partner_stands() {
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![None; SPLAYER_SLOT + 1];
+        let at = |pos| {
+            let mut body = sherry(0x400);
+            body.body.pos = pos;
+            Some(Box::new(body))
+        };
+        game.re2.characters.0[0] = at([7, 8, 9]);
+        assert_eq!(splayer_place(&game.re2), [0, 0]);
+        game.re2.characters.0[SPLAYER_SLOT] = at([-1200, -5400, 3400]);
+        assert_eq!(splayer_place(&game.re2), [-1200, 3400]);
     }
 
     /// A spider's bite on the partner (`FUN_00473100` with 1): 20 off her

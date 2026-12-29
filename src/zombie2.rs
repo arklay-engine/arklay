@@ -1191,6 +1191,9 @@ pub struct Zombie {
     /// for a part with `Be_flg`'s `0x800`: by its parent's `Size_x`,
     /// `Size_y` and `Size_z`, 0x1000 the whole of it), and by what.
     pub(crate) stretch: Vec<(u8, [i32; 3])>,
+    /// Those parts of [`Self::pose_tree`], with where they are on their
+    /// parents scaled and unscaled ([`Self::place_by_size`]).
+    placed: Vec<(u8, [[i32; 3]; 2])>,
     /// The parts' own sizes, and which of them the draw reads.
     pub sizes: PartSizes,
     /// The parts a draw has sent to `MarniSortEmdGallery`, which fills their
@@ -1360,6 +1363,7 @@ impl Zombie {
         self.running.clear();
         self.sizes = PartSizes::default();
         self.pose_tree = self.rest.clone();
+        self.placed.clear();
         self.drawn.clear();
         self.last_draw.clear();
         self.shadow_half = None;
@@ -1883,6 +1887,23 @@ impl Zombie {
                 self.drawn.resize(part + 1, None);
             }
             self.drawn[part] = Some(matrix);
+        }
+    }
+
+    /// The draw's place for the parts their parents' sizes move. With the body
+    /// out of the cut's view (`Hit_ck_point4`, or its `Be_flg`'s 0x80000)
+    /// `Joint_trans2` leaves them to `ko_joint_trans3`, which composes a part
+    /// as the pose has it, but for those with 0x8000 or 0x1000 of their own.
+    pub(crate) fn place_by_size(&mut self, out_of_view: bool, work: &player2::Work) {
+        let own = work.own_view_parts | work.own_light_parts;
+        let mut moved = false;
+        for &(part, [sized, posed]) in &self.placed {
+            let by_pose = out_of_view && own & 1_u32.checked_shl(part.into()).unwrap_or(0) == 0;
+            let t = if by_pose { posed } else { sized };
+            moved |= self.pose_tree.put(usize::from(part), t);
+        }
+        if moved {
+            self.redraw(work.hidden_parts);
         }
     }
 
@@ -3197,6 +3218,7 @@ pub fn em_zombie(
     } else {
         em.run();
     }
+    em.z.placed = em.sized_places();
     em.z.pose_tree = em.drawn_tree();
     let hidden = em.mover.work.hidden_parts;
     em.z.redraw(hidden);
@@ -3594,6 +3616,21 @@ impl Em<'_, '_, '_> {
         // The parts as this tick's draw leaves them, which the step in's hit
         // (`Workm` of part 6) and G2's neck (part 3's) read on the next.
         self.z.parts = self.drawn_tree().compose(&[]);
+    }
+
+    /// The parts [`Self::drawn_tree`] scales the place of: scaled, and as the
+    /// pose has them.
+    fn sized_places(&self) -> Vec<(u8, [[i32; 3]; 2])> {
+        let stretches = self.z.stretches(&self.mover.tick.skeleton.children);
+        if stretches.is_empty() {
+            return Vec::new();
+        }
+        let (tree, posed) = (self.drawn_tree(), self.mover.pose_tree([[0; 3]; 3]));
+        let place = |(part, _): &(u8, _)| {
+            let at = |tree: &player2::PoseTree| tree.local(usize::from(*part)).map(|m| m.t);
+            Some((*part, [at(&tree)?, at(&posed)?]))
+        };
+        stretches.iter().filter_map(place).collect()
     }
 
     /// The pose as the draw places it: turned as the body is drawn, its parts
@@ -6230,6 +6267,28 @@ mod tests {
         assert_eq!(adult_box_width(0), 800);
         assert_eq!(adult_box_width(1), 797);
         assert_eq!(adult_box_width(167), 800 - 501);
+    }
+
+    /// A part placed by its parent's size is so placed only by the draw of a
+    /// body in the cut's view, or of a part with a view test of its own.
+    #[test]
+    fn a_body_out_of_view_has_its_parts_where_the_pose_does() {
+        let mut zombie = Zombie {
+            pose_tree: player2::PoseTree::chain(2),
+            placed: vec![(1, [[50, 0, 0], [100, 0, 0]])],
+            ..Zombie::default()
+        };
+        let mut work = player2::Work::default();
+        let mut x = |out_of_view, own_view_parts| {
+            work.own_view_parts = own_view_parts;
+            zombie.place_by_size(out_of_view, &work);
+            zombie.drawn_part(1).unwrap().t[0]
+        };
+        assert_eq!(x(false, 0), 50);
+        assert_eq!(x(true, 0), 100);
+        assert_eq!(x(true, 1 << 1), 50);
+        assert_eq!(x(true, 1), 100);
+        assert_eq!(x(false, 0), 50);
     }
 
     /// A body being born has its parts drawn nearer than its pose says: the
