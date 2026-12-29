@@ -22759,14 +22759,25 @@ struct MaskCache {
 /// `Load_bg_mask` (`0x440040`) run it: `light` added to each colour, a
 /// channel of the original's five bits widened with ones. A clear texel stays
 /// clear. Art finer than five bits moves by as much.
-fn add_light(image: &mut Image, light: [u8; 3]) {
+///
+/// `picture` is a background and not a mask page. A background is on screen
+/// as its file has it, five bits over three clear ones, until `Bg_colorize`
+/// makes it a texture of five bits a channel: that one's colours are on screen
+/// widened with ones, so its red and blue change too.
+fn add_light(image: &mut Image, light: [u8; 3], picture: bool) {
+    let wide = |five: u32| if five == 0 { 0 } else { five << 3 | 7 };
+    let page = |five: u32| five << 3 | five >> 2;
     let table = light.map(|add| {
         std::array::from_fn::<u8, 256, _>(|value| {
-            let five = value as u32 >> 3;
-            let wide = if five == 0 { 0 } else { five << 3 | 7 };
-            let lit = (wide + u32::from(add)).min(255) >> 3;
-            let shown = |five: u32| five << 3 | five >> 2;
-            (value as u32 + shown(lit) - shown(five)).min(255) as u8
+            let value = value as u32;
+            let five = value >> 3;
+            let lit = (wide(five) + u32::from(add)).min(255) >> 3;
+            let (from, to) = if picture {
+                (five << 3, wide(lit))
+            } else {
+                (page(five), page(lit))
+            };
+            (value + to).saturating_sub(from).min(255) as u8
         })
     });
     for texel in image.rgba.as_chunks_mut::<4>().0 {
@@ -22792,7 +22803,7 @@ impl MaskCache {
         let key = (id, cut.index, light);
         if self.lit.as_ref().is_none_or(|(lit, _)| *lit != key) {
             let mut image = cut.background.clone()?;
-            add_light(&mut image, light);
+            add_light(&mut image, light, true);
             self.lit = Some((key, Arc::new(image)));
         }
         self.lit.as_ref().map(|(_, image)| Arc::clone(image))
@@ -22837,7 +22848,7 @@ impl MaskCache {
                     {
                         Ok(mut image) => {
                             if light != [0; 3] {
-                                add_light(&mut image, light);
+                                add_light(&mut image, light, false);
                             }
                             self.pages.insert(key, image);
                         }
@@ -30630,7 +30641,7 @@ mod tests {
         // The same page under a light is another, and the plain one stays.
         let green = [0, 0x10, 0];
         let mut lit = plain.clone();
-        add_light(&mut lit, green);
+        add_light(&mut lit, green, false);
         assert!(lit != plain);
         assert!(masks.page_for(&pack, id, 0, green) == Some(&lit));
         assert!(masks.page_for(&pack, id, 0, [0; 3]) == Some(&plain));
@@ -39507,10 +39518,10 @@ proc main_00 { evt_end(0); }",
         assert_eq!(corner, [0, 0, 0, 255]);
         assert!(red > 40 && green > 0x10, "{red} {green}");
         let (corner, lit_red, lit_green) = seen(0x10, true);
-        assert_eq!(corner, [0, 0x10, 0, 255]);
+        assert_eq!(corner, [0, 0x17, 0, 255]);
         assert!(lit_red < red - red / 10, "{lit_red} of {red}");
         assert_eq!(lit_green, green);
-        assert_eq!(seen(0x41, true), ([0, 0x10, 0, 255], red, green));
+        assert_eq!(seen(0x41, true), ([0, 0x17, 0, 255], red, green));
     }
 
     /// The lab's light takes red and blue off every part of the player but a
@@ -39589,7 +39600,7 @@ proc main_00 { evt_end(0); }",
     #[test]
     fn a_light_adds_to_a_pictures_five_bit_colours() {
         let five = |value: u8| value << 3 | value >> 2;
-        let mut image = Image {
+        let mut page = Image {
             width: 5,
             height: 1,
             rgba: [
@@ -39602,7 +39613,7 @@ proc main_00 { evt_end(0); }",
             ]
             .concat(),
         };
-        add_light(&mut image, [0, 0x10, 0]);
+        add_light(&mut page, [0, 0x10, 0], false);
         let expected = [
             [0, five(2), 0, 255],
             [five(4), five(11), five(31), 255],
@@ -39610,7 +39621,27 @@ proc main_00 { evt_end(0); }",
             [0, 0, 0, 0],
             [1, five(11) + 1, 2, 255],
         ];
-        assert_eq!(image.rgba, expected.concat());
+        assert_eq!(page.rgba, expected.concat());
+
+        // A background's five bits are over clear ones before, and over set
+        // ones after, but for black's.
+        let mut picture = Image {
+            width: 3,
+            height: 1,
+            rgba: [
+                [0, 0, 0, 255],
+                [4 << 3, 9 << 3, 31 << 3, 255],
+                [1 << 3, 30 << 3, 0, 255],
+            ]
+            .concat(),
+        };
+        add_light(&mut picture, [0, 0x10, 0], true);
+        let expected = [
+            [0, 2 << 3 | 7, 0, 255],
+            [4 << 3 | 7, 11 << 3 | 7, 255, 255],
+            [1 << 3 | 7, 255, 0, 255],
+        ];
+        assert_eq!(picture.rgba, expected.concat());
     }
 
     #[test]
