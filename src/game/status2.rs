@@ -1075,6 +1075,14 @@ impl GameState {
         }
     }
 
+    /// `St_exit`'s `Status_flg |= 1` (`0x501FC6`): with a count in the held
+    /// slot, whatever holds it, the next reload drops a magazine.
+    pub fn fit_re2_magazine(&mut self) {
+        if self.re2_weapon().rounds != 0 {
+            self.re2.player.fit_magazine();
+        }
+    }
+
     /// The close's ticks, while the screen fades out: the page's routines
     /// run until the screen's task reaches its exit.
     pub fn tick_re2_items_close(&mut self) {
@@ -1439,6 +1447,8 @@ impl GameState {
                     .min(super::RE2_MAX_HEALTH);
                 let health = *health;
                 self.set_health_copy(health);
+                // `0x4F8842`: the next blow under 0 is forgiven again.
+                self.re2.player.near_death = false;
                 page.goto(2);
             }
             _ => {}

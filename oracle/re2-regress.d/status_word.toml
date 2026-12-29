@@ -1,0 +1,47 @@
+# What the player's `Status_flg` keeps (`+0x154`): `Set_room` (`0x4DE961`) clears only the 0x0600 of the object they stand on, and
+# only `Player_set` starts it over, so its other bits go through a door.
+
+# The near-death reprieve (0x1000): `Pl_life_down` (`0x4DCA40`) forgives the first blow that leaves -1 to -14, and a heal
+# (`St_com_use_equip`, `0x4F8842`) gives that back. 15 life, a bite of 20 forgiven, a green herb, and three more bites from 50:
+# the last is forgiven too
+[[run]]
+name = "near_death_herb_118"
+room = "118"
+sound = false
+ticks = 2000
+input = "near_death_herb_118.txt"
+input_shift = 344
+setup = { pos = [-24617, 0, -24996], angle = 1024, health = 15, rnd = 6114, camera = 0, items = [[0, 2, 18], [1, 1, 1], [2, 38, 1]], equip = 2 }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,fgstat"
+expect = "match"
+requires = ["p.hp == 0", "p.hp == 50"]
+record = "--warp 118:-24617:0:-24996:1024 --life 15 --give 2:38:1"
+
+# And no door does: a crow's peck of 5 forgiven at 3 life, to 116 and back, and the next peck kills
+[[run]]
+name = "near_death_door_109"
+room = "109"
+sound = false
+ticks = 1100
+input = "near_death_door_109.txt"
+input_shift = 344
+setup = { pos = [-14000, 0, -25290], angle = 0, health = 3, rnd = 6114, items = [[0, 2, 18], [1, 1, 1]], equip = 2, flags = [[1, 1]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,fgstat"
+expect = "match"
+requires = ["p.hp == 0", "p.hp < 0", "room == 1:22"]
+record = "--warp 109:-14000:0:-25290:0 --life 3 --flag 1:1"
+
+# The magazine (0x0001): the gun emptied in 102 and reloaded in 118 drops the one it came in with (`pl_mv05_w1_t4`, `0x4D6B20`),
+# whose bounce draws `Rnd`
+[[run]]
+name = "reload_door_102"
+room = "102"
+sound = false
+ticks = 720
+input = "reload_door_102.txt"
+input_shift = 344
+setup = { pos = [-25067, 0, 15229], angle = 2048, health = 200, rnd = 6114, camera = 0, items = [[0, 2, 1], [1, 1, 1], [2, 20, 30]], equip = 2 }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,esp,fgstat"
+expect = "match"
+requires = ["room == 1:24", "inv has 2:0", "inv has 2:18", "mot[0] == 4"]
+record = "--no-enemies --warp 102:-25067:0:15229:2048 --life 200 --give 0:2:1 --give 2:20:30"

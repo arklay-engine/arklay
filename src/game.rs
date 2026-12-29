@@ -10296,6 +10296,7 @@ impl GameState {
         // room's view again (`BYTE_0098f07b`, `Movie_set(2)`).
         if get.phase == Re2ItemGetPhase::Close && get.ticks == ITEM_GET_UNCUT_TICK {
             self.re2.bg_load = true;
+            self.fit_re2_magazine();
         }
         // `Status`'s Konami code, on the ticks its task runs the window.
         let task = match get.phase {
@@ -14102,6 +14103,40 @@ mod tests {
         assert_eq!(state.message_flags, MESSAGE_FLAGS_INITIAL);
         state.show_message(0, 0);
         assert!(!state.message_locks_controls());
+    }
+
+    /// The get-item window closes through `St_exit` too, whose `Status_flg |=
+    /// 1` for a gun with rounds in it comes with the room's view.
+    #[test]
+    fn the_item_windows_close_fits_the_held_guns_magazine() {
+        for (rounds, status) in [(0, 0), (18, 1)] {
+            let mut state = game();
+            state.is_re2_room = true;
+            state.inventory = vec![InventoryItem {
+                id: 2,
+                quantity: rounds,
+            }];
+            state.set_equipped(Some(2));
+            state.open_re2_item_get(RoomAction {
+                slot: 0,
+                kind: RoomActionKind::Item,
+                zone: [0; 4],
+                sce: 2,
+                handler: 0,
+                flags: 0,
+                params: [0x26, 1, 0, 0, 0, 0, 0, 0],
+                item_data: None,
+                room_items_flag: 0xFF,
+                reach_animation: false,
+            });
+            let get = state.re2_item_get.as_mut().unwrap();
+            get.phase = Re2ItemGetPhase::Close;
+            get.ticks = ITEM_GET_UNCUT_TICK - 2;
+            state.tick_re2_item_get(status2::Input::default());
+            assert_eq!(state.re2.player.status_flg, 0);
+            state.tick_re2_item_get(status2::Input::default());
+            assert_eq!(state.re2.player.status_flg, status, "{rounds} rounds");
+        }
     }
 
     #[test]

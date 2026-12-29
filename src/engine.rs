@@ -9967,6 +9967,7 @@ impl GameSession {
             self.game.re2.bg_load = true;
             self.game.exit_re2_key_map();
             self.game.put_down_re2_equip();
+            self.game.fit_re2_magazine();
             // The item box's always ends in `Pl_weapon_ch` (`DWORD_00691f70`
             // 1), the others' only with another weapon in the hand.
             if self.game.re2_box.is_some() {
@@ -24056,8 +24057,12 @@ fn run_re2_init(
         game.re2.music.enter_room(word, place);
     }
     game.re2.effects.enter_room(std::sync::Arc::clone(effects));
-    let loaded = game.re2_weapon().loaded;
-    game.re2.player.enter_room(loaded);
+    // `Player_set`, a start's or a load's: a door leaves the player's work,
+    // but for a change of character, whose own is in `set_room_change`.
+    if door_spd.is_none() {
+        let loaded = game.re2_weapon().loaded;
+        game.re2.player.player_set(loaded);
+    }
     // `FG_STATUS_PLAYER` and `FG_STATUS_SCENARIO`.
     let character = game.id.player_flag & 1;
     let scenario = u8::from(game.re2.scenario_b);
@@ -60273,6 +60278,38 @@ proc main_00 { evt_end(0); }",
         assert_eq!(game.re2.player.dest, [-253, -7842]);
     }
 
+    /// A door leaves `Status_flg` and the near-death reprieve in it, whatever
+    /// is in the gun, and a start (`Player_set`) doesn't.
+    #[test]
+    fn a_door_keeps_the_status_word_a_start_clears() {
+        for (door, rounds, kept) in [
+            (true, 0, (0x8001, true)),
+            (true, 18, (0x8001, true)),
+            (false, 0, (0, false)),
+            (false, 18, (1, false)),
+        ] {
+            let mut game = game::GameState {
+                inventory: vec![game::InventoryItem {
+                    id: 2,
+                    quantity: rounds,
+                }],
+                ..game::GameState::default()
+            };
+            game.set_equipped(Some(2));
+            game.re2.player.status_flg = 0x8601;
+            game.re2.player.near_death = true;
+            game.re2.door_spd = door.then_some([0; 3]);
+            let mut vm = crate::scd2::vm::Vm::new(&crate::scd2::Scripts::default());
+            run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
+            let player = &game.re2.player;
+            assert_eq!(
+                (player.status_flg, player.near_death),
+                kept,
+                "door {door}, {rounds} rounds"
+            );
+        }
+    }
+
     /// `Set_room`'s `Player_move` turns the barrel the last room left once: a
     /// door sets nothing up again. A start does (`Player_set`), and so does a
     /// room with a mirror after its scripts (`Sce_mirror_init`).
@@ -60324,6 +60361,7 @@ proc main_00 { evt_end(0); }",
             }
             assert_eq!(session.game.re2_box.is_some(), boxed);
             session.game.re2.player.barrel = Some(launcher().going(3));
+            session.game.re2.player.status_flg = 0;
             session.re2_status_close = Some(0);
             while session.re2_status_close.is_some() {
                 re2_tick(&mut session, &pack, UiInput::default());
@@ -60331,6 +60369,8 @@ proc main_00 { evt_end(0); }",
             let kept = launcher().going(if boxed { 0 } else { 4 });
             assert_eq!(session.game.equipped_weapon_id, 9);
             assert_eq!(session.game.re2.player.barrel, Some(kept), "box {boxed}");
+            // Both raise `Status_flg`'s 1 for a gun with rounds in it.
+            assert_eq!(session.game.re2.player.status_flg, 1, "box {boxed}");
         }
     }
 
