@@ -990,11 +990,23 @@ pub(in crate::ui::lua_screen) fn add_methods<'a, M: UserDataMethods<Api<'a>>>(me
             if colours.is_some_and(|colours| colours.iter().all(Option::is_none)) {
                 return Ok(());
             }
-            let draw = |framebuffer: &mut Framebuffer| match (art, &colours) {
+            let paint = |framebuffer: &mut Framebuffer, dst| match (art, &colours) {
                 (Artwork::Indexed(texture), Some(colours)) => {
                     framebuffer.draw_indexed_sprite_lut(texture, src, dst, colours, mixed);
                 }
                 _ => framebuffer.draw_page_sprite_scaled(art, src, dst, row, 255, tint, mixed),
+            };
+            // One not drawn at its own size takes its texels on the display,
+            // as a weighted one does by itself.
+            let in_place = (sw, sh) == (dw, dh) || matches!(mixed, SpriteBlend::Alpha(_));
+            let draw = |framebuffer: &mut Framebuffer| {
+                if in_place {
+                    return paint(framebuffer, dst);
+                }
+                framebuffer.with_display(|display| {
+                    let scale = display.scale as i32;
+                    paint(display, dst.map(|side| side * scale));
+                });
             };
             if matches!(blend, SpriteBlend::Alpha(_)) {
                 draw(framebuffer);

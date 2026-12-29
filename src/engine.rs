@@ -11197,7 +11197,11 @@ impl GameSession {
         }
         let half = render::SpriteBlend::Alpha(crate::die2::QUEUED_ALPHA);
         drawn.extend(text.draw(sheet).into_iter().map(|layer| (layer, half)));
-        // Each is blended on the 640 x 480 display, which then halves.
+        if drawn.is_empty() {
+            return;
+        }
+        // Each is blended on the 640 x 480 display, which is then halved. (The
+        // GPU renderer's list samples each once to a pixel.)
         let [across, down] = crate::die2::SCREEN.map(|side| side as i32);
         self.framebuffer.with_display(|display| {
             let scale = display.scale as i32;

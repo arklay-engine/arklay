@@ -1409,6 +1409,7 @@ api:page_sprite_modulated(sheet, 0, 0, 64, 1, 10, 27, 64, 1, 0, { 999, -5, 0x80 
 api:page_sprite_modulated(sheet, 0, 0, 64, 1, 10, 28, 64, 1, 9, nil, "bits")
 api:page_sprite_modulated(sheet, 0, 0, 64, 1, 10, 30, 64, 1, 1, { 0x40, 0x80, 0x80 }, "seven", "variant")
 api:page_sprite_modulated(sheet, 0, 0, 64, 1, 10, 31, 64, 1, 1, nil, "seven", "add")
+api:page_sprite_modulated(sheet, 20, 0, 3, 1, 10, 33, 2, 1, 0)
 api:page_sprite_modulated(sheet, 0, 0, 64, 0, 10, 28, 64, 1, 0)
 api:page_sprite_modulated(sheet, 0, 0, 64, 1, 10, 28, 0, 1, 0)
 for _, bad in ipairs({
@@ -1483,6 +1484,9 @@ end
     assert_eq!(pixel(2, 26), [16, 0, 0]);
     assert_eq!(pixel(32 + 20, 27), [165, 0, 0]);
     assert_eq!(pixel(20, 28), [8, 0, 0]);
+    // Three texels (164, 172 and 180) on two pixels are four of the 640 x 480
+    // display's: the first, the second twice and the third.
+    assert_eq!([0, 1].map(|x| pixel(x, 33)), [[168, 0, 0], [176, 0, 0]]);
 
     // An HD replacement of the page is drawn in its own colours instead,
     // under twice the colour as a tint.
@@ -1512,7 +1516,9 @@ end
         .collect();
     assert_eq!(
         kinds,
-        [false, false, false, false, false, true, false, true, true]
+        [
+            false, false, false, false, false, true, false, true, true, false
+        ]
     );
     assert_eq!(quads[5].dst, [10.0, 25.0, 74.0, 26.0]);
     assert_eq!(quads[5].colour, [1.0; 3]);
@@ -1529,7 +1535,7 @@ end
             matches!(item.kind, Kind::Art(_) | Kind::Recoloured(_))
         })
         .collect();
-    assert_eq!(items.len(), 9);
+    assert_eq!(items.len(), 10);
     let blend = |at: usize| {
         let flags = items[at].map.flags;
         assert_ne!(flags & crate::draw2d::MASKED, 0, "{at}");

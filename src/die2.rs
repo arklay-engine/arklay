@@ -1036,7 +1036,6 @@ impl DieText {
             .enumerate()
             .rev()
             .filter_map(|(layer, row)| {
-                let mut image = clear_screen();
                 let step = count - row.start;
                 if step < 0 {
                     return None;
@@ -1055,6 +1054,7 @@ impl DieText {
                         red = left * 12 / 4;
                     }
                 }
+                let mut image = clear_screen();
                 for strip in 0..8 {
                     let column = strip * 2;
                     let corner = |column: usize, row_: usize, lower: bool| {
@@ -1210,7 +1210,10 @@ fn vertex_light(channel: f32) -> f32 {
 }
 
 /// One triangle of a blood strip: the sheet's texel under the strip's red
-/// alone (`r0`; its green and blue are 0), over what the layer has.
+/// alone (`r0`; its green and blue are 0), over what the layer has. A display
+/// pixel's centre is on whole coordinates, as Direct3D has it: these packets
+/// (`FUN_0040AB60`, and `FUN_0040A830` for the text's) hand it their corners
+/// without the half pixel the sprites' take off.
 fn blood_triangle(image: &mut Image, sheet: &Image, corners: [Corner; 3]) {
     let [a, b, c] = corners.map(|corner| corner.at);
     let area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
@@ -1229,7 +1232,7 @@ fn blood_triangle(image: &mut Image, sheet: &Image, corners: [Corner; 3]) {
     let whole = area as f32;
     for y in top..=bottom {
         for x in left..=right {
-            let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+            let (px, py) = (x as f32, y as f32);
             let edge = |from: [i32; 2], to: [i32; 2]| {
                 (to[0] - from[0]) as f32 * (py - from[1] as f32)
                     - (to[1] - from[1]) as f32 * (px - from[0] as f32)
@@ -1270,12 +1273,12 @@ struct Corner {
 
 /// One triangle of the mesh, each pixel on the first of `images` that has
 /// nothing there. A pixel on an edge two triangles share goes to one of them,
-/// so that the blend shows no seams.
+/// so that the blend shows no seams. Its centre is where [`blood_triangle`]
+/// has it.
 fn text_triangle(images: &mut Vec<Image>, sheet: &Image, corners: [Corner; 3]) {
     let [a, b, c] = corners.map(|corner| corner.at);
     let edge = |from: [i32; 2], to: [i32; 2], x: i32, y: i32| {
-        (to[0] - from[0]) * (2 * y + 1 - 2 * from[1])
-            - (to[1] - from[1]) * (2 * x + 1 - 2 * from[0])
+        (to[0] - from[0]) * (y - from[1]) - (to[1] - from[1]) * (x - from[0])
     };
     let area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
     if area == 0 {
@@ -1296,7 +1299,7 @@ fn text_triangle(images: &mut Vec<Image>, sheet: &Image, corners: [Corner; 3]) {
         dy > 0 || (dy == 0 && dx < 0)
     };
     let edges = [(b, c), (c, a), (a, b)];
-    let whole = 2.0 * area as f32;
+    let whole = area as f32;
     for y in top..=bottom {
         for x in left..=right {
             let weights = edges.map(|(from, to)| sign * edge(from, to, x, y));

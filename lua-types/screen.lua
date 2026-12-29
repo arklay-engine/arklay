@@ -1075,7 +1075,9 @@ function ScreenApi:picture_sprite_scaled(picture, sx, sy, sw, sh, dx, dy, dw, dh
 function ScreenApi:page_sprite_scaled(page, sx, sy, sw, sh, dx, dy, dw, dh, clut, scale, tint, blend) end
 
 ---*Draw only.* A page region through CLUT row `clut` as RE 2's PC version
----draws a sprite. Each channel of an indexed page's texel is multiplied by
+---draws a sprite; one drawn at another size than its texels takes them on
+---that version's 640 x 480 display, so a pixel here is the mean of four (the
+---GPU renderer samples it once to a pixel). Each channel of an indexed page's texel is multiplied by
 ---twice the colour's (capped at 255) over 255 and rounded, so `0x80` is the
 ---texel as it is, less dims it and more does nothing. `widen` names how that version
 ---made the page's 15-bit colours 8-bit, which differs from sheet to sheet:

@@ -1993,10 +1993,21 @@ impl Framebuffer {
             }
             return;
         }
+        // On RE 2's display a pixel shows the texel its centre is on
+        // (`FUN_0040E6E0` takes half a pixel off the corners), the one before
+        // where it is between two.
+        let on_display = self.scale != 1;
+        let offset = |at: i32, dst: i32, src_n: i32, dst_n: i32| {
+            let (at, src_n) = (i64::from(at) - i64::from(dst), i64::from(src_n));
+            let dst_n = i64::from(dst_n);
+            i32::try_from(if on_display {
+                ((2 * at + 1) * src_n - 1) / (2 * dst_n)
+            } else {
+                at * src_n / dst_n
+            })
+        };
         for y in start_y..end_y {
-            let Ok(offset_y) = i32::try_from(
-                (i64::from(y) - i64::from(dst_y)) * i64::from(src_h) / i64::from(dst_h),
-            ) else {
+            let Ok(offset_y) = offset(y, dst_y, src_h, dst_h) else {
                 continue;
             };
             let tex_y = if mirror[1] {
@@ -2005,9 +2016,7 @@ impl Framebuffer {
                 src_y + offset_y
             };
             for x in start_x..end_x {
-                let Ok(offset_x) = i32::try_from(
-                    (i64::from(x) - i64::from(dst_x)) * i64::from(src_w) / i64::from(dst_w),
-                ) else {
+                let Ok(offset_x) = offset(x, dst_x, src_w, dst_w) else {
                     continue;
                 };
                 let tex_x = if mirror[0] {
