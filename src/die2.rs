@@ -1209,6 +1209,14 @@ fn vertex_light(channel: f32) -> f32 {
     (channel * 2.0).min(255.0) / 255.0
 }
 
+/// Whether a pixel whose centre is on the edge `from` to `to` of a triangle is
+/// the triangle's, as Direct3D has it: on a left or a top edge it is. `sign` is
+/// that of the triangle's area, so that an edge runs clockwise.
+fn owns_edge(sign: i32, from: [i32; 2], to: [i32; 2]) -> bool {
+    let (dx, dy) = ((to[0] - from[0]) * sign, (to[1] - from[1]) * sign);
+    dy < 0 || (dy == 0 && dx > 0)
+}
+
 /// One triangle of a blood strip: the sheet's texel under the strip's red
 /// alone (`r0`; its green and blue are 0), over what the layer has. A display
 /// pixel's centre is on whole coordinates, as Direct3D has it: these packets
@@ -1229,16 +1237,22 @@ fn blood_triangle(image: &mut Image, sheet: &Image, corners: [Corner; 3]) {
         a[1].min(b[1]).min(c[1]).max(0),
         a[1].max(b[1]).max(c[1]).min(height - 1),
     );
+    let edges = [(b, c), (c, a), (a, b)];
+    let owned = edges.map(|(from, to)| owns_edge(area.signum(), from, to));
     let whole = area as f32;
     for y in top..=bottom {
         for x in left..=right {
             let (px, py) = (x as f32, y as f32);
-            let edge = |from: [i32; 2], to: [i32; 2]| {
-                (to[0] - from[0]) as f32 * (py - from[1] as f32)
-                    - (to[1] - from[1]) as f32 * (px - from[0] as f32)
-            };
-            let weights = [edge(b, c), edge(c, a), edge(a, b)].map(|w| w / whole);
-            if weights.iter().any(|&w| w < 0.0) {
+            let weights = edges.map(|(from, to)| {
+                ((to[0] - from[0]) as f32 * (py - from[1] as f32)
+                    - (to[1] - from[1]) as f32 * (px - from[0] as f32))
+                    / whole
+            });
+            if !weights
+                .iter()
+                .zip(owned)
+                .all(|(&weight, owned)| weight > 0.0 || (weight == 0.0 && owned))
+            {
                 continue;
             }
             let mix = |value: fn(&Corner) -> f32| {
@@ -1294,20 +1308,14 @@ fn text_triangle(images: &mut Vec<Image>, sheet: &Image, corners: [Corner; 3]) {
         a[1].min(b[1]).min(c[1]).max(0),
         a[1].max(b[1]).max(c[1]).min(height - 1),
     );
-    let owns = |from: [i32; 2], to: [i32; 2]| {
-        let (dx, dy) = ((to[0] - from[0]) * sign, (to[1] - from[1]) * sign);
-        dy > 0 || (dy == 0 && dx < 0)
-    };
     let edges = [(b, c), (c, a), (a, b)];
     let whole = area as f32;
     for y in top..=bottom {
         for x in left..=right {
             let weights = edges.map(|(from, to)| sign * edge(from, to, x, y));
-            if !weights
-                .iter()
-                .zip(edges)
-                .all(|(&weight, (from, to))| weight > 0 || (weight == 0 && owns(from, to)))
-            {
+            if !weights.iter().zip(edges).all(|(&weight, (from, to))| {
+                weight > 0 || (weight == 0 && owns_edge(sign, from, to))
+            }) {
                 continue;
             }
             let mix = |value: fn(&Corner) -> f32| {
@@ -1467,6 +1475,33 @@ mod tests {
         assert_eq!(images[0].rgba[at(1, 1)], 0x80);
         assert_eq!(images[1].rgba[at(1, 1)], 0x40);
         assert_eq!(images[1].rgba[at(4, 4) + 3], 0);
+    }
+
+    /// A strip's last column and row are the next one's, or nobody's: its
+    /// right and bottom edges are at the texels past its own.
+    #[test]
+    fn a_blood_strip_stops_short_of_its_right_and_bottom_edges() {
+        let sheet = Image {
+            width: 8,
+            height: 8,
+            rgba: [0x80, 0, 0, 0xFF].repeat(64),
+        };
+        let mut image = clear_screen();
+        let corner = |x, y| Corner {
+            at: [x, y],
+            uv: [x as f32, y as f32],
+            red: 128.0,
+        };
+        let ends = [corner(2, 2), corner(6, 2), corner(2, 6), corner(6, 6)];
+        blood_triangle(&mut image, &sheet, [ends[0], ends[1], ends[2]]);
+        blood_triangle(&mut image, &sheet, [ends[2], ends[1], ends[3]]);
+        for y in 0..8 {
+            for x in 0..8 {
+                let drawn = image.rgba[(y * SCREEN[0] as usize + x) * 4 + 3] != 0;
+                let within = (2..6).contains(&x) && (2..6).contains(&y);
+                assert_eq!(drawn, within, "{x},{y}");
+            }
+        }
     }
 
     #[test]

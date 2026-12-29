@@ -996,8 +996,10 @@ pub(in crate::ui::lua_screen) fn add_methods<'a, M: UserDataMethods<Api<'a>>>(me
                 }
                 _ => framebuffer.draw_page_sprite_scaled(art, src, dst, row, 255, tint, mixed),
             };
-            // One not drawn at its own size takes its texels on the display,
-            // as a weighted one does by itself.
+            // One not drawn at its own size takes its texels on the display.
+            // A weighted one samples its display pixels by itself (and has
+            // the later texel where one is between two, the other the first:
+            // the original's goes either way with its place on the screen).
             let in_place = (sw, sh) == (dw, dh) || matches!(mixed, SpriteBlend::Alpha(_));
             let draw = |framebuffer: &mut Framebuffer| {
                 if in_place {
