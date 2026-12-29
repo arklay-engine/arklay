@@ -218,6 +218,9 @@ pub struct Re2State {
     pub room_loading: bool,
     /// The player's `PLAYER_WORK`.
     pub player: crate::player2::Work,
+    /// The player's `Sca_old_x` and `Sca_old_z` as the scripts' pass finds
+    /// them.
+    pub player_sca_old: [i32; 2],
     /// The room's running scripts.
     pub vm: Option<Box<super::vm::Vm>>,
     /// Scenario B (`FG_STATUS_SCENARIO`).
@@ -1334,6 +1337,7 @@ impl Default for Re2State {
             character_joints: Vec::new(),
             unmodelled_arrivals: Vec::new(),
             room_loading: false,
+            player_sca_old: [0; 2],
             player: crate::player2::Work::default(),
             vm: None,
             scenario_b: false,
@@ -4077,6 +4081,13 @@ impl GameHost<'_> {
                 pending.angle.unwrap_or(self.game.entities[0].angle) as i16,
             )),
             MEMBER_AREA => Some(i32::from(self.game.re2.player.at_sce)),
+            MEMBER_SCA_OLD_X | MEMBER_SCA_OLD_Z => {
+                let axis = usize::from(member == MEMBER_SCA_OLD_Z);
+                Some(match pending.sca_old[axis] {
+                    Some(set) => i32::from(set),
+                    None => i32::from(self.game.re2.player_sca_old[axis] as i16),
+                })
+            }
             // `pPl.Id`: who the player is. Room 405's `main_00` asks whether
             // it is Ada (14) for her way through the vent and Leon's scene.
             MEMBER_ID => Some(i32::from(self.game.re2.pl_id)),
@@ -7157,6 +7168,11 @@ mod tests {
             exec(&mut game, "member_set", &[member, value]);
         }
         assert_eq!(read(&game), box_of([-890, 5, -6, 1150, 7, 8]));
+        // The sizes read unsigned, the offsets signed.
+        for member in 0x20..=0x25 {
+            exec(&mut game, "member_set", &[member, -2]);
+        }
+        assert_eq!(read(&game), box_of([-2, -2, -2, 0xFFFE, 0xFFFE, 0xFFFE]));
     }
 
     /// Members 0x27 and 0x28 of the player are `Sca_old_x` and `Sca_old_z`,
@@ -7164,8 +7180,15 @@ mod tests {
     #[test]
     fn members_27_28_and_2b_are_the_players_last_place_and_damage_count() {
         let mut game = GameState::default();
+        game.re2.player_sca_old = [-16053, -4487];
         exec(&mut game, "work_set", &[WK_PLAYER, 0]);
+        let read = |game: &mut GameState, member| {
+            exec(game, "member_copy", &[16, member]);
+            GameHost { game }.var(16) as i16
+        };
+        assert_eq!([0x27, 0x28].map(|m| read(&mut game, m)), [-16053, -4487]);
         exec(&mut game, "member_set", &[0x27, -18000]);
+        assert_eq!([0x27, 0x28].map(|m| read(&mut game, m)), [-18000, -4487]);
         assert_eq!(
             game.re2.pending_player.sca_old,
             [Some(-18000), None],
