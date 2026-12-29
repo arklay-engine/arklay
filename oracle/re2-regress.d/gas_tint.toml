@@ -1,0 +1,138 @@
+# The P-Epsilon gas (#1046): once it is out (4:164, which has the rooms' scripts raise 1:12), rooms 609, 60A, 60B, 60C,
+# 60E, 60F, 610 and 616 are tinted green (oracle/re2.md, "The lab's green light"). `gas_60a_release` lets it out at 60A's
+# machine, the file that lies on it taken (34:50), and walks out of the cut; the others start with it out, one for each room, for their pictures.
+[[run]]
+name = "gas_60a_release"
+room = "60A"
+sound = false
+input = "gas_60a_release.txt"
+input_shift = 344
+ticks = 900
+setup = { pos = [-7200, 0, -13560], angle = 3529, health = 200, rnd = 6114, camera = 0, flags = [[34, 50]], enemy_dest = [[0, 4814, -3618], [1, -20566, -32124], [2, -14135, -13880], [3, -14393, -14393], [4, -13908, -14135], [5, -17716, -25427]], enemy_speed = [[0, 16115, 16079, -6720], [1, -20566, -32124, -31609], [2, -14110, -14136, -8247], [3, -14393, -14393, -7480], [4, -13879, -14135, -14645], [5, -21044, -21075, -25417]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,fgstat,fgitem,fgroom,om*,zm*,esp"
+frames = [344, 899]
+frame_stride = 8
+frame_max_mean = 0.06  # measured 0.03
+requires = ["fgstat bit 12", "cam == 1"]
+expect = "match"
+record = "--rush 328 --warp 60A:-7200:0:-13560:3529:0 --flag 34:50"
+
+[[run]]
+name = "gas_609"
+room = "609"
+sound = false
+input = "none.txt"
+ticks = 400
+setup = { pos = [-12839, 0, -6247], angle = 832, health = 200, rnd = 6114, camera = 2, flags = [[4, 164]], enemy_dest = [[0, -12839, -6247], [1, -12839, -6247]], enemy_speed = [[0, 16115, 16079, -6720], [1, 13585, 128, 15362]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,fgstat,fgitem,fgroom,om*,zm*,esp"
+frames = [344, 399]
+frame_stride = 8
+frame_max_mean = 0.03  # measured 0.01
+requires = ["fgstat bit 12"]
+expect = "match"
+record = "--rush 328 --warp 609:-12839:0:-6247:832:2 --flag 4:164"
+
+[[run]]
+name = "gas_60a"
+room = "60A"
+sound = false
+input = "none.txt"
+ticks = 400
+setup = { pos = [-9505, 0, -17209], angle = 2728, health = 200, rnd = 6114, camera = 0, flags = [[4, 164]], enemy_dest = [[0, 4814, -3618], [1, -20566, -32124], [2, -14135, -13880], [3, -14393, -14393], [4, -13908, -14135], [5, -17716, -25427]], enemy_speed = [[0, 16115, 16079, -6720], [1, -20566, -32124, -31609], [2, -14110, -14136, -8247], [3, -14393, -14393, -7480], [4, -13879, -14135, -14645], [5, -21044, -21075, -25417]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,fgstat,fgitem,fgroom,om*,zm*,esp"
+frames = [344, 399]
+frame_stride = 8
+frame_max_mean = 0.05  # measured 0.02
+requires = ["fgstat bit 12"]
+expect = "match"
+record = "--rush 328 --warp 60A:-9505:0:-17209:2728:0 --flag 4:164"
+
+[[run]]
+name = "gas_60b"
+room = "60B"
+sound = false
+input = "none.txt"
+ticks = 400
+setup = { pos = [-8893, 0, -12514], angle = 1576, health = 200, rnd = 6114, camera = 6, flags = [[4, 164]], enemy_dest = [[0, 11278, 740], [1, -20566, -32124], [2, 6948, 30720], [3, 6376, 6376], [4, 7401, 6376], [5, 9515, 8490], [6, 8490, 8490], [7, 13776, 13776], [8, 4262, 5319], [9, 7401, 7401], [10, 9547, 9547]], enemy_speed = [[0, -3894, 4109, -7967], [1, 0, 0, 0], [2, 0, 0, 0], [3, 3205, 1, 4229], [4, 4229, 5286, 5286], [5, 7433, 7433, 7433], [6, 9548, 9547, 9547], [7, 8458, 8458, 7434], [8, 10604, 10604, 10604], [9, 5287, 6376, 9515], [10, 5319, 8490, 8458]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,fgstat,fgitem,fgroom,om*,zm*,esp"
+frames = [344, 399]
+frame_stride = 8
+frame_max_mean = 0.03  # measured 0.00
+requires = ["fgstat bit 12"]
+expect = "match"
+record = "--rush 328 --warp 60B:-8893:0:-12514:1576:6 --flag 4:164"
+
+[[run]]
+name = "gas_60c"
+room = "60C"
+sound = false
+input = "none.txt"
+ticks = 400
+setup = { pos = [8890, 0, -12464], angle = 512, health = 200, rnd = 6114, camera = 6, flags = [[4, 164]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,fgstat,fgitem,fgroom,om*,zm*,esp"
+frames = [344, 399]
+frame_stride = 8
+frame_max_mean = 0.03  # measured 0.00
+requires = ["fgstat bit 12"]
+expect = "match"
+record = "--rush 328 --warp 60C:8890:0:-12464:512:6 --flag 4:164"
+
+[[run]]
+name = "gas_60e"
+room = "60E"
+sound = false
+input = "none.txt"
+ticks = 400
+setup = { pos = [-26256, -18000, -22254], angle = 115, health = 200, rnd = 6114, camera = 0, flags = [[4, 164]], enemy_dest = [[0, 11278, 740], [1, -20566, -32124], [2, -14135, -13880], [3, -14393, -14393], [4, -13908, -14135], [5, -17716, -25427], [6, -18762, -19000], [7, -5913, -7480], [8, 6948, 30720], [9, -13108, -13108], [10, -14104, -13880], [11, -13359, -6458], [12, -14104, -14136]], enemy_speed = [[0, -3894, 4109, -7967], [1, -20566, -32124, -31609], [2, -14110, -14136, -8247], [3, -14393, -14393, -7480], [4, -13879, -14135, -14645], [5, -21044, -21075, -25417], [6, -18743, -14392, -17472], [7, 0, 0, 0], [8, 16204, 128, 16973], [9, -13108, -13108, -13876], [10, -14104, -13880, -7454], [11, -13359, -6458, -13365], [12, -14136, -7454, -7480]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,fgstat,fgitem,fgroom,om*,zm*,esp"
+frames = [344, 399]
+frame_stride = 8
+frame_max_mean = 0.04  # measured 0.01
+requires = ["fgstat bit 12"]
+expect = "match"
+record = "--rush 328 --warp 60E:-26256:-18000:-22254:115:0 --flag 4:164"
+
+[[run]]
+name = "gas_60f"
+room = "60F"
+sound = false
+input = "none.txt"
+ticks = 400
+setup = { pos = [-18910, 0, -14940], angle = 1687, health = 200, rnd = 6114, camera = 1, flags = [[4, 164]], enemy_dest = [[0, -18910, -14940], [1, 28717, 128], [2, -31407, 30720]], enemy_speed = [[0, -27, 724, -465], [1, 13585, 128, 15362], [2, 31323, 30720, 31312]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,fgstat,fgitem,fgroom,om*,zm*,esp"
+frames = [344, 399]
+frame_stride = 8
+frame_max_mean = 0.03  # measured 0.00
+requires = ["fgstat bit 12"]
+expect = "match"
+record = "--rush 328 --warp 60F:-18910:0:-14940:1687:1 --flag 4:164"
+
+[[run]]
+name = "gas_610"
+room = "610"
+sound = false
+input = "none.txt"
+ticks = 400
+setup = { pos = [-24424, 0, -14288], angle = 4017, health = 200, rnd = 6114, camera = 0, flags = [[4, 164]], enemy_dest = [[0, -8208, 8672], [1, -24424, -14288], [2, 12719, 12751], [3, 1058, 1058], [4, -25047, 0]], enemy_speed = [[0, 4337, -11023, -8162], [1, -24230, 30720, -23187], [2, 2147, 2147, 2148], [3, 1058, 1058, 1058], [4, 32310, 30784, -30143]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,fgstat,fgitem,fgroom,om*,zm*,esp"
+frames = [344, 399]
+frame_stride = 8
+frame_max_mean = 0.03  # measured 0.00
+requires = ["fgstat bit 12"]
+expect = "match"
+record = "--rush 328 --warp 610:-24424:0:-14288:4017:0 --flag 4:164"
+
+[[run]]
+name = "gas_616"
+room = "616"
+sound = false
+input = "none.txt"
+ticks = 400
+setup = { pos = [-10680, 0, -23880], angle = 3266, health = 200, rnd = 6114, camera = 3, flags = [[4, 164], [4, 110]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,fgstat,fgitem,fgroom,om*,zm*,esp"
+frames = [344, 399]
+frame_stride = 8
+frame_max_mean = 0.12  # measured 0.07
+requires = ["fgstat bit 12"]
+expect = "match"
+record = "--rush 328 --warp 616:-10680:0:-23880:3266:3 --flag 4:164 --flag 4:110"
