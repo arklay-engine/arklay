@@ -1,0 +1,26 @@
+# EQUIP the weapon from slot 2, then em2d_shots_205's walk 122 ticks later and shots at the bodies in room 205's east wall (oracle/re2-regress.d/weapons.toml)
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466 up
+488
+496 right
+509
+516 up
+566
+570 left
+584
+588 aim
+600 aim fire
+605 aim
+640 aim fire
+645 aim
+680 aim fire
+685 aim
+725

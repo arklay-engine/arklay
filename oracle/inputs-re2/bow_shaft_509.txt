@@ -1,0 +1,20 @@
+# room 509 as Claire (oracle/re2-regress.d/weapons.toml): EQUIP the bowgun from slot 2, then fire it up over the inner walls at the west wall, and level
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+480 aim up
+510 aim up fire
+514 aim up
+570 aim up fire
+574 aim up
+630 aim
+650 aim fire
+654 aim
+720

@@ -1,0 +1,103 @@
+# The weapons' rows and the shot's level where a body or a player has its own: `Wp_dmg_tbl`'s row of the G adult for the
+# sub-machine gun and its table for room 205's bodies in the walls, Leon's third outfit (id 8), and the bowgun's bolts
+# in room 509.
+
+# The G adult takes 10 from each of the sub-machine gun's bullets (0x5360D0, row 15).
+[[run]]
+name = "g_adult_smg_309"
+character = 1
+player = 1
+room = "309"
+sound = false
+ticks = 1800
+input = "g_adult_smg_309.txt"
+input_shift = 344
+setup = { pos = [-8880, -5400, -17056], angle = 3072, health = 2000, rnd = 6114, camera = 0, flags = [[4, 57]], items = [[0, 3, 13], [1, 1, 1], [2, 15, 100], [3, 27, 200]], equip = 3, enemy_dest = [[0, -8880, -17056], [1, -8880, -17056], [2, -8880, -17056], [3, -8880, -17056]], enemy_speed = [[0, -12013, -1557, 11559], [1, 80, 0, 14156], [2, 80, 0, 4919], [3, 80, 6376, 6344], [4, 80, 10604, 10572]], enemy_var = [["309:2", 1, 0], ["309:2", 2, 2065], ["309:2", 3, 2049], ["309:2", 4, 2063], ["309:2", 5, 0], ["309:3", 1, 3335], ["309:3", 2, 3336], ["309:3", 3, 265], ["309:3", 4, 3337], ["309:3", 5, 3337]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgscn,fgstat"
+frames = [344, 1799]
+frame_stride = 8
+requires = ["zm0.r1 == 15", "zm0.life < 600", "zm0.life < 0", "zm0.r0 == 3"]
+expect = "match"
+record = "--rush 328 --start claire --warp 309:-8880:-5400:-17056:3072:0 --flag 4:57 --life 2000 --give 2:0xF:100 --give 3:0x1B:200"
+
+# Room 205's bodies: a shot aimed up passes over them (0x5363D0's second height of -3000).
+[[run]]
+name = "em2d_up_205"
+room = "205"
+sound = false
+ticks = 900
+input = "em2d_up_205.txt"
+input_shift = 344
+setup = { pos = [-16798, 0, -10671], angle = 3136, health = 200, rnd = 6114, camera = 4, flags = [[4, 48]], items = [[0, 2, 18], [1, 1, 1]], equip = 2 }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat"
+frames = [344, 899]
+frame_stride = 8
+requires = ["zm*.r1 == 2", "inv has 2:13"]
+expect = "match"
+record = "--rush 328 --warp 205:-16798:0:-10671:3136:4 --flag 4:48 --life 200"
+
+# The shotgun close by takes 300 of their 250.
+[[run]]
+name = "em2d_shotgun_205"
+room = "205"
+sound = false
+ticks = 1100
+input = "em2d_equip_shots_205.txt"
+input_shift = 344
+setup = { pos = [-16798, 0, -10671], angle = 3136, health = 200, rnd = 6114, camera = 4, flags = [[4, 48]], items = [[0, 2, 18], [1, 1, 1], [2, 7, 5]], equip = 2 }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat"
+frames = [344, 1099]
+frame_stride = 8
+requires = ["zm*.r1 == 7", "zm*.life < 0"]
+expect = "match"
+record = "--rush 328 --warp 205:-16798:0:-10671:3136:4 --flag 4:48 --life 200 --give 2:7:5"
+
+# The magnum 300.
+[[run]]
+name = "em2d_magnum_205"
+room = "205"
+sound = false
+ticks = 1100
+input = "em2d_equip_shots_205.txt"
+input_shift = 344
+setup = { pos = [-16798, 0, -10671], angle = 3136, health = 200, rnd = 6114, camera = 4, flags = [[4, 48]], items = [[0, 2, 18], [1, 1, 1], [2, 5, 8]], equip = 2 }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat"
+frames = [344, 1099]
+frame_stride = 8
+requires = ["zm*.r1 == 5", "zm*.life < 0"]
+expect = "match"
+record = "--rush 328 --warp 205:-16798:0:-10671:3136:4 --flag 4:48 --life 200 --give 2:5:8"
+
+# Leon's third outfit fires the handgun with one hand: `hit_scan_ck` reads part 0xB, and the raise tilts down past frame 3.
+[[run]]
+name = "outfit_118"
+room = "118"
+sound = false
+ticks = 1200
+setup_script = "outfit_118.lua"
+input = "outfit_118.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,pl,zm*,esp,fgstat"
+frames = [344, 1199]
+frame_stride = 8
+requires = ["zm*.r1 == 2", "zm*.r0 == 2"]
+expect = "match"
+record = "--rush 328 --var 32:8 --warp 118:-24617:0:-24996:1024 --life 200"
+
+# Bolts that fly out of room 509's arena go up as they quiver (`pl_bow`, 0x4D78D3).
+[[run]]
+name = "bow_shaft_509"
+character = 1
+player = 1
+room = "509"
+sound = false
+ticks = 800
+input = "bow_shaft_509.txt"
+input_shift = 344
+setup = { pos = [13248, -1800, -16378], angle = 2048, health = 200, rnd = 6114, camera = 5, flags = [[4, 99]], items = [[0, 3, 13], [1, 1, 1], [2, 12, 60]], equip = 3 }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,bolt,zm0,esp,fgstat"
+frames = [344, 799]
+frame_stride = 8
+requires = ["bolt"]
+expect = "match"
+record = "--rush 328 --start claire --warp 509:13248:-1800:-16378:2048:5 --flag 4:99 --life 200 --give 2:0xC:60"
