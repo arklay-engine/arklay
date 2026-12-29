@@ -19,7 +19,7 @@ pub(super) const SHARED: &str = include_str!("../../games/re2/language/en-US.txt
 /// The characters of RE2's message bytes, `BioString`'s table; `_` is a byte
 /// with no spelling.
 const TABLE: &str =
-    " .___()__“”_0123456789:_,\"!?_ABCDEFGHIJKLMNOPQRSTUVWXYZ[/]'-_abcdefghijklmnopqrstuvwxyz";
+    " .___()__“”_0123456789:_,\"!?_ABCDEFGHIJKLMNOPQRSTUVWXYZ[/]'-·abcdefghijklmnopqrstuvwxyz";
 
 /// The period a plain `S`, `T`, `A` or `R` is followed by: the fullwidth one,
 /// which prints as the period does. The Latin script spells those letters
@@ -28,11 +28,30 @@ const TABLE: &str =
 /// Gun`).
 const PLAIN_PERIOD: char = '．';
 
+/// The pairs that print the `S.`, `T.`, `A.` and `R.` of `S.T.A.R.S.` in a
+/// stage's messages. They are cells of the second page, which is another sheet
+/// in each stage (`Set_room` loads `Common/Data/font<stage>.adt`), so another
+/// stage's pairs are other glyphs. No other stage's messages have the letters.
+fn stars(stage: u8) -> Option<[(u8, u8); 4]> {
+    match stage {
+        1 => Some([(0xEF, 0xE6), (0xF0, 0x09), (0xF0, 0x0A), (0xF0, 0x0B)]),
+        2 => Some([(0xEF, 0xEB), (0xF0, 0x12), (0xF0, 0x13), (0xF0, 0x14)]),
+        _ => None,
+    }
+}
+
+/// A message stream of the executable's: [`decode_room_message`] with the
+/// second page a new game starts with.
+pub(super) fn decode_message(stream: &[u8]) -> String {
+    decode_room_message(stream, 1)
+}
+
 /// A message stream as a language value, in the terms of `Mess_disp`: the
 /// printing bytes, the line and page breaks, the character delay and how the
 /// message ends. A delay of zero skips to the next `0xFA`, which holds the
-/// delay instead; the delays are halved as `Mess_disp` halves them.
-pub(super) fn decode_message(stream: &[u8]) -> String {
+/// delay instead; the delays are halved as `Mess_disp` halves them. `stage` is
+/// the stage it is shown in ([`stars`]).
+fn decode_room_message(stream: &[u8], stage: u8) -> String {
     let table: Vec<char> = TABLE.chars().collect();
     let mut value = String::new();
     let mut bytes = stream.iter().copied();
@@ -73,14 +92,19 @@ pub(super) fn decode_message(stream: &[u8]) -> String {
                 let _ = write!(value, "{{branch 0 0 {}}}", operand());
                 break;
             }
-            0xEE..=0xF0 => match (byte, operand()) {
-                (0xEF, 0xE6) => value.push_str("S."),
-                (0xF0, 0x09) => value.push_str("T."),
-                (0xF0, 0x0A) => value.push_str("A."),
-                (0xF0, 0x0B) => value.push_str("R."),
-                (0xEE, 0x12) => value.push('&'),
+            0xEE => match operand() {
+                0x12 => value.push('&'),
+                0x13 => value.push('…'),
                 _ => {}
             },
+            0xEF | 0xF0 => {
+                let pair = (byte, operand());
+                let letter =
+                    stars(stage).and_then(|pairs| pairs.iter().position(|&letter| letter == pair));
+                if let Some(letter) = letter {
+                    value.push_str(["S.", "T.", "A.", "R."][letter]);
+                }
+            }
             _ => match table.get(usize::from(byte)) {
                 Some('_') | None => {}
                 Some('"') => value.push_str("\\\""),
@@ -156,6 +180,17 @@ pub(super) fn interface_lines() -> impl Iterator<Item = &'static str> {
         .filter(|line| line.starts_with("UI_") && !line.starts_with("UI_SAVE_CHARACTER_"))
 }
 
+/// `text` with the period after each `S`, `T`, `A` and `R` the plain one
+/// ([`PLAIN_PERIOD`]): none of the lines not RE2's own (`Leon S. Kennedy`,
+/// `INPUT...`) means the `S.T.A.R.S.` cells.
+fn plain_periods(text: &str) -> String {
+    ['S', 'T', 'A', 'R']
+        .iter()
+        .fold(text.to_owned(), |text, letter| {
+            text.replace(&format!("{letter}."), &format!("{letter}{PLAIN_PERIOD}"))
+        })
+}
+
 /// The language file: `shared` is its checked-in lines ([`SHARED`]),
 /// `rooms` lists each room's id and RDT, `exe` holds the executable's English
 /// strings, `places` the save screen's name of each room with a typewriter
@@ -169,12 +204,12 @@ pub(super) fn language_file(
     places: &HashMap<RoomId, String>,
     extreme: &HashMap<String, Vec<u8>>,
 ) -> String {
-    let mut text = shared.to_owned();
+    let mut text = plain_periods(shared);
     if let Some(exe) = exe {
         exe_lines(exe, &mut text);
     }
     for line in interface_lines() {
-        text.push_str(line);
+        text.push_str(&plain_periods(line));
         text.push('\n');
     }
     let mut lines = BTreeMap::new();
@@ -187,7 +222,7 @@ pub(super) fn language_file(
         };
         for (index, stream) in messages.iter().enumerate() {
             let key = format!("ROOM_{:X}{:02X}_{tag}_TEXT_{index:02X}", id.stage, id.room);
-            lines.insert(key, decode_message(stream));
+            lines.insert(key, decode_room_message(stream, id.stage));
         }
         // The save screen's label: the place a room's typewriter names, or
         // the room's number where it has none.
@@ -456,6 +491,33 @@ mod tests {
     fn a_message_spells_the_stars_ligature() {
         let stream = [0xEF, 0xE6, 0xF0, 0x09, 0xF0, 0x0A, 0xF0, 0x0B, 0xEF, 0xE6];
         assert_eq!(decode_message(&stream), "S.T.A.R.S.");
+        // Stage 2's sheet has them in other cells, and each stage's pairs
+        // are other glyphs in the other.
+        let second = [0xEF, 0xEB, 0xF0, 0x12, 0xF0, 0x13, 0xF0, 0x14, 0xEF, 0xEB];
+        assert_eq!(decode_room_message(&second, 2), "S.T.A.R.S.");
+        for (stream, stage) in [(stream, 2), (second, 1), (stream, 6)] {
+            assert_eq!(decode_room_message(&stream, stage), "", "stage {stage}");
+        }
+    }
+
+    /// Room 604's "Sherry is not here" ends in three centred dots, and room
+    /// 615's "It's tightly locked" in the one cell of three.
+    #[test]
+    fn a_message_keeps_its_centred_dots() {
+        assert_eq!(decode_message(&[0x41, 0x3C, 0x3C, 0x3C]), "e···");
+        assert_eq!(decode_message(&[0x40, 0xEE, 0x13, 0x01]), "d….");
+    }
+
+    /// The lines RE2's files don't have keep their letters and periods apart.
+    #[test]
+    fn the_shared_strings_have_no_stars_cells() {
+        let file = language_file(SHARED, &[], None, &HashMap::new(), &HashMap::new());
+        assert!(file.contains("\"Leon S． Kennedy\""));
+        assert!(
+            !["S.", "T.", "A.", "R."]
+                .iter()
+                .any(|pair| file.contains(pair))
+        );
     }
 
     #[test]
