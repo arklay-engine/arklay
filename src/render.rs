@@ -3807,6 +3807,11 @@ impl DoorScene {
     /// `Workm`, so the light falls on the part as it stood a frame ago, and
     /// not at all on its first frame, when that is still zero. The light's
     /// rows are turned to what this frame's matrix takes to the same.
+    ///
+    /// They come as Marni's ordering table hands them out
+    /// ([`Self::table_slot`]): the furthest slot first, and in a slot the last
+    /// part put there. It shows where see-through parts tie in depth, as the
+    /// bars of a folding gate do.
     pub fn meshes<'a>(&'a self, texture: &'a Texture8) -> Vec<EntityMesh<'a>> {
         let mesh = |hidden_joints, light, light_rotation, nearest| EntityMesh {
             mesh: &self.mesh,
@@ -3831,11 +3836,32 @@ impl DoorScene {
         let light = re2_door_light(&self.camera, self.ambient);
         // The full-bright parts are `Marni_door_disp1`'s sprites.
         let flat = mesh(self.hidden | self.lit, FULL_BRIGHT_LIGHT, None, true);
-        let lit = self.light_rotations.iter().enumerate();
-        let lit = lit
-            .filter(|(index, _)| self.lit & (1 << index) != 0)
-            .map(|(index, turn)| mesh(!(1 << index), light, Some(*turn), false));
+        let mut lit: Vec<usize> = (0..self.light_rotations.len())
+            .rev()
+            .filter(|index| self.lit & (1 << index) != 0)
+            .collect();
+        lit.sort_by_key(|&index| std::cmp::Reverse(self.table_slot(index)));
+        let lit = lit.into_iter().map(|index| {
+            mesh(
+                !(1 << index),
+                light,
+                Some(self.light_rotations[index]),
+                false,
+            )
+        });
         std::iter::once(flat).chain(lit).collect()
+    }
+
+    /// The slot of Marni's ordering table that `Marni_door_disp0` (`0x432C60`)
+    /// puts lit part `index` in: its view Z over 16, up to 0x1000
+    /// (`FUN_004462e0`), over 128, and 0 for an additive one.
+    fn table_slot(&self, index: usize) -> i32 {
+        let additive = (self.mesh.objects[index].prims.iter())
+            .any(|prim| prim.blend && prim.mix == PacketMix::Add);
+        if additive {
+            return 0;
+        }
+        (view_z(&self.camera, &self.joints[index]) >> 4).clamp(0, 0x1000) >> 7
     }
 
     /// The scene over black: the meshes and nothing else.
@@ -13699,6 +13725,36 @@ mod tests {
             assert_eq!(shade(&frame, &now, normal), [10.0, 20.0, 30.0]);
         }
         assert!(moved);
+    }
+
+    /// `MarniOTag::AddPrimitiveAsZ` (`0x416500`) puts a part at the head of
+    /// its slot, so of a gate's bars, all in one, the last is drawn first.
+    #[test]
+    fn an_re2_doors_parts_are_drawn_the_last_of_a_slot_first() {
+        use crate::door::vm::DoorShading;
+        let object = triangle_object([[0, 0, 0], [0, -100, 0], [100, 0, 0]]);
+        let mut frame = door_frame(&object, true, DoorShading::Lit);
+        frame.camera.from = crate::door2::vm::CAMERA_FROM;
+        frame.camera.to = [0; 3];
+        frame.orders.clear();
+        // Each part's distance from the camera, whose slots are 2048 deep.
+        for (ahead, shading) in [
+            (9000, DoorShading::Lit),
+            (9000, DoorShading::Lit),
+            (14000, DoorShading::Lit),
+            (14000, DoorShading::LitAdditive),
+            (10000, DoorShading::Lit),
+        ] {
+            let mut order = door_frame(&object, true, shading).orders.remove(0);
+            order.matrix.t = [frame.camera.from[0] - ahead, 0, 0];
+            frame.orders.push(order);
+        }
+        let texture = solid_texture([255; 4]);
+        let door = DoorScene::new(&frame);
+        let drawn: Vec<u32> = (door.meshes(&texture).iter().skip(1))
+            .map(|mesh| (!mesh.hidden_joints).trailing_zeros())
+            .collect();
+        assert_eq!(drawn, [2, 4, 1, 0, 3]);
     }
 
     /// RE2 dots a part's normals with `llMatrix * Workm`, with no camera in
