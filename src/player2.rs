@@ -1213,7 +1213,7 @@ pub struct Neck {
     /// head can follow the tick's pushes ([`follow_pushes`]).
     pub body: Option<[i32; 3]>,
     /// A script or an enemy of this tick moved or turned the body: a stopped
-    /// tick's draw puts the head there ([`player_move`]).
+    /// tick's draw puts the head there (`draw_stopped`).
     pub moved: bool,
 }
 
@@ -2804,23 +2804,11 @@ pub(crate) fn player_move_with<'a>(
 ) -> Option<u8> {
     work.key_trg = tick.key_trg;
     work.check = false;
-    let moved = std::mem::take(&mut work.neck.moved);
     if tick.stopped {
-        // The head isn't placed on a stopped tick, but it is on the body the
-        // tick's pushes move (`Die`'s slow motion, which stops two ticks in
-        // three while an enemy's boxes still push the dead player). What
-        // moved the body before the tick (a door's new position, for one)
-        // it doesn't follow, but for this tick's scripts and enemies:
-        // `Joint_trans2` draws the player where a `pos_set` puts it (room
-        // 213's scene, which raises the stop on the same pass) or an enemy's
-        // move does (Mr. X's end in room 702, likewise).
-        if moved {
-            place_neck(work, player, tick);
-        }
-        work.neck.body = Some(player.pos);
-        latch_stopped(work, player, tick);
+        draw_stopped(work, player, tick);
         return None;
     }
+    work.neck.moved = false;
     let held_game = work.holds_game_now();
     if work.routine[0] == MODE_MOVE && work.routine[1] <= MOVE_ROTATE && work.routine[2] == 0 {
         work.status_drop |= STATUS_GAME_HOLD;
@@ -2886,6 +2874,22 @@ pub fn follow_pushes(work: &mut Work, pos: [i32; 3]) {
     work.neck.body = Some(pos);
     let angle = work.parts_angle;
     move_parts(work, pos, angle);
+}
+
+/// A stopped tick, held or not: `Player_move` returns at once, and the head
+/// isn't placed, but it is on the body the tick's pushes move (`Die`'s slow
+/// motion, which stops two ticks in three while an enemy's boxes still push
+/// the dead player). What moved the body before the tick (a door's new
+/// position, for one) it doesn't follow, but for this tick's scripts and
+/// enemies: `Joint_trans2` draws the player where a `pos_set` puts it (room
+/// 213's scene, which raises the stop on the same pass) or an enemy's move
+/// does (Mr. X's end in room 702, likewise).
+fn draw_stopped(work: &mut Work, player: &mut PlayerState, tick: &Tick<'_>) {
+    if std::mem::take(&mut work.neck.moved) {
+        place_neck(work, player, tick);
+    }
+    work.neck.body = Some(player.pos);
+    latch_stopped(work, player, tick);
 }
 
 /// `Joint_trans2` draws the player on a stopped tick too: the pose holds, and
@@ -3223,12 +3227,11 @@ pub fn player_held(
     held: &mut Held<'_>,
 ) {
     if tick.stopped {
-        // As in `player_move`: the head goes with the tick's pushes (the slow
-        // motion of a death in a zombie's hold, room 20A).
-        work.neck.body = Some(player.pos);
-        latch_stopped(work, player, tick);
+        // The slow motion of a death in a zombie's hold (room 20A).
+        draw_stopped(work, player, tick);
         return;
     }
+    work.neck.moved = false;
     if work.damage_cnt & !DAMAGE_LOCK != 0 {
         work.damage_cnt -= 1;
     }
@@ -18560,6 +18563,34 @@ mod tests {
         run_held_ticks(&mut setup, &mut -15, id, (places, true), &mut rnd, |_| true);
         follow_pushes(&mut setup.work, [-15464, 0, -877]);
         assert_eq!(setup.work.neck.position, Some([-15623, -189, -1476]));
+    }
+
+    /// `Joint_trans2` draws a held player where a script or an enemy of a
+    /// stopped tick puts them, as it does a free one: the head is on the pose
+    /// there, not left behind.
+    #[test]
+    fn the_head_of_a_held_player_goes_where_a_stopped_tick_puts_the_body() {
+        let mut setup = Setup::new(0);
+        for keyframe in &mut setup.keyframes {
+            keyframe.rotations = vec![[0; 3]; 9];
+        }
+        setup.skeleton = Skeleton {
+            relative: vec![[0, -100, 0]; 9],
+            children: (0..9u8)
+                .map(|part| (part < 8).then_some(part + 1).into_iter().collect())
+                .collect(),
+        };
+        setup.work.routine = [MODE_HELD_DIE, 1, 1, 0];
+        setup.player.pos = [5000, 0, 5000];
+        setup.work.neck.position = Some([100, -1700, 200]);
+        setup.work.neck.moved = true;
+        let (places, mut rnd) = ([[0; 3]; 2], crate::zombie2::Rnd::default());
+        let id = crate::zombie2::G5_ARM_ID;
+        run_held_ticks(&mut setup, &mut -15, id, (places, true), &mut rnd, |_| true);
+        let head = setup.work.neck.position.unwrap();
+        assert!(head[0] > 4000 && head[2] > 4000, "{head:?}");
+        assert_eq!(setup.work.neck.body, Some([5000, 0, 5000]));
+        assert!(!setup.work.neck.moved, "the next tick starts afresh");
     }
 
     /// `Joint_trans2` draws the parts after the pushes, so the `Workm` an
