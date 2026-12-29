@@ -2039,7 +2039,10 @@ mod tests {
         let wave = (rcos(0) + 0x1000 + rcos(0)) / 0x140;
         let bottom = |image: &Image| {
             let x = project([0x5A + 2, 600, 0])[0];
-            (0..SCREEN[1] as i32).rev().find(|&y| level(image, [x, y]) != 0).unwrap()
+            (0..SCREEN[1] as i32)
+                .rev()
+                .find(|&y| level(image, [x, y]) != 0)
+                .unwrap()
         };
         let before = bottom(&first_splash(20, &sheet));
         let after = bottom(&first_splash(40, &sheet));
