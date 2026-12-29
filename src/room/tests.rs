@@ -979,6 +979,41 @@ fn two_re2_rooms_have_an_object_split() {
     }
 }
 
+/// A room made from 301 has the object split too, from its files and from a
+/// raw RDT.
+#[test]
+fn a_room_made_from_301_has_its_object_split() {
+    let id = RoomId::parse("1000").unwrap();
+    let mut data = crate::rdt2::tests::sample();
+    // One object: the table's offset is the RDT's eleventh.
+    let table = data.len() as u32;
+    let tim = crate::emd2::tests::tim(4, 1, 1, |x, _| x as u8);
+    data[2] = 1;
+    data[48..52].copy_from_slice(&table.to_le_bytes());
+    for at in [table + 8, table + 8 + tim.len() as u32] {
+        data.extend(at.to_le_bytes());
+    }
+    data.extend(tim);
+    data.extend(crate::emd2::tests::md1());
+    let mut counts = Vec::new();
+    for root in ["<room ", r#"<room origin="301" "#] {
+        let mut entries = convert_rdt2(&data, id, Vec::new()).unwrap();
+        for (path, file) in &mut entries {
+            if path.ends_with("room.xml") {
+                let text = String::from_utf8(std::mem::take(file)).unwrap();
+                *file = text.replacen("<room ", root, 1).into_bytes();
+            }
+        }
+        let pack = pack_of(entries);
+        let raw = Loaded::from_rdt(&pack, id, data.clone()).unwrap();
+        let [files, raw] = [load(&pack, id).unwrap(), raw]
+            .map(|loaded| loaded.state.object_models[0].model.objects[0].prims.len());
+        assert_eq!(files, raw);
+        counts.push(files);
+    }
+    assert_eq!(counts[1], counts[0] * 8);
+}
+
 /// Rooms 30D0 and 6120 count object slots past their last model: the XML
 /// keeps the RDT's count rather than the files'.
 #[test]

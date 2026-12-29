@@ -772,6 +772,34 @@ mod tests {
         assert_eq!(first_cut(back).0, [-143, 3299, 1799]);
     }
 
+    /// The first two lengths are compared as floats: 4096 squared and one more
+    /// is 4096 squared, so the first edge is no longer than the second.
+    #[test]
+    fn long_edges_are_compared_as_floats() {
+        let corners = [[0, 0, 0], [4096, 1, 0], [0, 1, 0]];
+        assert_eq!(first_cut(corners).0, [2048, 1, 0]);
+    }
+
+    /// The new corner's normal is the edge's average, chopped toward 0, and
+    /// goes to the corner each half has new.
+    #[test]
+    fn a_new_corners_normal_is_its_edges_average() {
+        let mut object = TmdObject {
+            vertices: vec![[0, 0, 0], [50, 10, 0], [100, 0, 0]],
+            normals: vec![[-5, 0, 4096], [9, 9, 9], [0, 3, 4095]],
+            prims: Vec::new(),
+        };
+        let prim = TmdPrim {
+            vertices: [0, 1, 2],
+            normals: [0, 1, 2],
+            ..prim(0, 0, true)
+        };
+        object.halve(prim, 1);
+        assert_eq!(object.normals[3..], [[-2, 1, 4095]]);
+        let halves: Vec<_> = object.prims.iter().map(|prim| prim.normals).collect();
+        assert_eq!(halves, [[0, 1, 3], [3, 1, 2]]);
+    }
+
     #[test]
     fn a_triangle_without_its_corners_is_kept_whole() {
         let mut object = panel();
