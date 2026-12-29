@@ -891,10 +891,12 @@ const CHARACTER_SIZES: [u16; 28] = [
     500, 350, 500, 350, 86, 250, 86, 350, 450, 350, 450, 350, 0, 0, 0, 250, 450, 350, 450, 350,
     450, 350, 450, 350, 450, 350, 450, 450,
 ];
-/// The bits of `fg_system` a loaded game has: `0x20`, `0x80000` and `0x40`,
-/// which `Load_pop` and `Title_game_init` raise again from the save, Extreme
-/// Battle's, and the extras' two with room 304's `0x10`, which `Init_global`
-/// leaves up. No other bit outlives the title's `Init_global`.
+/// The bits of `fg_system` a loaded game takes from its save: `0x20`,
+/// `0x80000` and `0x40`, which `Load_pop` and `Title_game_init` raise again,
+/// Extreme Battle's, and the extras' two with room 304's `0x10`. The
+/// original's save doesn't hold those three: `Init_global`'s mask,
+/// `0x1000899`, leaves them as the session had them. Its `0x80` and `0x800`
+/// stay up as well, and arklay leaves both out.
 pub const FG_SYSTEM_LOADED: u32 = 0x0108_0079;
 /// `fg_status`'s bank, whose bit picks the second `fg_enemy`.
 pub const STATUS_BANK: u8 = 1;

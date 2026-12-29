@@ -990,6 +990,8 @@ LOAD GAME runs `Title_main_load` (`0x505320`): its first tick (531 in `title_loa
 
 arklay holds a save the title starts for six ticks on black after the tick its session starts on, enters on the seventh with the fade a step on and three frames to stay black (`GameSession::start_from_re2_title`). Every load sets the random base as above before it sets the room (`SaveFile::apply_to`), so the room's start steps it as `Set_room` does. The player's first move is the first tick's, from `Pl_init`'s routines, as in the original.
 
+`title_load_poison` (`oracle/re2-regress.d/save_poison.toml`) is `title_load_play` from a poisoned save (`save_200_poison`): `Load_pop` gives the timer back as saved, 9, `Set_room`'s `Player_move` steps it on 817 and `Game_loop`'s first tick, whose `Game` is 3, on 818, and the life falls again on 826.
+
 `title_load_start` (1000 ticks) presses START on 819, 821 and 823, in that fade in, and cancel on 920:
 
 - 819's press is taken at once, under the black frames: the decide cue, `Game` 1 (`gi`'s first value) and `fg_stop` 0xFF000000 before anyone moves, so the player's first move waits for the screen's close (`mot` stays 0,0,2,1,0) and the random base stops after 819's step.

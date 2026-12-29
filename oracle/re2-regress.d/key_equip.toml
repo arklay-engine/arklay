@@ -12,6 +12,7 @@ ticks = 1240
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,msg,fgkey,fgstat,pl"
 frames = [352, 1239]
 frame_stride = 8
+frame_max_mean = 0.08
 requires = ["inv has 5b:1", "pl[2] == 1", "pl[2] == 128", "pl[3] == 4"]
 expect = "match"
 record = "--no-enemies --life 200 --warp 20B:-1814:0:-12103:3029 --give 0:2:15 --give 1:0x5B:1 --give 2:7:5 --give 3:4:8 --equip-load 7"

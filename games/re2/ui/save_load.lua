@@ -29,8 +29,7 @@
 -- (`oracle/re2.md`, "The save screen"): the layout here is measured from
 -- the original's frames, and the overwrite is the patched one (the
 -- executable's own is a three-way choice with an Update that keeps the
--- name). A file that can't be read or written (0x62 and its message)
--- isn't ported.
+-- name). A file that can't be read (0x62 and its message) isn't ported.
 
 local CrText = require("ui/cr_text")
 
