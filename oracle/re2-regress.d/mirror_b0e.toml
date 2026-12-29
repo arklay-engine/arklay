@@ -1,6 +1,6 @@
 # Room B0E of Extreme Battle, the interrogation room, whose glass reflects it when the player comes in by the door at camera 3 (`Mirror_set`): the one mirror an enemy stands in front of. `Mirror_trans` calls the zombie's `Joint_trans2` a second time, so what comes off it moves twice a tick.
 
-# Leon steps up to the table and fires the shotgun at the zombie's head, which comes off and falls (`Parts_down`) in half the ticks. 0.18 measured
+# Leon steps up to the table and fires the shotgun at the zombie's head, which comes off and falls (`Parts_down`) in half the ticks. 0.03 measured
 [[run]]
 name = "mirror_zombie_b0e"
 room = "B0E"

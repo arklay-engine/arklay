@@ -44,7 +44,7 @@ input = "ivy_60b_shots.txt"
 input_shift = 344
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9,fgstat,esp"
 frames = [344, 2145]
-# Measured: 0.07 to the panel, 0.08 as they come and while ivy 1 is shot and dies, 0.20 after.
+# Measured: 0.01 at most to the panel, as they come and while ivy 1 is shot and dies, 0.19 after.
 frame_windows = [[344, 543, 0.05], [544, 1143, 0.05], [1144, 1743, 0.05], [1744, 2145, 0.26]]
 expect = "match"
 record = "--warp 60B:-14200:0:-21000:1536 --flag 4:106 --life 200 --equip 2 --give 0:2:200"
@@ -77,7 +77,7 @@ input = "ivy_60b_grab.txt"
 input_shift = 344
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9,fgstat"
 frames = [344, 1424]
-# Measured: 0.22 to the panel, 0.23 as the ivies come, 0.26 in their holds, 0.24 after.
+# Measured: 0.00 to the panel, 0.01 as the ivies come, 0.04 in their holds, 0.23 after.
 frame_windows = [[344, 543, 0.05], [544, 743, 0.05], [744, 1143, 0.08], [1144, 1424, 0.34]]
 expect = "match"
 record = "--warp 60B:-14200:0:-21000:1536 --flag 4:106 --life 200"

@@ -12,8 +12,8 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 frames = [360, 2898]
 # 0.03 measured
 frame_max_mean = 0.07
-# The fall down the chute, 0.11 measured (0.75 with a door's hung parts turned as RE 1's are); G1's arm and the part on it, 0.04 and 0.07
-# (about 0.09 more without the part); the part in Ben's chest and mouth, 0.05 (0.3 more without it); the one on the floor and
+# The fall down the chute, 0.11 measured (0.75 with a door's hung parts turned as RE 1's are); G1's arm and the part on it, 0.04
+# (about 0.09 more without the part); the part in Ben's chest and mouth, 0.07 (0.3 more without it); the one on the floor, 0.05; and
 # G1's eye, 0.02 (0.6 more without its pupil)
 frame_windows = [[1960, 2119, 0.2], [2392, 2432, 0.08], [2440, 2480, 0.15], [2488, 2560, 0.09], [2600, 2800, 0.06]]
 expect = "match"

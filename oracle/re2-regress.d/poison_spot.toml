@@ -42,7 +42,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 frames = [352, 559]
 frame_stride = 8
 frame_max_mean = 0.06  # measured 0.01
-frame_windows = [[432, 469, 0.05]]  # the answer: measured 0.01
+frame_windows = [[432, 469, 0.05]]  # the answer: measured 0.00
 requires = ["atsce == 0b", "msg == c0", "p.hp == 200"]
 expect = "match"
 record = "--warp 408:-720:-1800:12240:2021:0 --life 200"
@@ -100,7 +100,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 frames = [352, 559]
 frame_stride = 8
 frame_max_mean = 0.05  # measured 0.01
-frame_windows = [[432, 469, 0.05]]  # the answer: measured 0.01
+frame_windows = [[432, 469, 0.05]]  # the answer: measured 0.00
 requires = ["atsce == 8", "msg == c0", "p.hp == 200"]
 expect = "match"
 record = "--warp 60A:-12840:0:-12360:3255:1 --flag 4:131 --life 200"

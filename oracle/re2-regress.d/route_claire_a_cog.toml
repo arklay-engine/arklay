@@ -351,7 +351,7 @@ ticks = 3172
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9"
 frames = [360, 3171]
 # 204 to door 1's press (469), 205 from its hand back (811) to door 1's press (1001), 206 from its hand back (1333) to door 0's press (2336), the status screen and the fireplace's
-# scene included, and 205 from its hand back (2688) to door 2's press (2823); the doors' frames count only in the whole run's mean (the worst, 2040 (0.3)); 0.00 measured, the windows 0.00, 0.00, 0.01, 0.00
+# scene included, and 205 from its hand back (2688) to door 2's press (2823); the doors' frames count only in the whole run's mean ; 0.00 measured, the windows 0.00, 0.00, 0.01, 0.00
 frame_max_mean = 0.05
 frame_windows = [[360, 468, 0.05], [811, 1000, 0.05], [1333, 2335, 0.05], [2688, 2822, 0.05]]
 expect = "match"
@@ -504,7 +504,7 @@ input_drop_early = true
 ticks = 5324
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9"
 frames = [360, 5323]
-# Each room from its hand back to the press that leaves it: 112 0.15, 110 0.06, 10F 0.16, 10A 0.12 and 21B 1.15 (Irons is in 21B throughout, as in
+# Each room from its hand back to the press that leaves it: 112, 110, 10F, 10A and 21B, 0.01 at most (Irons is in 21B throughout, as in
 # claire_a_10a_308); the lift's scene, its ride and 308's load count only in the whole run's mean, 0.05 measured
 frame_max_mean = 0.09
 frame_windows = [[360, 490, 0.05], [859, 1285, 0.05], [1638, 1701, 0.05], [2044, 2257, 0.05], [2663, 4194, 0.05]]
@@ -567,7 +567,7 @@ input_drop_early = true
 ticks = 5151
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9"
 frames = [360, 5150]
-# 30A 0.14, 309 0.08, 300 0.12, 308 0.07, 21B's lift down and Sherry's scene 0.25, and 21B from Sherry joining to the lift 0.32; the doors, loads
+# 30A 0.00, 309 0.00, 300 0.03, 308 0.01, 21B's lift down and Sherry's scene 0.07, and 21B from Sherry joining to the lift 0.09; the doors, loads
 # and 21B's lift ride, and 308 from the lift's hand back to the end, count only in the whole run's mean, 0.07 measured
 frame_max_mean = 0.11
 frame_windows = [[360, 459, 0.05], [833, 1165, 0.05], [1539, 1673, 0.07], [2001, 2239, 0.05], [2400, 4540, 0.12], [4541, 4711, 0.14]]
@@ -588,8 +588,8 @@ input_drop_early = true
 ticks = 6607
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,zm*"
 frames = [360, 6606]
-# each room from its hand back to the press that leaves it: 308 0.04, 300 0.07, 309 0.04, 30A with the lift's scene 0.04, 400's
-# arrival and Sherry's way to door 2 0.32, 401 0.08, 40F 0.01, 40C with the item and the scene 0.05, then 400 as Claire 0.01;
+# each room from its hand back to the press that leaves it: 308, 300, 309 and 30A with the lift's scene 0.01, 400's
+# arrival and Sherry's way to door 2 0.23, 401 0.00, 40F 0.00, 40C with the item and the scene 0.02, then 400 as Claire 0.00;
 # the doors and loads count only in the whole run's mean, 0.05 measured
 frame_max_mean = 0.1
 frame_windows = [[360, 621, 0.05], [949, 1196, 0.05], [1570, 1805, 0.05], [2179, 3020, 0.05], [3045, 4368, 0.31], [4721, 4858, 0.05], [5199, 5477, 0.07], [5509, 6290, 0.06], [6330, 6606, 0.07]]

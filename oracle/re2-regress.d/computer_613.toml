@@ -1,6 +1,6 @@
 # Room 613's terminal (game mode 7, Sce_Windows mode 1, Computer600) from a warp in front of it (oracle/re2.md, "Room 613's terminal").
 # The moth and its larvae are dead (7:16, 7:33 to 7:37, 7:46), so the room has no enemies and event 3 raises 4:90, which lets the terminal be used.
-# The console, the keyboard and its cursor are drawn over the cut's background. Each frame_max_mean leaves room above the first passing compare (0.27, 0.54): the rest is the warp's first frame and the message window's "Will you use the computer?" (about 7.8 a frame), which the cancel run opens twice.
+# The console, the keyboard and its cursor are drawn over the cut's background. Each frame_max_mean leaves room above what was measured.
 
 [[run]]
 name = "computer_613_guest"
