@@ -6,7 +6,7 @@
 //! Colt S.A.A.'s and the Beretta's; the launchers' and the bowgun's are their
 //! effects'.
 
-use crate::player2::rotate;
+use crate::player2::rot_matrix;
 use crate::sca::square_root0;
 use crate::state::ScaRect;
 use crate::zombie2::sca_ck_line;
@@ -1505,12 +1505,17 @@ fn set_min_max(heights: &[i32; 6], reach: u8) -> (i32, i32, i32) {
 
 /// `Attack_r_ck0`: `at` is inside the rectangle of `rect`, which turns with the
 /// shooter. The original scales by four to fit the GTE's sixteen bits.
-fn attack_r_ck0(pos: [i32; 3], angle: u16, rect: [i16; 4], at: [i32; 2]) -> bool {
+fn attack_r_ck0(pos: [i32; 3], turn: &[[i16; 3]; 3], rect: [i16; 4], at: [i32; 2]) -> bool {
+    let rotate = |x: i32, z: i32| {
+        let row =
+            |[a, _, c]: [i16; 3]| i32::from(((i32::from(a) * x + i32::from(c) * z) >> 12) as i16);
+        (row(turn[0]), row(turn[2]))
+    };
     let [x, z, width, length] = rect.map(i32::from);
-    let (ox, oz) = rotate(angle, x, -(z + length * 4));
+    let (ox, oz) = rotate(x, -(z + length * 4));
     let (origin_x, origin_z) = ((ox + pos[0]) >> 2, (oz + pos[2]) >> 2);
-    let (wide_x, wide_z) = rotate(angle, width, 0);
-    let (long_x, long_z) = rotate(angle, 0, length * 2);
+    let (wide_x, wide_z) = rotate(width, 0);
+    let (long_x, long_z) = rotate(0, length * 2);
     let clamp = |value: i32| value.clamp(-0x8000, 0x7FFF);
     let (ex, ez) = (at[0] >> 2, at[1] >> 2);
     let corners = [
@@ -1580,6 +1585,7 @@ pub fn blast_ck(blast: &Blast, rect: &mut [i16; 4], targets: &mut [Target]) -> V
     let every = blast.word & 0x10000 != 0;
     let weapon = blast.word as u8;
     let y = blast.at[1];
+    let turn = rot_matrix([0, blast.dir, 0]);
     for target in targets.iter_mut() {
         if !target.in_play()
             || target.damage_cnt != 0
@@ -1601,7 +1607,7 @@ pub fn blast_ck(blast: &Blast, rect: &mut [i16; 4], targets: &mut [Target]) -> V
         let wide = (target.widen as i16) >> 2;
         rect[2] = rect[2].wrapping_add(wide);
         rect[3] = rect[3].wrapping_add(wide);
-        if !attack_r_ck0(blast.at, blast.dir as u16, *rect, target.at) {
+        if !attack_r_ck0(blast.at, &turn, *rect, target.at) {
             rect[2] = rect[2].wrapping_sub(wide);
             rect[3] = rect[3].wrapping_sub(wide);
             continue;
@@ -2020,7 +2026,9 @@ fn heavy_rows(id: u8) -> Option<&'static HeavyRows> {
 pub struct Shooter {
     pub pos: [i32; 3],
     pub neck: [i32; 3],
-    pub angle: u16,
+    /// The turn of `M` (`+0x24`), which `Attack_r_ck0` lays the shot's
+    /// rectangles out with: the last draw's, not this tick's `Cdir`.
+    pub turn: [[i16; 3]; 3],
     /// `Type & 0xFFF`, from 2 to 8.
     pub weapon: u8,
     /// [`hit_scan_ck`]'s level.
@@ -2072,7 +2080,7 @@ pub fn weapon_at_ck(shooter: &Shooter, targets: &[Target], sca: &[ScaRect]) -> O
                 if index == 0 {
                     rect[2] += (target.widen >> 2) as i16;
                 }
-                if !attack_r_ck0(shooter.pos, shooter.angle, rect, target.at) {
+                if !attack_r_ck0(shooter.pos, &shooter.turn, rect, target.at) {
                     continue;
                 }
                 result = 0;
@@ -2359,7 +2367,7 @@ mod tests {
             let shooter = Shooter {
                 pos: [0, 0, 0],
                 neck: [0, -1500, 0],
-                angle: 0,
+                turn: rot_matrix([0; 3]),
                 weapon: SPARK,
                 level: 1,
             };
@@ -2982,7 +2990,7 @@ mod tests {
             pos: [0; 3],
             neck: [0, -2000, 0],
             // Facing +x.
-            angle: 0,
+            turn: rot_matrix([0; 3]),
             weapon: 2,
             level: 1,
         };
@@ -3004,7 +3012,7 @@ mod tests {
         let shooter = Shooter {
             pos: [0; 3],
             neck: [0, -2000, 0],
-            angle: 0,
+            turn: rot_matrix([0; 3]),
             weapon: 5,
             level: 0,
         };
@@ -3131,7 +3139,7 @@ mod tests {
             let shooter = Shooter {
                 pos: [0; 3],
                 neck: [0, -2000, 0],
-                angle: 0,
+                turn: rot_matrix([0; 3]),
                 weapon,
                 level: 1,
             };
