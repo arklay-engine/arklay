@@ -5,8 +5,9 @@
 370 aim
 395
 410 up
-424 action
-428
+420
+432 action
+436
 500 aim
 516 aim fire
 520 aim
