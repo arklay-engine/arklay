@@ -46,3 +46,18 @@ setup = { pos = [-13920, 0, -19320], angle = 3175, health = 200, rnd = 20285, ca
 requires = ["room == 6:25"]
 record = "--rush 328 --warp 613:-13920:0:-19320:3175:3 --life 200 --rnd 20285 --equip-load 2 --give 0:2:255 --give 1:20:10 --give 2:40:1 --give 3:0:0 --give 4:0:0 --give 5:0:0 --give 6:0:0 --give 7:0:0"
 expect = "match"
+
+[[run]]
+name = "sweep_617_leon_a_play_101"
+room = "617"
+entry = "G4's platform, hard, weapon 0x02, life 200"
+difficulty = "hard"
+input = "sweep_617_leon_a_play_101.txt"
+input_shift = 344
+ticks = 1702
+frames = [344, 1701]
+frame_stride = 32
+setup = { pos = [-9600, 0, -5400], angle = 0, health = 200, rnd = 16688, camera = 0, items = [[0, 2, 18], [1, 20, 8], [2, 38, 1], [3, 38, 1], [4, 0, 0], [5, 0, 0], [6, 0, 0], [7, 0, 0]], equip = 2, flags = [], vars = [], enemy_dest = [[0, -9600, -5400]], enemy_speed = [[0, 4337, -11023, -8162]] }
+requires = ["room == 6:35"]
+record = "--rush 328 --warp 617:-9600:0:-5400:0:0 --life 200 --rnd 16688 --equip-load 2 --give 0:2:18 --give 1:20:8 --give 2:38:1 --give 3:38:1 --give 4:0:0 --give 5:0:0 --give 6:0:0 --give 7:0:0"
+expect = "match"
