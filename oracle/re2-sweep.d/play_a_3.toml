@@ -32,3 +32,19 @@ setup = { pos = [-9720, 0, 3960], angle = 2334, health = 25, rnd = 63165, camera
 requires = ["room == 3:2"]
 record = "--rush 328 --warp 302:-9720:0:3960:2334:0 --life 25 --rnd 63165 --equip-load 2 --give 0:15:33:1 --give 1:15:33:2 --give 2:2:3 --give 3:27:48 --give 4:20:27 --give 5:35:1 --give 6:35:1 --give 7:0:0"
 expect = "match"
+
+[[run]]
+name = "sweep_30a_claire_a_play_3"
+room = "30A"
+entry = "2021 from the object at 950, -15300, hard, weapon 0x0F, life 60"
+character = 1
+player = 1
+difficulty = "hard"
+input = "sweep_30a_claire_a_play_3.txt"
+input_shift = 344
+ticks = 3316
+frames = [344, 3315]
+frame_stride = 32
+setup = { pos = [2760, -1800, -16200], angle = 3003, health = 60, rnd = 48849, camera = 3, items = [[0, 15, 255], [1, 15, 255], [2, 3, 13], [3, 27, 55], [4, 20, 28], [5, 38, 1], [6, 0, 0], [7, 0, 0]], equip = 3 }
+requires = ["room == 3:16"]
+record = "--start claire --rush 328 --warp 30A:2760:-1800:-16200:3003:3 --life 60 --rnd 48849 --equip-load 3 --give 0:15:255:1 --give 1:15:255:2 --give 2:3:13 --give 3:27:55 --give 4:20:28 --give 5:38:1 --give 6:0:0 --give 7:0:0"
