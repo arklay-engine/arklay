@@ -82,6 +82,9 @@ pub struct TmdObject {
     pub prims: Vec<TmdPrim>,
     /// The size it is drawn at.
     pub size: DrawSize,
+    /// An RE 2 monitor's screen, drawn as a sprite packet in place of its
+    /// polygons.
+    pub screen: Option<crate::col_chg2::Screen>,
 }
 
 /// The size an RE 2 part's draw gives its matrix (`ScaleMatrix`, `0x4512E0`),

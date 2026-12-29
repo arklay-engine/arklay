@@ -1379,6 +1379,7 @@ mod tests {
                 uv_nudge: [0; 3],
             }],
             size: DrawSize::Whole,
+            screen: None,
         };
         let tmd = Tmd {
             objects: vec![
@@ -1489,6 +1490,7 @@ mod tests {
                 normals: vec![[0, -4096, 0]],
                 prims: vec![prim([0, 1, 2]), prim([1, 3, 2])],
                 size: DrawSize::Whole,
+                screen: None,
             }],
         };
         let before = mesh_fingerprint(&mesh);
@@ -1542,6 +1544,7 @@ mod tests {
                 normals: vec![[0, -4096, 0]],
                 prims: vec![blended, prim([0, 1, 2]), raw, prim([0, 1, 9])],
                 size: DrawSize::Whole,
+                screen: None,
             }],
         }
     }
@@ -1582,6 +1585,7 @@ mod tests {
                 normals: vec![],
                 prims: vec![prim([0, 1, 2])],
                 size: DrawSize::Whole,
+                screen: None,
             }],
         };
         let built = mesh_vertices(&tmd);
@@ -1604,6 +1608,7 @@ mod tests {
                 normals: vec![[0, -4096, 0]],
                 prims: halves.to_vec(),
                 size: DrawSize::Whole,
+                screen: None,
             }],
         };
         let built = mesh_vertices(&tmd);

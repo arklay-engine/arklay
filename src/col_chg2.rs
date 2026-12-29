@@ -162,9 +162,14 @@ impl ColourChange {
     pub fn shown(&self, room: StageRoom) -> Option<Shown> {
         let palette = self.shown?;
         if let Some(picture) = screen(room, self.object, i32::from(self.x)) {
+            let wall = room == WALL_OF_SCREENS;
             return Some(Shown::Screen {
-                picture,
-                striped: room == WALL_OF_SCREENS && self.palettes != 0,
+                screen: Screen {
+                    picture,
+                    corners: if wall { [0, 3, 2, 1] } else { [0, 1, 2, 3] },
+                    half: wall,
+                },
+                striped: wall && self.palettes != 0,
             });
         }
         Some(Shown::Palette {
@@ -225,6 +230,23 @@ pub enum Picture {
     Cut { row: u8, uv: [[u8; 2]; 4] },
 }
 
+/// The packet `Om_disp` (`0x43D5D0`) draws a screen's object as: a sprite, not
+/// a model. Its corners are whole pixels ([`crate::render::Camera::rot_trans_pers`])
+/// at one depth, so its texels lie evenly across it, however it is turned, and
+/// they are taken nearest and unlit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Screen {
+    pub picture: Picture,
+    /// The model's vertices in the packet's order, which is a strip of two
+    /// triangles (`ObjTexture_set_tmd`).
+    pub corners: [u8; 4],
+    /// Room 612's, blended by half (`0x100000`).
+    pub half: bool,
+}
+
+/// A screen's flat colour ([`DARK`]) in each channel.
+pub const DARK_LEVEL: u8 = DARK[0];
+
 /// The screens `FUN_0043e020` draws as a quad (`ObjTexture_set_tmd`,
 /// `0x43D190`, makes the packet), by the CLUT's x their step stands for:
 /// `None` for any other object.
@@ -272,7 +294,7 @@ pub enum Shown {
     },
     /// A monitor's screen. `striped` when `Marni_color_change` has painted
     /// room 612's texture over (`stripe`).
-    Screen { picture: Picture, striped: bool },
+    Screen { screen: Screen, striped: bool },
 }
 
 /// What [`show`] has done to an object's texture.
@@ -301,7 +323,7 @@ pub fn show(asset: &mut ObjectAsset, shown: Shown) {
             apart,
             adds,
         } => show_palette(asset, palette, (palettes, apart), adds),
-        Shown::Screen { picture, striped } => show_screen(asset, picture, striped),
+        Shown::Screen { screen, striped } => show_screen(asset, screen, striped),
     }
 }
 
@@ -352,7 +374,7 @@ fn show_palette(asset: &mut ObjectAsset, palette: u8, (palettes, apart): (u8, u8
 }
 
 /// Draw `asset`, whose model is one quad, as a monitor's screen.
-fn show_screen(asset: &mut ObjectAsset, picture: Picture, striped: bool) {
+fn show_screen(asset: &mut ObjectAsset, screen: Screen, striped: bool) {
     let texture = &mut asset.texture;
     let (dark, painted) = match asset.colour_rows {
         Some(MadeRows::Screen { dark, striped }) => (dark, striped),
@@ -373,8 +395,11 @@ fn show_screen(asset: &mut ObjectAsset, picture: Picture, striped: bool) {
         dark,
         striped: striped || painted,
     });
+    for object in &mut asset.model.objects {
+        object.screen = Some(screen);
+    }
     for prim in asset.model.objects.iter_mut().flat_map(|o| &mut o.prims) {
-        match picture {
+        match screen.picture {
             Picture::Off => prim.clut = in_row(prim.clut, dark),
             Picture::Cut { row, uv } => {
                 prim.clut = in_row(prim.clut, usize::from(row));
@@ -647,8 +672,14 @@ mod tests {
         let uv = [[1, 2], [3, 4], [5, 6], [7, 8]];
         let cut = Picture::Cut { row: 1, uv };
         for picture in [cut, Picture::Off, cut] {
+            let screen = Screen {
+                picture,
+                corners: [0, 1, 2, 3],
+                half: false,
+            };
             let striped = false;
-            show(&mut asset, Shown::Screen { picture, striped });
+            show(&mut asset, Shown::Screen { screen, striped });
+            assert_eq!(asset.model.objects[0].screen, Some(screen));
             assert_eq!(asset.texture.palettes.len(), 3 * PALETTE_ROW_LEN);
             let row = if picture == cut { 481 } else { 482 };
             for prim in &asset.model.objects[0].prims {
@@ -672,7 +703,11 @@ mod tests {
         asset.texture.indices = vec![3; 128 * 128];
         asset.texture.indices[0x41 * 128 + 2] = 9;
         let shown = Shown::Screen {
-            picture: Picture::Off,
+            screen: Screen {
+                picture: Picture::Off,
+                corners: [0, 3, 2, 1],
+                half: true,
+            },
             striped: true,
         };
         show(&mut asset, shown);

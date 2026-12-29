@@ -85,6 +85,7 @@ pub fn parse(data: &[u8]) -> Result<Tmd> {
             normals,
             prims,
             size: crate::model::DrawSize::Whole,
+            screen: None,
         });
     }
     Ok(Tmd { objects })

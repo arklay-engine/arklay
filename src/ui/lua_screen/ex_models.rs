@@ -334,6 +334,7 @@ mod tests {
             normals: vec![[-4096, 0, 0]],
             prims: vec![prim([58, 61, 62]), prim([58, 62, 61])],
             size: crate::model::DrawSize::Whole,
+            screen: None,
         };
         let body = Emd {
             marni: None,

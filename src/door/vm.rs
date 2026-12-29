@@ -1085,6 +1085,7 @@ mod tests {
                     normals: vec![[0, 0, 0]],
                     prims: Vec::new(),
                     size: crate::model::DrawSize::Whole,
+                    screen: None,
                 }],
             },
             texture: Texture8 {
