@@ -2505,7 +2505,7 @@ impl Auto<'_, '_, '_, '_> {
         let shooter = crate::weapon2::Shooter {
             pos,
             neck: self.m.work.neck.drawn().unwrap_or(pos),
-            angle: self.m.player.angle,
+            turn: self.m.work.m_turn(self.m.player.angle),
             weapon: ADA_WEAPON,
             level,
         };

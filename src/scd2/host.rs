@@ -7351,7 +7351,7 @@ mod tests {
         let shooter = crate::weapon2::Shooter {
             pos: [17288 - 1500, 0, 17275],
             neck: [17288 - 1500, -1500, 17275],
-            angle: 0,
+            turn: crate::player2::rot_matrix([0; 3]),
             weapon: 2,
             level: 1,
         };

@@ -1826,6 +1826,13 @@ impl Work {
             .map_or(turn, |surface| mul_matrix(&surface, &turn))
     }
 
+    /// The turn of `M` as this tick's move finds it: the last draw's
+    /// (`Joint_trans2`), whatever has turned `Cdir` since. `angle` is for a
+    /// body no draw has posed yet.
+    pub(crate) fn m_turn(&self, angle: u16) -> [[i16; 3]; 3] {
+        self.drawn_turn.unwrap_or_else(|| self.body_rotation(angle))
+    }
+
     /// `pKage_work->pPos`: part 0's place, unless the stairs moved it.
     pub fn kage_pos(&self) -> Option<[i32; 3]> {
         self.kage_pos.or(self.root.map(|root| root.t))
@@ -2754,9 +2761,7 @@ pub fn place_neck(work: &mut Work, player: &mut PlayerState, tick: &Tick<'_>) {
 /// `Em_init_move` runs it while the door plays and no draw follows: room
 /// 400's Claire puts Sherry's head over the scene's `pos_set` from the load.
 pub fn kami_rot05_neck(work: &mut Work, player: &mut PlayerState, tick: &Tick<'_>) {
-    let turn = work
-        .drawn_turn
-        .unwrap_or_else(|| work.body_rotation(player.angle));
+    let turn = work.m_turn(player.angle);
     let head = Mover {
         work: &mut *work,
         player,
@@ -5232,7 +5237,7 @@ impl Mover<'_, '_> {
         let shooter = crate::weapon2::Shooter {
             pos: self.player.pos,
             neck: self.work.neck.position.unwrap_or(self.player.pos),
-            angle: self.player.angle,
+            turn: self.work.m_turn(self.player.angle),
             weapon,
             level,
         };
@@ -5821,7 +5826,7 @@ impl Mover<'_, '_> {
         let shooter = crate::weapon2::Shooter {
             pos: self.player.pos,
             neck: self.work.neck.position.unwrap_or(self.player.pos),
-            angle: self.player.angle,
+            turn: self.work.m_turn(self.player.angle),
             weapon: self.tick.weapon.id,
             level,
         };
@@ -16983,6 +16988,30 @@ mod tests {
                 )
             })
             .collect()
+    }
+
+    /// `Attack_r_ck0` lays a shot's rectangles out with the player's `M`, whose
+    /// turn is the last draw's: a script's `Cdir` of this tick doesn't turn
+    /// the shot yet. Room 509's scene turns the player to 0x400 from 0x230 on
+    /// the tick a shot looks for a body, and the one ahead of the new facing
+    /// isn't hit.
+    #[test]
+    fn a_shot_goes_where_the_last_draw_faced_the_player() {
+        let found = |angle: u16, drawn: Option<i16>| {
+            let mut setup = sparking(50, true);
+            setup.player.angle = angle;
+            setup.work.drawn_turn = drawn.map(|angle| rot_matrix([0, angle, 0]));
+            setup.work.shot_level = 1;
+            setup.with_mover(|mover| {
+                mover.shoot();
+                (mover.work.hit.as_ref().map(|hit| hit.slot), mover.look(1))
+            })
+        };
+        let hit = (Some(3), Some(3));
+        assert_eq!(found(0, Some(0)), hit, "the body ahead");
+        assert_eq!(found(0x400, Some(0)), hit, "turned away since the draw");
+        assert_eq!(found(0, Some(0x400)), (None, None), "turned to it since");
+        assert_eq!(found(0, None), hit, "never drawn: the facing");
     }
 
     /// `pl_mv05_w3_t2` with a body in reach: its first tick finds it
