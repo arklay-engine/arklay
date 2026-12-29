@@ -4227,7 +4227,6 @@ impl Em<'_, '_, '_> {
         if self.z.damage_cnt & 0x7F != 0 {
             self.z.damage_cnt -= 1;
         }
-        self.work().lean = [0; 3];
         // `Em10_Init` gives the head its rate and limit, and no turn.
         if self.work().routine[0] == 0 {
             (self.work().neck.turn, self.work().neck.fixed) = ([0; 2], false);

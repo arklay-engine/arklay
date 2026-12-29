@@ -8974,6 +8974,32 @@ pub(crate) mod tests {
         model: &Emd,
         ground: i16,
     ) -> player2::Work {
+        let mut body = zombie_body(id);
+        body.work.ground = ground;
+        tick_body(game, script, &mut body, zombie, model);
+        body.work
+    }
+
+    /// A body of `id` that a script's `update` moves.
+    fn zombie_body(id: u8) -> Character {
+        let mut body = sherry(0);
+        body.id = id;
+        body.model = id;
+        body.partner = None;
+        body.work.routine = [1, 0, 0, 0];
+        body.work.bank = player2::Bank::Pld;
+        body
+    }
+
+    /// One tick of `body` by `script`.
+    fn tick_body(
+        game: &mut GameState,
+        script: &str,
+        body: &mut Character,
+        zombie: &mut crate::zombie2::Zombie,
+        model: &Emd,
+    ) {
+        let id = body.id;
         let mut writer = crate::pack::PackWriter::new();
         writer
             .add(
@@ -8982,13 +9008,6 @@ pub(crate) mod tests {
             )
             .unwrap();
         let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
-        let mut body = sherry(0);
-        body.id = id;
-        body.model = id;
-        body.partner = None;
-        body.work.routine = [1, 0, 0, 0];
-        body.work.bank = player2::Bank::Pld;
-        body.work.ground = ground;
         game.re2.characters.0 = vec![None, None];
         let mut lua = crate::enemy::LuaEnemyHost::new();
         let _ = run_zombie(
@@ -8996,14 +9015,36 @@ pub(crate) mod tests {
             &RoomState::default(),
             &pack,
             Some(&mut lua),
-            &mut body,
+            body,
             zombie,
             1,
             model,
             false,
             false,
         );
-        body.work
+    }
+
+    /// `Em10Dm00` turns two parts' `M`, which only `J_seq` writes again: on
+    /// the first tick of a death (`FUN_00459460`), which plays no frame, the
+    /// body still leans as the shot before left it. The blood of the head
+    /// shot off starts there.
+    #[test]
+    fn a_body_leans_until_it_plays_a_frame() {
+        let mut game = GameState::default();
+        let mut zombie = crate::zombie2::Zombie::default();
+        let mut body = zombie_body(0x10);
+        let mut above = |script: &str| {
+            let script = format!("function update(e) {script} end");
+            tick_body(&mut game, &script, &mut body, &mut zombie, &posable_model());
+            let [chest, waist] = [0, 1].map(|part| zombie.drawn_part(part).unwrap().t);
+            [waist[0] - chest[0], waist[1] - chest[1]]
+        };
+        let straight = above("e:clip(0, 0, 0) e:joint(0x200)");
+        assert_eq!(straight[0], 0);
+        let leaning = above("e:joint(0x200) e:set_lean(1024)");
+        assert_eq!(leaning[0].abs(), straight[1].abs());
+        assert_eq!(above(""), leaning);
+        assert_eq!(above("e:joint(0x200)"), straight);
     }
 
     /// A giant spider's script sees Extreme Battle's flag (`fg_system`'s

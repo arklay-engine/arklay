@@ -661,7 +661,9 @@ pub struct Work {
     /// How far a hit has the body leaning: the extra turn `Em10Dm00` gives the
     /// first part about z, and takes from the second. `FUN_00457e60`'s first
     /// tick leans by the vector its `Esp_call` left (`vy` 300), and `Em10Dm02`
-    /// by all three angles (`Super_vector`).
+    /// by all three angles (`Super_vector`). It is in the two parts' `M`, so
+    /// it stays until `J_seq` writes them again: a tick that plays no frame
+    /// (the first of a death) draws the body as it leant.
     pub lean: [i16; 3],
     /// `J_seq2`'s part matrices (the licker's `Joint_move2`), when the body
     /// plays its clips that way: each part's `M` is the last one eased toward
@@ -7154,6 +7156,7 @@ impl Mover<'_, '_> {
 
     pub(crate) fn joint_move_late_reversed(&mut self, late: u16, reverse: bool) -> bool {
         self.work.part0_y = None;
+        self.work.lean = [0; 3];
         self.work.neck.two_turned = false;
         self.rest_new_parts();
         if let Some(turned) = &mut self.work.neck.joint_turned {
