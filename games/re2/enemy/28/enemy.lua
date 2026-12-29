@@ -806,9 +806,14 @@ local function grow(e)
             jitter3(e)
         end
         if x < 0x1000 and flags & 0x80 == 0 then
-            resize(e, 0x12, 0x16, odd * 0x14 + 10, 0, odd * 0x14 + 10)
+            -- The parts past the first widen by less, and are only full size
+            -- as the first is.
+            resize(e, 0x12, 0x12, odd * 0x14 + 10, 0, odd * 0x14 + 10)
+            resize(e, 0x13, 0x16, odd * 10 + 10, 0, odd * 10 + 10)
         else
-            resize(e, 0x12, 0x16, 0x1000 - x, 0, 0x1000 - z)
+            resize(e, 0x12, 0x12, 0x1000 - x, 0, 0x1000 - z)
+            x, y, z = e:part_size(0x13)
+            resize(e, 0x13, 0x16, 0x1000 - x, 0, 0x1000 - z)
             grown(e, 0x12, 0x16)
             flags = flags | 0x80
         end
