@@ -2077,7 +2077,7 @@ mod tests {
         let image = first_splash(10, &sheet);
         for strip in 0..8 {
             let left = strip * 60 + 0x5A;
-            for (across, u) in [(15, 8), (45, 24)] {
+            for (across, u) in [(22, 11), (52, 27)] {
                 let at = project([left + across, 600, (16 + 278) / 2]);
                 if at[0] >= SCREEN[0] as i32 {
                     continue;

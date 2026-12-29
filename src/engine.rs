@@ -36308,13 +36308,26 @@ mod tests {
             let text = session.re2_die.as_ref().and_then(|die| die.text());
             text.map_or(Vec::new(), |text| text.draw(&red))
         };
+        // How many layers cover each of a frame's pixel's four on the display.
+        let covered = |layers: &[Image], x: usize, y: usize| {
+            [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(right, down)| {
+                let at = ((y * 2 + down) * 640 + x * 2 + right) * 4;
+                let over = (layers.iter()).filter(|image| image.rgba[at + 3] != 0);
+                over.count() as i32
+            })
+        };
+        let half = |counts: [i32; 4]| counts.iter().any(|&count| count != counts[0]);
+        let pixels = || (0..240).flat_map(|y| (0..320).map(move |x| (x, y)));
+        // The text's edges are level and on whole pixels till it drips.
         let mut ticks = 0;
         let layers = loop {
             ticks += 1;
-            assert!(ticks < 1000, "the text never showed");
+            assert!(ticks < 1000, "no pixel of the text was half covered");
             re2_tick(&mut session, &pack, UiInput::default());
             let layers = layers(&session);
-            if !layers.is_empty() && session.game.re2_die_camera.is_some() {
+            if session.game.re2_die_camera.is_some()
+                && pixels().any(|(x, y)| half(covered(&layers, x, y)))
+            {
                 break layers;
             }
         };
@@ -36324,21 +36337,15 @@ mod tests {
         session.draw_re2_die();
         // Green, which the text hasn't: halved once for each layer on the 640
         // x 480 display, whose four pixels the frame's is the mean of.
-        let (mut seen, mut edges) = (0, 0);
-        for (x, y) in (0..240).flat_map(|y| (0..320).map(move |x| (x, y))) {
-            let counts = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(right, down)| {
-                let at = ((y * 2 + down) * 640 + x * 2 + right) * 4;
-                let over = (layers.iter()).filter(|image| image.rgba[at + 3] != 0);
-                over.count() as i32
-            });
+        let mut seen = 0;
+        for (x, y) in pixels() {
+            let counts = covered(&layers, x, y);
             let want = counts.iter().map(|count| 255 >> count).sum::<i32>() / 4;
             let green = i32::from(session.framebuffer.rgba[(y * 320 + x) * 4 + 1]);
             assert!((green - want).abs() <= 2, "{counts:?}: {green}");
             seen += u32::from(counts != [0; 4]);
-            edges += u32::from(counts.iter().any(|&count| count != counts[0]));
         }
         assert!(seen > 1000, "{seen}");
-        assert!(edges > 0, "no pixel of the frame is half covered");
     }
 
     /// A tick with the map key down in the pad (`Key`'s `0x4000`), pressed
