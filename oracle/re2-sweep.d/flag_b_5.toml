@@ -652,12 +652,11 @@ entry = "room 502's door; flag 1:3 raised"
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-26285, 0, -25414], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [1, 3]], enemy_dest = [[0, 3902, -3011], [1, -5586, 128], [2, 0, 0], [3, 0, 0]], enemy_speed = [[0, -27, 724, -465], [1, -22461, 0, -19391], [2, 2049, 0, 7022], [3, -580, 0, -1028]] }
+setup = { pos = [-26285, 0, -25414], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [1, 3]], enemy_dest = [[0, 3902, -3011], [1, -5586, 128], [2, 0, 0], [3, 0, 0]], enemy_speed = [[0, -27, 724, -465], [1, -22461, 0, -19391], [2, 2049, 0, 7022], [3, -580, 0, -1028]], enemy_var = [["508:0", 2, 209]] }
 requires = ["room == 5:8"]
+ref = "sweep_508_leon_b_flag_1_3_works"
 record = "--rush 328 --warp 508:-26285:0:-25414:0:0 --flag 1:1 --flag 1:3 --areas"
-expect = { tick = 510, fields = ["zm0", "zm1"], note = "zm0: ref=31,-16083,0,-15327,3844,1,1,1,0,0,55,0,6,65 ark=31,-16100,0,-15327,3836,1,14,1,0,17,1,14,6,65; zm1: ref=31,-15862,0,-14351,553,1,14,1,0,17,5,10,6,85 ark=31,-15863,0,-14355,553,1,14,1,0,17,5,10,6,85" }
-matched = "166/300"
-differs = "zm0 134, zm1 134, es 133, zm3 105, espk 88, espn 87, esp95 76, rng 73, esp92 63, esp93 59, esp91 53, esp94 51, esp89 43, esp90 40, spc 40, esp86 37, esp87 37, esp88 37, esp84 24, esp85 24, esp83 13"
+expect = "match"
 
 [[run]]
 name = "sweep_509_claire_b_flag_7_23"

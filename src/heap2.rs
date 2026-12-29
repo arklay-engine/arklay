@@ -9,7 +9,8 @@
 //! samples, which the PC doesn't use), and each `Sce_em_set` puts its work at `Mem_top` and the
 //! model after it. So the memory under a new work is this room's RDT, a model this room or an earlier
 //! one loaded, or what an earlier room's works and parts left. [`Heap`] keeps that image: the bytes
-//! that came from a file, the parts' colour and each zombie's `Dest` as it left its room. A byte no
+//! that came from a file, the parts' colour and what each work held at [`Held`]'s fields as the
+//! player left its room (going back to a room most often finds its works' memory as it was). A byte no
 //! modelled writer put there (what the title and the prologue left, an enemy's live matrices) is
 //! unknown, and so is everything from a boot that didn't load its rooms in order (a warp, a save).
 //! Where a new zombie's `Dest` sits on an unknown byte, it starts at 0, as before.
@@ -46,6 +47,11 @@ pub const G4_COUNTS: [usize; 2] = [0x236, 0x23B];
 pub const G4_SPURT: usize = 0x220;
 /// The offset in a work of the ten bytes [`Held::g5`] keeps.
 pub const G5_HELD: usize = 0x21E;
+/// A zombie's wait before it may spit (`Bite`) again, in a work ([`Held::spit_wait`]).
+pub const SPIT_WAIT: usize = 0x23E;
+/// The last two of an embryo's six turns, in a work: the first four are at [`FOLLOW`]
+/// ([`Held::last_turns`]).
+pub const LAST_TURNS: usize = 0x224;
 /// What `Mirror_model_cp` leaves after a player's mirrored parts for the mirrored weapon's.
 const MIRROR_WEAPON_SIZE: usize = 0xD70;
 /// A part's `Poly_rgb`, which `PartsWork_link` sets to 0x808080.
@@ -311,6 +317,11 @@ pub struct Held {
     pub follow: Option<[i16; 4]>,
     /// `+0x220`, a grown vine's turn from its plant's until its first move.
     pub vine_turn: Option<i16>,
+    /// `+0x23E`: the ticks before a zombie may spit, which no init sets.
+    pub spit_wait: Option<u8>,
+    /// `+0x224` and `+0x226`: the last two of the six turns an embryo's crawl goes by, after
+    /// `follow`'s four. No init sets them.
+    pub last_turns: Option<[i16; 2]>,
 }
 
 impl Held {
@@ -340,7 +351,33 @@ impl Held {
             g5: std::array::from_fn(|i| byte(image, at + G5_HELD + i)),
             follow: words(image, at + FOLLOW),
             vine_turn: words(image, at + VINE_TURN).map(|[turn]| turn),
+            spit_wait: byte(image, at + SPIT_WAIT),
+            last_turns: words(image, at + LAST_TURNS),
         }
+    }
+
+    /// A work at `at`, which started with `start`, ends its room with these. One that was unknown
+    /// at the start and is still 0 hasn't been set, so it stays unknown.
+    fn leave(&self, image: &mut Image, at: usize, start: &Self) {
+        fn put<const N: usize>(image: &mut Image, at: usize, now: Option<[u8; N]>, known: bool) {
+            if let Some(now) = now.filter(|now| known || *now != [0; N]) {
+                image.write(at, &now);
+            }
+        }
+        let bytes = |words: [i16; 2]| {
+            let [a, b] = words.map(i16::to_le_bytes);
+            [a[0], a[1], b[0], b[1]]
+        };
+        put(image, at + DEST, self.dest.map(bytes), start.dest.is_some());
+        for (i, (now, held)) in self.spd.iter().zip(start.spd).enumerate() {
+            let now = now.map(i16::to_le_bytes);
+            put(image, at + SPD + 2 * i, now, held.is_some());
+        }
+        let life = self.d_life_u.map(|life| [life]);
+        put(image, at + D_LIFE_U, life, start.d_life_u.is_some());
+        put(image, at + MOTION, self.motion, start.motion.is_some());
+        let wait = self.spit_wait.map(|wait| [wait]);
+        put(image, at + SPIT_WAIT, wait, start.spit_wait.is_some());
     }
 }
 
@@ -372,8 +409,8 @@ struct Work {
     id: u8,
     /// Its parts, 0 while they aren't known.
     parts: usize,
-    /// The `Dest` the work started with, when it was known.
-    start: Option<[i16; 2]>,
+    /// What its memory held as it was put in play.
+    start: Held,
 }
 
 /// The model `Sce_em_set` loaded last (`C_id`), which the next work of the same id shares.
@@ -397,6 +434,8 @@ struct RbjSections {
 pub struct Heap {
     /// Copied on write: a game state's clone shares it.
     image: Arc<Image>,
+    /// The session has no sound device (`DirectSoundEnable` 0): no bank is loaded.
+    pub silent: bool,
     /// `Mem_top`'s offset in `Work_buffer`, while it's known.
     top: Option<usize>,
     model: Option<Model>,
@@ -510,7 +549,11 @@ impl Heap {
     /// nothing. (`Snd_bgm_set` returns early under `fg_system`'s 0x2000, the attract demos, which
     /// don't play rooms here. A new game's `Snd_sys_init_sub2` sets `Bgm` to 0xFFFF, so its first room
     /// loads both banks; arklay leaves that room's banks unknown, which changes no run's `Dest`.)
+    /// Without a sound device it returns at once.
     fn load_bgm(&mut self, files: &Files, word: u16) {
+        if self.silent {
+            return;
+        }
         let [main, sub] = word.to_le_bytes();
         let last = self.bgm.map(u16::to_le_bytes);
         self.bgm = Some(word);
@@ -579,6 +622,7 @@ impl Heap {
         }
         let model_type = self.model_type(id, model_type);
         let Some(at) = self.top else {
+            self.forget_slot(slot);
             return Held {
                 model_type,
                 ..Held::default()
@@ -593,7 +637,7 @@ impl Heap {
             at,
             id,
             parts: 0,
-            start: held.dest,
+            start: held,
         });
         image.forget(at, WORK_SIZE);
         let buffer = at + WORK_SIZE;
@@ -672,6 +716,7 @@ impl Heap {
             self.after_inits();
         }
         let Some(at) = self.top else {
+            self.forget_slot(slot);
             return Held::default();
         };
         let parts = self.works.iter().rev().find(|work| work.id == id);
@@ -683,7 +728,7 @@ impl Heap {
             at,
             id,
             parts,
-            start: held.dest,
+            start: held,
         });
         image.forget(at, WORK_SIZE);
         if parts == 0 {
@@ -693,6 +738,12 @@ impl Heap {
             self.top = Some(set_parts(image, at + WORK_SIZE, parts)).filter(|&top| top < CAP);
         }
         held
+    }
+
+    /// `slot` is given a work whose place isn't known: what it leaves says nothing of the works the
+    /// slot had before it.
+    fn forget_slot(&mut self, slot: usize) {
+        self.works.retain(|work| work.slot != slot);
     }
 
     /// Something that isn't followed goes to `Mem_top`, at `from`: nothing from there on is known
@@ -793,22 +844,20 @@ impl Heap {
         }
     }
 
-    /// The room ends: each work keeps the `Dest` it has then. `dest` gives a slot's work's `Dest`, or
-    /// `None` for a slot that holds none now. A work whose `Dest` was unknown at the start and is
-    /// still 0 hasn't been given one, so it stays unknown.
-    pub fn leave_room(&mut self, dest: impl Fn(usize) -> Option<[i16; 2]>) {
+    /// The room ends: each work's memory keeps what it holds then. `now` gives the fields of
+    /// [`Held`] the work in a slot is known to hold, or `None` for a slot that holds none now.
+    pub fn leave_room(&mut self, now: impl Fn(usize) -> Option<Held>) {
         self.before = None;
         let works = std::mem::take(&mut self.works);
         let image = Arc::make_mut(&mut self.image);
-        for work in works {
-            let Some(now) = dest(work.slot) else {
-                continue;
-            };
-            if work.start.is_none() && now == [0, 0] {
-                continue;
+        for (index, work) in works.iter().enumerate() {
+            // A slot given another work since says nothing of this one, whose fields stay unknown.
+            let last = works[index + 1..]
+                .iter()
+                .all(|later| later.slot != work.slot);
+            if last && let Some(now) = now(work.slot) {
+                now.leave(image, work.at, &work.start);
             }
-            let [x, z] = now.map(i16::to_le_bytes);
-            image.write(work.at + DEST, &[x[0], x[1], z[0], z[1]]);
         }
     }
 }

@@ -2189,13 +2189,15 @@ const RE2_STATUS_BLACK: u8 = 4;
 /// The open's tick on which `Status` (`0x501BD0`) runs its start, once
 /// `St_load_gfx` is done.
 const RE2_STATUS_INIT: u8 = 6;
-/// What a menu's message window reads of this tick's pad.
-fn menu_message_input(ui: UiInput, input: &player::Input, action: bool) -> MessageInput {
+/// What a message window reads of this tick's pad. RE 2's (`re2`) has the
+/// cancel key while it is held, as `Mess_disp` types faster for as long as
+/// confirm or cancel is; RE 1's has its press.
+fn message_input(ui: UiInput, input: &player::Input, action: bool, re2: bool) -> MessageInput {
     MessageInput {
         action,
         left: input.left,
         right: input.right,
-        cancel: input.run || ui.cancel,
+        cancel: input.run || ui.cancel || re2 && input.cancel_held,
     }
 }
 
@@ -4560,6 +4562,8 @@ impl GameSession {
     /// whose length is the time that has passed.
     fn begin_re2_sound_frame(&mut self, screen_rate: bool) {
         let sound = self.music.is_some() || self.cutscene_skip_music.is_some();
+        // `DirectSoundEnable`: without a device a room loads no music bank.
+        self.game.re2_heap.silent = !self.sound_device;
         let re2 = &mut self.game.re2;
         re2.sound = sound;
         re2.play_clock = sound && !screen_rate;
@@ -5391,12 +5395,7 @@ impl GameSession {
                 }
             }
             self.game.update_message(
-                MessageInput {
-                    action,
-                    left: input.left,
-                    right: input.right,
-                    cancel: input.run || ui.cancel,
-                },
+                message_input(ui, &input, action, self.game.is_re2_room),
                 &self.loaded.room,
                 &self.text,
             );
@@ -5461,12 +5460,7 @@ impl GameSession {
             }
             self.animate_re2_item_screen(pack);
             self.game.update_message(
-                MessageInput {
-                    action,
-                    left: input.left,
-                    right: input.right,
-                    cancel: input.run || ui.cancel,
-                },
+                message_input(ui, &input, action, self.game.is_re2_room),
                 &self.loaded.room,
                 &self.text,
             );
@@ -5723,12 +5717,7 @@ impl GameSession {
         // this tick and the state it changed are visible to the same frame's
         // window, and the window's pickup/use post-actions run after the
         // scripts rather than before them.
-        let message = MessageInput {
-            action,
-            left: raw.left,
-            right: raw.right,
-            cancel: raw.run || ui.cancel,
-        };
+        let message = message_input(ui, &raw, action, self.game.is_re2_room);
         // Under `Can_draw` the message waits for the frame's draw
         // ([`GameSession::draw_re2_line`]).
         let dismissed = if self.game.is_re2_room && self.game.re2.can_draw != 0 {
@@ -8807,12 +8796,7 @@ impl GameSession {
         let was_active = self.game.message.active;
         let was_yes_no = self.game.message.phase() == crate::message::MessagePhase::YesNo;
         self.game.update_message(
-            MessageInput {
-                action,
-                left: input.left,
-                right: input.right,
-                cancel: input.run || ui.cancel,
-            },
+            message_input(ui, &input, action, self.game.is_re2_room),
             &self.loaded.room,
             &self.text,
         );
@@ -9553,7 +9537,7 @@ impl GameSession {
             self.begin_menu_close(pack);
             return;
         }
-        let message_input = menu_message_input(ui, &input, action);
+        let message_input = message_input(ui, &input, action, self.game.is_re2_room);
         if self.game.re2_script_map.is_some() {
             self.tick_re2_script_map(pack, ui);
             return;
@@ -9793,7 +9777,11 @@ impl GameSession {
         if self.re2_status_close.is_some() {
             self.tick_re2_status_close(pack);
         } else {
-            self.tick_re2_items(pack, ui, menu_message_input(ui, &input, action));
+            self.tick_re2_items(
+                pack,
+                ui,
+                message_input(ui, &input, action, self.game.is_re2_room),
+            );
         }
         if self.menu.is_some() && self.re2_status_close.is_none() {
             return false;
@@ -10506,7 +10494,7 @@ impl GameSession {
         if frame.clear {
             // The load and its scripts follow a tick later, two on a stage change.
             // The source room's characters are gone the tick before `Set_room`.
-            self.game.re2.characters = Default::default();
+            self.game.clear_re2_works();
             // So are the works the partner's list of the nearest enemies names.
             self.game.re2.nearest_slots = [None; 3];
             // `Set_room`'s case 10 clears the objects' `Be_flg` with a loop
@@ -24433,11 +24421,11 @@ fn run_re2_init(
     let scenario = u8::from(game.re2.scenario_b);
     game.re2.set_flag(1, 0, character);
     game.re2.set_flag(1, 1, scenario);
-    // The last room's works keep their `Dest`s, then `Set_room` loads the
-    // music banks and the RDT over `Work_buffer`.
+    // The last room's works keep what they hold (a door has taken them out
+    // already), then `Set_room` loads the music banks and the RDT over
+    // `Work_buffer`.
     if !again {
-        let re2 = &game.re2;
-        game.re2_heap.leave_room(|slot| re2.work_dest(slot));
+        game.clear_re2_works();
     }
     game.re2_heap.enter_room(
         &game.re2_heap_files,
@@ -34754,6 +34742,51 @@ mod tests {
             assert!(session.game.re2.flag(1, CUT_LOCK), "up until then");
         }
         panic!("the door never took the room down");
+    }
+
+    /// A door takes the room's characters out a tick before the next room's
+    /// load. Their works' memory keeps what they held, for the works a later
+    /// room puts there: room 305's zombies start its second visit with the
+    /// `Dest` and the speeds the first one ended with.
+    #[test]
+    fn re2_the_works_a_door_leaves_keep_what_they_held() {
+        use crate::heap2::{DEST, Heap};
+        let dir = TempDir::new();
+        let (pack, a, b) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        let pos = session.player.pos;
+        re2_area_at(&mut session, pos, true);
+        let door = session.game.doors[1].as_mut().unwrap();
+        door.next_room = b.room;
+        door.re2 = Some(crate::scd2::host::Re2Door {
+            stage: 1,
+            room: b.room,
+            cut: 0,
+            floor: 0,
+        });
+        re2_tick(&mut session, &pack, UiInput::default());
+        assert!(session.transition.is_some(), "the door is taken");
+        // The room's data ends at 0x100, where its first work goes.
+        let files = crate::heap2::tests::vine_room();
+        let mut heap = Heap::default();
+        heap.enter_room(&files, "1000", 0xFFFF, false);
+        let vine = crate::zombie2::VINE_ID;
+        heap.em_set(&files, 0, vine, vine, 0, 0, false, true);
+        session.game.re2_heap = heap;
+        let mut body = crate::character2::tests::sherry(0);
+        body.work.dest = [0x0605, 0x0807];
+        session.game.re2.characters.0 = vec![Some(Box::new(body))];
+        for _ in 0..300 {
+            session.tick_transition(&pack, false);
+            let frame = session.transition.as_ref().expect("in the door").frame;
+            if frame.clear {
+                break;
+            }
+        }
+        assert!(session.game.re2.characters.0.is_empty());
+        let left = [0, 1, 2, 3].map(|at| session.game.re2_heap.byte(0x100 + DEST + at));
+        assert_eq!(left, [5, 6, 7, 8].map(Some));
     }
 
     /// With a sound device `Snd_bgm_ck` (`0x4ECBE0`) holds the door, and has
@@ -49648,6 +49681,19 @@ off_0010:
             "a fresh press after release must reach the zone"
         );
         assert_eq!(session.game.message.id, Some(0x41));
+    }
+
+    #[test]
+    fn a_message_reads_cancel_while_it_is_held() {
+        // The press is the menus' for one tick; the key stays down.
+        let input = player::Input {
+            cancel_held: true,
+            ..Default::default()
+        };
+        assert!(message_input(UiInput::default(), &input, false, true).cancel);
+        assert!(!message_input(UiInput::default(), &input, false, false).cancel);
+        let none = player::Input::default();
+        assert!(!message_input(UiInput::default(), &none, false, true).cancel);
     }
 
     #[test]

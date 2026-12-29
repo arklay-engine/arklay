@@ -2701,11 +2701,22 @@ impl Re2State {
             .collect()
     }
 
-    /// The `Dest` the work in `slot` has now, which its memory keeps past the
-    /// room for the next work put there: a zombie's, a scene character's or
-    /// the partner's, whose `Root_ck` writes it as a zombie's does.
-    pub(crate) fn work_dest(&self, slot: usize) -> Option<[i16; 2]> {
-        Some(self.characters.0.get(slot)?.as_deref()?.work.dest)
+    /// What the work in `slot` (an enemy's, a scene character's or the
+    /// partner's) holds now at the fields of [`crate::heap2::Held`] that are
+    /// followed, which its memory keeps past the room for the next work put
+    /// there.
+    pub(crate) fn work_held(&self, slot: usize) -> Option<crate::heap2::Held> {
+        let character = self.characters.0.get(slot)?.as_deref()?;
+        let work = &character.work;
+        let zombie = character.zombie.as_ref();
+        Some(crate::heap2::Held {
+            dest: Some(work.dest),
+            spd: work.spd.map(Some),
+            d_life_u: zombie.is_none().then_some(work.d_life_u),
+            motion: Some([work.move_cnt, work.hokan]),
+            spit_wait: zombie.and_then(|zombie| crate::zombie2::spit_wait(character.id, zombie)),
+            ..Default::default()
+        })
     }
 
     /// The partner as `FUN_004d8260` tests her: `splayer_work` when one
@@ -4036,6 +4047,7 @@ impl GameHost<'_> {
         }
         vars.extend(crate::zombie2::prop_held_vars(id, held.life, held.motion));
         if zombie {
+            vars.extend(crate::zombie2::held_vars(id, &held));
             vars.extend(take_enemy_vars(&mut self.game.re2_enemy_vars, room, slot));
         }
         if id == crate::zombie2::DOG_ID {

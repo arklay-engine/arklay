@@ -70,6 +70,14 @@ fn second_work(vb: usize) -> usize {
     vb + WORK_SIZE + 0x3800 + 2 * PART_SIZE
 }
 
+/// What a work leaves that ends its room with this `Dest`.
+fn left(dest: [i16; 2]) -> Option<Held> {
+    Some(Held {
+        dest: Some(dest),
+        ..Held::default()
+    })
+}
+
 #[test]
 fn a_work_starts_with_the_rdt_bytes_under_it() {
     let room = rdt(0x2000, 0x100);
@@ -231,10 +239,62 @@ fn a_slots_dest_survives_a_load_into_a_room_whose_zombie_does_not_set_it() {
     heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, true);
     heap.em_set(&files, 1, ZOMBIE, ZOMBIE, 0, 0, false, true);
     heap.after_load();
-    heap.leave_room(|slot| Some([slot as i16 * 100 + 7, -300]));
+    heap.leave_room(|slot| {
+        Some(Held {
+            dest: Some([slot as i16 * 100 + 7, -300]),
+            spd: [slot as i16 * 25, 0, -19].map(Some),
+            motion: Some([14, 9]),
+            spit_wait: Some(slot as u8 * 71),
+            ..Held::default()
+        })
+    });
     heap.enter_room(&files, "1010", NO_MUSIC, false);
-    let held = heap.em_set(&files, 3, 0x13, 0x13, 0, 0, false, true).dest;
-    assert_eq!(held, Some([107, -300]), "slot 1's last `Dest`");
+    let held = heap.em_set(&files, 3, 0x13, 0x13, 0, 0, false, true);
+    assert_eq!(held.dest, Some([107, -300]), "slot 1's last `Dest`");
+    assert_eq!(held.spd, [Some(25), Some(0), Some(-19)], "and speeds");
+    assert_eq!((held.motion, held.spit_wait), (Some([14, 9]), Some(71)));
+    // A field the room didn't tell of is unknown.
+    assert_eq!(held.d_life_u, None);
+}
+
+#[test]
+fn a_work_whose_slot_went_to_another_leaves_nothing_known() {
+    let vb = 0x100;
+    let files = files(vec![
+        (rdt_entry("1000"), rdt(0x2000, vb as u32)),
+        (rdt_entry("1010"), rdt(vb, 0)),
+        (emd_entry(ZOMBIE, 0), zombie_model()),
+    ]);
+    let mut heap = Heap::default();
+    heap.enter_room(&files, "1000", NO_MUSIC, false);
+    heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, true);
+    heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, true);
+    heap.leave_room(|_| left([5, 6]));
+    heap.enter_room(&files, "1010", NO_MUSIC, false);
+    let held = heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, true);
+    assert_eq!(held.dest, None);
+}
+
+/// A door leaves the room a tick before the next one's load does, which
+/// finds the works gone and takes nothing back.
+#[test]
+fn a_room_left_twice_keeps_what_it_held_the_first_time() {
+    for again in [None, left([7, 8])] {
+        let vb = 0x100;
+        let files = files(vec![
+            (rdt_entry("1000"), rdt(0x2000, vb as u32)),
+            (rdt_entry("1010"), rdt(vb, 0)),
+            (emd_entry(ZOMBIE, 0), zombie_model()),
+        ]);
+        let mut heap = Heap::default();
+        heap.enter_room(&files, "1000", NO_MUSIC, false);
+        heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, true);
+        heap.leave_room(|_| left([5, 6]));
+        heap.leave_room(|_| again);
+        heap.enter_room(&files, "1010", NO_MUSIC, false);
+        let held = heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, true);
+        assert_eq!(held.dest, Some([5, 6]));
+    }
 }
 
 #[test]
@@ -254,7 +314,7 @@ fn a_new_occupant_overwrites_what_its_load_writes() {
     heap.enter_room(&files, "1000", NO_MUSIC, false);
     heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, true);
     heap.em_set(&files, 1, ZOMBIE, ZOMBIE, 0, 0, false, true);
-    heap.leave_room(|_| Some([1, 2]));
+    heap.leave_room(|_| left([1, 2]));
     heap.enter_room(&files, "1010", NO_MUSIC, false);
     heap.em_set(&files, 0, 0x13, 0x13, 0, 0, false, true);
     // 1000's second work's `Dest` now holds the model's bytes.
@@ -290,7 +350,7 @@ fn a_dest_never_given_stays_unknown() {
         None
     );
     // `Root_ck` never gave it one: still 0 when the room ends.
-    heap.leave_room(|_| Some([0, 0]));
+    heap.leave_room(|_| left([0, 0]));
     heap.enter_room(&files, "1010", NO_MUSIC, false);
     assert_eq!(
         heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, true)
@@ -405,7 +465,7 @@ fn an_init_run_again_starts_from_the_loads_image() {
     heap.enter_room(&files, "1000", NO_MUSIC, false);
     heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, true);
     heap.em_set(&files, 1, ZOMBIE, ZOMBIE, 0, 0, false, true);
-    heap.leave_room(|_| Some([5, 6]));
+    heap.leave_room(|_| left([5, 6]));
     heap.enter_room(&files, "1010", NO_MUSIC, false);
     let first = heap.em_set(&files, 0, 0x13, 0x13, 0, 0, false, true).dest;
     heap.after_load();
@@ -437,6 +497,59 @@ fn the_music_banks_load_when_their_ids_change() {
     assert_eq!(heap.image.word(0x2800), Some(0xCDCD_CDCD));
     assert_eq!(heap.image.word(0x2810), Some(0xABAB_ABAB));
     assert_eq!(heap.image.word(0x3010), None);
+}
+
+/// Without a sound device `Snd_bgm_set` returns before it loads a bank, so a work comes back to what
+/// a bank would have gone over.
+#[test]
+fn a_silent_session_loads_no_bank_over_the_works() {
+    let vb = 0x100;
+    let files = files(vec![
+        (rdt_entry("1000"), rdt(0x2000, vb as u32)),
+        (rdt_entry("1010"), rdt(vb, 0)),
+        (bgm_entry(false, 4), vec![0xAB; 0x3000]),
+        (emd_entry(ZOMBIE, 0), zombie_model()),
+    ]);
+    let back = |silent: bool| {
+        let mut heap = Heap {
+            silent,
+            ..Heap::default()
+        };
+        heap.enter_room(&files, "1000", 0xFF03, false);
+        heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, true);
+        heap.leave_room(|_| left([5, 6]));
+        heap.enter_room(&files, "1010", 0xFF04, false);
+        let held = heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, true);
+        held.dest
+    };
+    assert_eq!(back(true), Some([5, 6]));
+    assert_eq!(back(false), Some([0xABABu16 as i16; 2]));
+}
+
+/// A slot given a work whose place isn't known leaves nothing in the place of the work it had.
+#[test]
+fn a_work_put_where_mem_top_is_lost_leaves_nothing_at_its_slots_last() {
+    let vb = 0x100;
+    let files = files(vec![
+        (rdt_entry("1000"), rdt(0x2000, vb as u32)),
+        (rdt_entry("1010"), rdt(vb, 0)),
+        (emd_entry(ZOMBIE, 0), zombie_model()),
+    ]);
+    for grown in [false, true] {
+        let mut heap = Heap::default();
+        heap.enter_room(&files, "1000", NO_MUSIC, false);
+        heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, true);
+        heap.top = None;
+        if grown {
+            heap.grow(0, ZOMBIE, 0, false);
+        } else {
+            heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, false);
+        }
+        heap.leave_room(|_| left([5, 6]));
+        heap.enter_room(&files, "1010", NO_MUSIC, false);
+        let held = heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, true);
+        assert_eq!(held.dest, None, "grown: {grown}");
+    }
 }
 
 /// The original's numbers, stated as the decompilation has them rather than through the constants:

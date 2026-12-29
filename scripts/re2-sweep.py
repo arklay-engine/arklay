@@ -9,6 +9,7 @@ own, oracle/re2-sweep.toml and oracle/re2-sweep.d/, which the runner replays wit
 
   scripts/re2-sweep.py generate --game DIR BATCH...          write the batches' runs (what a run already holds is kept)
   scripts/re2-sweep.py record --out DIR --work DIR BATCH...  record the missing references, several at once
+  scripts/re2-sweep.py --scratch DIR chase --out DIR BATCH.. play the play pass's runs with a player that sees the game
   scripts/re2-sweep.py judge --out DIR BATCH...              replay, and write each run's result as its `expect`
   scripts/re2-sweep.py table                                 the results, as Markdown
   scripts/re2-sweep.py batches                               the batches, in the order they are worked
@@ -45,6 +46,7 @@ import threading
 import time
 import tomllib
 import types
+import zlib
 from pathlib import Path
 
 try:
@@ -60,6 +62,7 @@ MANIFEST = ROOT / "oracle" / "re2-sweep.toml"
 FOLDER = ROOT / "oracle" / "re2-sweep.d"
 INPUTS = ROOT / "oracle" / "inputs-re2"
 RUNNER = ROOT / "scripts" / "re2-regress.py"
+PLAYER = ROOT / "scripts" / "re2_play.lua"
 OPCODES = ROOT / "src" / "scd2" / "opcode.rs"
 DEFAULT_REFS = "~/.local/share/arklay/re2-refs"
 
@@ -111,6 +114,8 @@ PASSES = {
     "armed": {},
     # `sweep_<room>_<character>_<scenario>_picture_<cut>`: the player stands in one camera's view, for its pictures.
     "picture": {},
+    # `sweep_<room>_<character>_<scenario>_play_<seed>`: a player who goes after things (scripts/re2_play.py).
+    "play": {},
 }
 # The passes with one run a room, a character and a scenario.
 SINGLE = ("idle", "probe")
@@ -138,6 +143,10 @@ SURVEY = ROOT / "oracle" / "re2-sweep-survey.toml"
 # The flag pass. The partner's flag (`fg_status`'s 0x10000000) is the one bit of banks 0 to 2 that is the story's:
 # the rest are the game's own (the character, the scenario, the difficulty, the mode, a cut that changed).
 PARTNER_FLAG = (1, 3)
+# The rooms that test the partner's flag and place no partner under it (their flag runs' references show none): the
+# game never enters them with it up, and with it up their enemies bite and follow a partner that isn't there.
+NO_PARTNER = {("21B", "leon"), ("21B", "claire"), ("403", "claire"), ("405", "leon"), ("405", "claire"), ("407", "leon"),
+              ("407", "claire"), ("40F", "claire")}
 FLAG_CAP = 12
 # The banks of a story flag that a trace writes, by bank: the field, and whether it is the bank's words (else its
 # bytes in memory's order).
@@ -842,7 +851,7 @@ def toml_value(value) -> str:
     die(f"can't write {value!r} to the manifest")
 
 
-RUN_KEYS = ("name", "room", "entry", "area", "character", "player", "input", "input_shift", "ticks", "frames", "frame_stride",
+RUN_KEYS = ("name", "room", "entry", "area", "character", "player", "difficulty", "input", "input_shift", "ticks", "frames", "frame_stride",
             "setup", "requires", "ref", "record", *RESULT_KEYS)
 
 
@@ -1416,6 +1425,111 @@ def picture_runs(rooms: Rooms, survey: dict, scenario: str, stage: str, entries:
     return runs
 
 
+@functools.cache
+def play_module():
+    spec = importlib.util.spec_from_file_location("re2_play", ROOT / "scripts" / "re2_play.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+# The play pass: a run's length, and what a place to go after counts for (an enemy's most, a door's least).
+PLAY_TICKS = (1500, 3000)
+PLAY_WEIGHTS = {"enemy": 6, "object": 3, "item": 3, "event": 2, "message": 1, "door": 1, "water": 2}
+# `poison_status` is this many words before the script variables, and every poisoning hit writes 5400 there.
+POISON_VAR, POISON_TIMER = "-9454:5400", 30
+
+
+def parked(x: int, y: int, z: int) -> bool:
+    """Whether an enemy stands nowhere until a script fetches it: at 32000 either way, or at one number on all three axes
+    (20000, -30000)."""
+    return x == y == z or 32000 in (abs(x), abs(y), abs(z))
+
+
+def object_parked(x: int, z: int) -> bool:
+    """`parked` for an object, of which the survey has no height: the origin is one more such place."""
+    return parked(x, 0, z) or x == z and x in (20000, -30000)
+
+
+def play_runs(rooms: Rooms, survey: dict, scenario: str, stage: str, entries: dict[str, dict], seeds: range,
+              skipped: collections.Counter) -> list[tuple[dict, str]]:
+    """The play pass's runs of one character, scenario and stage, each with its input's text: for each room whose
+    first visit has an enemy, an object or water, a run for each seed. The seed picks what the run starts with, where
+    in the room, for how long, and all of the input."""
+    play, character, made = play_module(), rooms.character, []
+    for room in sorted(room for room in scenario_rooms(rooms, scenario) if room[0] == stage):
+        found = survey.get((room, character, scenario))
+        if found is None:
+            skipped["rooms with no survey"] += 1
+            continue
+        objects = {slot: (x, z) for slot, x, z in found["objects"]}
+        areas = [Area(int(row.partition(":")[0]), bytes.fromhex(row.partition(":")[2]), objects) for row in found["areas"]]
+        # An object at the origin and a parked one or enemy are ones a script moves in later. The room is played all the same.
+        enemies = [(x, y, z) for _, ident, x, y, z in found["enemies"] if ident in ENEMY_IDS]
+        things = [("enemy", x, z, floor_of(y)) for x, y, z in enemies if not parked(x, y, z)]
+        level = floor_of(found["pos"][1])
+        things += [("object", x, z, level) for x, z in objects.values() if not object_parked(x, z)]
+        things += [("water", *map(round, area.centre()), level if area.floor & 0x80 else area.floor)
+                   for area in areas if area.kind == 7 and area.known and area.sized()]
+        if not things and not enemies:
+            skipped["rooms with no enemy, object or water"] += 1
+            continue
+        things += [(AREA_KINDS[area.kind], *map(round, area.centre()), level if area.floor & 0x80 else area.floor)
+                   for area in areas if AREA_KINDS.get(area.kind) in ("item", "event", "message", "door") and area.known and area.sized()
+                   and area.sat & SAT_PLAYER]
+        partner = (room, character) not in NO_PARTNER and PARTNER_FLAG in room_branches(rooms.files[room], rooms.table)
+        for seed in seeds:
+            dice = play.Dice(f"{room} {character} {scenario} {seed}")
+            gear = play.kit(dice, character)
+            entry = dict(entries[room])
+            floor = rooms.floor(room, level, [tuple(found["pos"])])
+            near = [(kind, x, z) for kind, x, z, on in things if on == level]
+            if near and floor.reached and dice.chance(70):
+                # Somewhere the room's walks reach, a few steps from one of its things: an enemy more often than not.
+                foes = [thing for thing in near if thing[0] == "enemy"]
+                first = foes if foes and dice.chance(65) else near
+                kind, x, z = dice.weighted([(PLAY_WEIGHTS[kind], (kind, x, z)) for kind, x, z in first])
+                far = dice.between(900, 4500)
+                around = sorted(floor.reached, key=lambda cell: (abs(math.hypot(cell[0] * CELL - x, cell[1] * CELL - z) - far), cell))
+                clear = [cell for cell in around if all(floor.stands((cell[0] + dx) * CELL, (cell[1] + dz) * CELL)
+                                                        for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)))][:12] or around[:1]
+                cell = dice.pick(clear)
+                at = cell[0] * CELL, cell[1] * CELL
+                ground = min([tuple(found["pos"])] + [(sx, sy, sz) for _, sx, sy, sz, _, _ in rooms.inbound(room) if floor_of(sy) == level],
+                             key=lambda place: math.hypot(place[0] - at[0], place[2] - at[1]))[1]
+                angle = dice.below(4096)
+                if kind == "enemy" and dice.chance(70):
+                    angle = round(math.atan2(at[1] - z, x - at[0]) * 2048 / math.pi) + dice.between(-300, 300) & 0xFFF
+                entry |= {"pos": [at[0], ground, at[1]], "angle": angle, "cut": rooms.cut_at(room, *at, level, entry["cut"]),
+                          "how": f"{round(math.hypot(at[0] - x, at[1] - z))} from the {kind} at {x}, {z}"}
+            ticks = OFFSET + dice.between(*PLAY_TICKS)
+            name = run_name(room, character, scenario, "play", str(seed))
+            weapon = f"weapon 0x{gear['weapon'][0]:02X}"
+            how = [entry["how"], gear["difficulty"], weapon, f"life {gear['life']}"] + ["poisoned"] * gear["poison"]
+            with_partner = partner and dice.chance(40)
+            run = make_run(room, character, scenario, "play", entry | {"how": ", ".join(how + ["the partner's flag"] * with_partner)}, str(seed),
+                           {"input": f"{name}.txt", "input_shift": OFFSET, "ticks": ticks, "frames": [OFFSET, ticks - 1], "frame_stride": SPARSE_STRIDE})
+            items = [[slot, *row] for slot, row in enumerate(play.inventory(gear["items"]))]
+            run["setup"] |= {"health": gear["life"] - gear["poison"], "rnd": gear["rnd"], "items": [[slot, item, count] for slot, item, count, _ in items],
+                             "equip": gear["handgun"][0]}
+            run["record"] += f" --life {gear['life']} --rnd {gear['rnd']} --equip-load {gear['handgun'][0]}"
+            run["record"] += "".join(f" --give {slot}:{item}:{count}" + f":{mark}" * bool(mark) for slot, item, count, mark in items)
+            if gear["poison"]:
+                run["setup"]["poison"] = POISON_TIMER
+                run["record"] += f" --var={POISON_VAR}"
+            if with_partner:
+                run["setup"]["flags"] = run["setup"].get("flags", []) + [list(PARTNER_FLAG)]
+                run["record"] += " --flag {}:{}".format(*PARTNER_FLAG)
+            if gear["difficulty"] != "normal":
+                run["difficulty"] = gear["difficulty"]
+            x, _, z = entry["pos"]
+            plan = play.Plan(dice, floor, (x, z, entry["angle"]), gear, [(PLAY_WEIGHTS[kind], kind, tx, tz) for kind, tx, tz in near], ticks - OFFSET)
+            text = "\n".join([f"# Generated by scripts/re2-sweep.py: the room sweep's play pass (oracle/re2.md, \"The room sweep\"), seed {seed}.",
+                              *play.input_lines(plan.play(), OFFSET, ticks)]) + "\n"
+            made.append((run, text))
+    return made
+
+
 def armed_text(beat: int) -> str:
     """The armed pass's input for a weapon that fires every `beat` ticks: from the tenth tick of play, aim held and
     the trigger pulled for the last five ticks of each beat; every 120 ticks the gun is lowered for four, since a
@@ -1457,7 +1571,148 @@ def recorded(refs: Path, run: dict, held: contextlib.ExitStack) -> bool:
     return found
 
 
+def use_scratch(folder: Path) -> None:
+    """Work on a manifest of its own under `folder` in place of the repository's: the play pass's many seeds, of which
+    `keep` brings over the few worth holding on to."""
+    global MANIFEST, FOLDER
+    head = MANIFEST.read_text(encoding="utf-8")
+    MANIFEST, FOLDER = folder / MANIFEST.name, folder / FOLDER.name
+    FOLDER.mkdir(parents=True, exist_ok=True)
+    (folder / "inputs").mkdir(exist_ok=True)
+    if not MANIFEST.exists() or MANIFEST.read_text(encoding="utf-8") != head:
+        MANIFEST.write_text(head, encoding="utf-8", newline="\n")
+
+
+CHASED = "played by scripts/re2_play.lua"
+
+
+def chase(args) -> int:
+    """Play runs of the play pass in arklay with a player that sees the game (scripts/re2_play.lua) and write the
+    buttons it pressed as their inputs, in place of the plans it started from. A run so played already is left."""
+    if not args.scratch:
+        die("chase rewrites a scratch manifest's inputs: re2-sweep.py --scratch DIR chase --out DIR play")
+    regress, play, out = runner(), play_module(), Path(args.out).expanduser().resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    args.arklay, args.pack = Path(args.arklay or regress.DEFAULT_ARKLAY).expanduser().resolve(), None
+    runs = [run for run in selected_runs(args.names) if CHASED not in (INPUTS / run["input"]).read_text().partition("\n")[0]]
+    if any("weapon 0x" not in run["entry"] for run in runs):
+        die("only the play pass's runs are chased")
+    sources = regress.snapshot_scripts(out)
+    os.environ[regress.SOURCES_ENV] = str(sources)
+    converter = regress.converter_id(args.arklay, regress.binary_build(args.arklay))
+    pack, _ = regress.ensure_pack(args, out, converter, regress.pack_stamp(converter, sources), regress.cache_root(args))
+    failed = 0
+    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        for name, error in pool.map(lambda run: chase_run(run, args.arklay, pack, out, regress, play), runs):
+            failed += error is not None
+            print(f"{name:34} {error or 'played'}", flush=True)
+    print(f"{len(runs) - failed} played, {failed} failed")
+    return 1 if failed else 0
+
+
+def chase_run(run: dict, arklay: Path, pack: Path, out: Path, regress, play) -> tuple[str, str | None]:
+    """`chase`'s for one run: its name, and what went wrong if anything did."""
+    name, source = run["name"], INPUTS / run["input"]
+    text = source.read_text()
+    whole = {"character": 0, "player": 0, "sound": False, "ref": name} | run
+    setup, planned, missing = regress.run_inputs(whole, out, name)
+    if missing:
+        return name, f"{missing} is missing"
+    # The refs folder is asked for a reference's `rk` words, of which a run to be recorded has none.
+    script = regress.driver_lua(whole, {"pack": pack, "refs": out}, "game", run["ticks"] - OFFSET, out / f"{name}.ark.trace", planned, setup,
+                                out / f"{name}.saves", None, None)
+    weapon = int(re.search(r"weapon 0x(..)", run["entry"])[1], 16)
+    beat, pull = next(row[3:] for row in play.WEAPONS["claire" if whole["character"] else "leon"] if row[0] == weapon)
+    script = script.removesuffix(regress.DRIVER_LOOP) + "".join(
+        f"local {key} = {value}\n" for key, value in (("SEED", zlib.crc32(name.encode()) & 0x7FFFFFFF), ("FROM", equipped_at(text)),
+                                                      ("PULL", pull), ("BEAT", beat)))
+    driver, log = out / f"{name}.driver.lua", out / f"{name}.log"
+    driver.write_text(script + PLAYER.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
+    with open(log, "w") as handle:
+        try:
+            done = subprocess.run([str(arklay), "script", "--headless", str(driver)], cwd=ROOT, stdout=handle, stderr=subprocess.STDOUT,
+                                  timeout=600, check=False).returncode
+        except subprocess.TimeoutExpired:
+            done = "no end in 600 s"
+    pads = [line.split()[1:] for line in log.read_text(errors="replace").splitlines() if line.startswith("pad ")]
+    if done or not pads:
+        return name, f"failed ({done}): see {log}"
+    source.write_text(chased_input(text, pads), newline="\n")
+    return name, None
+
+
+def equipped_at(text: str) -> int:
+    """The tick of play from which the player may leave a plan: past the status screen it opens with to take its weapon,
+    whose fifth cancel is its last."""
+    lines = [line.split() for line in text.splitlines() if line and not line.startswith("#")]
+    if not lines or "start" not in lines[0][1:]:
+        return 0
+    return [int(line[0]) for line in lines if "cancel" in line[1:]][:5][-1] - OFFSET + 20
+
+
+def chased_input(text: str, pads: list[list[str]]) -> str:
+    """The input file of the buttons a player pressed in place of the plan `text`: a row for each tick of play they
+    changed on."""
+    head = text.partition("\n")[0].removesuffix(".")
+    return "\n".join([f"{head}, {CHASED}.", *(" ".join([str(int(tick) + OFFSET), *buttons]) for tick, *buttons in pads)]) + "\n"
+
+
+def generate_play(args) -> int:
+    """Write the play pass's runs for `--seeds`, and their inputs, into the scratch manifest. A run it holds stays."""
+    if not args.scratch:
+        die("the play pass is generated into a manifest of its own: re2-sweep.py --scratch DIR generate --seeds 0:4 play")
+    game = Path(args.game or os.environ.get("ARKLAY_RE2_ROOT") or die("generate needs --game or ARKLAY_RE2_ROOT"))
+    first, _, last = args.seeds.partition(":")
+    seeds = range(int(first), int(last or int(first) + 1))
+    rooms = {character: Rooms(game, character) for character in CHARACTERS}
+    entries = {character: rooms[character].entries() for character in CHARACTERS}
+    survey = read_survey()
+    for batch in expand_batches(args.batches):
+        _, scenario, stage = batch.split("_")
+        skipped: collections.Counter = collections.Counter()
+        with manifest_lock():
+            runs = {run["name"]: run for run in read_batch(batch)}
+            held = len(runs)
+            for character in CHARACTERS:
+                for run, text in play_runs(rooms[character], survey, scenario, stage, entries[character], seeds, skipped):
+                    if run["name"] not in runs:
+                        path = FOLDER.parent / "inputs" / run["input"]
+                        path.write_text(text, newline="\n")
+                        runs[run["name"]] = run | {"input": path.as_posix()}
+            write_batch(batch, sorted(runs.values(), key=lambda run: (run["room"], run["name"])))
+        print(f"{batch}: {len(runs)} runs ({len(runs) - held} new)" + "".join(f"; {count} {what}" for what, count in sorted(skipped.items())))
+    return 0
+
+
+def keep(args) -> int:
+    """Bring runs of the scratch manifest into the repository's, each with its input and its result."""
+    if not args.scratch:
+        die("keep takes the runs of a --scratch manifest")
+    global MANIFEST, FOLDER
+    runs = selected_runs(args.names)
+    MANIFEST, FOLDER = ROOT / "oracle" / MANIFEST.name, ROOT / "oracle" / FOLDER.name
+    known = {run["name"] for batch in batch_names() for run in read_batch(batch)}
+    if held := [run["name"] for run in runs if run["name"] in known]:
+        die(f"the repository's manifest holds these already: {', '.join(held)}")
+    for run in runs:
+        source = Path(run["input"])
+        shutil.copyfile(source, INPUTS / source.name)
+        _, _, _, scenario, sweep = run["name"].split("_")[:5]
+        batch = f"{sweep}_{scenario}_{run['room'][0]}"
+        with manifest_lock():
+            held = {kept["name"]: kept for kept in read_batch(batch)} | {run["name"]: run | {"input": source.name}}
+            write_batch(batch, sorted(held.values(), key=lambda kept: (kept["room"], kept["name"])))
+    print(f"{len(runs)} runs kept (their references are still the scratch folder's: copy them to the references folder)")
+    return 0
+
+
 def generate(args) -> int:
+    if any(batch.startswith("play") for batch in args.batches):
+        if not all(batch.startswith("play") for batch in args.batches):
+            die("the play pass is generated on its own, into a --scratch manifest")
+        return generate_play(args)
+    if args.scratch:
+        die("only the play pass is generated into a --scratch manifest")
     game = Path(args.game or os.environ.get("ARKLAY_RE2_ROOT") or die("generate needs --game or ARKLAY_RE2_ROOT"))
     refs = refs_dir(args)
     rooms = {character: Rooms(game, character) for character in CHARACTERS}
@@ -1573,7 +1828,11 @@ def reference_whole(run: dict, refs: Path) -> bool:
         handle.seek(max(0, handle.tell() - 262144))
         tail = handle.read()
     lines = tail.splitlines(keepends=True)
-    return bool(lines) and lines[-1].endswith(b"\n") and lines[-1].startswith(f"t={last - 1} ".encode())
+    if not lines or not lines[-1].endswith(b"\n"):
+        return False
+    # A play run that `end_plays` ended has the rest of its recording after its last tick.
+    end = re.match(rb"t=(\d+) ", lines[-1])
+    return end is not None and (int(end[1]) >= last - 1 if "_play_" in run["name"] else int(end[1]) == last - 1)
 
 
 def group_alive(group: int) -> bool:
@@ -1908,35 +2167,47 @@ def handed_over(run: dict, trace: Path) -> dict:
     which after a warp is what the new game's room 100 and the way from it left there. arklay follows that memory
     from a new game's rooms, but its run starts in the room, so the setup hands it over (`set_re2_enemy_dest`,
     `set_re2_enemy_speed`). What a door on from there loads is placed over that same memory, so its works' are handed
-    over too, under the room's name, as the first tick of its load that shows them has them."""
+    over too, under the room's name, as the first tick of its load that shows them has them. But a run that comes
+    back to a room finds what its own works left there, which arklay's must leave too: a slot that holds what it held
+    as the player left, or a work put where one of the run's was, is handed nothing (`Placements`)."""
     room = "{}:{}".format(int(run["room"][0]), int(run["room"][1:], 16))
     setup: dict = {}
     arrived = False
     shown, entered, left, before, lives, loaded = "none", 0, {}, {}, set(), set()
+    works = Placements(run["room"])
+    start: dict[str, tuple] = {}  # the works the warp's load placed (`wm`: id, address, bytes), by slot
     with open(trace, encoding="utf-8", errors="replace") as handle:
         for line in handle:
             fields = dict(token.partition("=")[::2] for token in line.split(" "))
             tick = fields.get("t")
+            if (tick or "").isdigit() and int(tick) >= run.get("ticks", math.inf):
+                break  # past a play run's game over
             if tick == str(OFFSET - 2) and fields.get("room") == room:
-                dests = {slot: values.split(",") for slot, _, values in (row.partition(":") for row in fields.get("zd", "-").split(";")) if values}
-                memory: dict = {"enemy_dest": [], "enemy_speed": []}
-                for row in fields.get("zm", "-").split(";"):
-                    slot, _, values = row.partition(":")
-                    values = values.split(",")
-                    if slot in dests:
-                        memory["enemy_dest"].append([int(slot), *map(int, dests[slot])])
-                    if len(values) >= 17:
-                        memory["enemy_speed"].append([int(slot), *map(int, values[14:17])])
-                setup |= {key: rows for key, rows in memory.items() if rows}
+                start |= traced_works(fields)
+                works.enter()
+                for slot, work in start.items():
+                    works.put(slot, *work)
+                works.load(fields)
             # The `Life` of an enemy whose init doesn't set it is the work's memory too, in the run's room and in
             # one a door leads on to from it: as the reference first shows it there.
             arrived = arrived or (tick is not None and tick.isdigit() and int(tick) >= OFFSET - 2 and fields.get("room") == room)
             now = traced_room(fields.get("room"))
             if now not in ("none", shown):
                 # The room's number changes ahead of its works: until they do, they are the last room's.
+                if arrived:
+                    works.leave(shown, before)
                 shown, entered, left = now, int(tick or 0), before
+                works.enter()
             last_zm = before.get("zm") or "-"
-            before = {field: fields.get(field) for field in ("zm", "em", "es")}
+            before = {field: fields.get(field) for field in ("zm", "zd", "em", "es")}
+            if "wm" in fields and now != "none":
+                for slot, work in traced_works(fields).items():
+                    if arrived and int(tick) > OFFSET - 2:
+                        # A load's, or a work an enemy made in play: each is the next placed in its slot, in turn.
+                        works.put(slot, *work, room=now)
+                    elif fields.get("room") == room:
+                        # What the warp's load placed: the last work a slot showed before play.
+                        start[slot] = work
             if arrived and now != "none":
                 # A scene character's `D_life_u` (`em`: enemy slot 0, `es`: the partner's work, slot 32) is such
                 # memory too, but for the five ids whose inits clear it (and which clear what a setup gives). So the first tick that shows
@@ -1948,16 +2219,10 @@ def handed_over(run: dict, trace: Path) -> dict:
                         if int(values[12]):
                             setup.setdefault("enemy_life_u", []).append([slot if now == run["room"] else f"{now}:{slot}", int(values[12])])
                 rows = fields.get("zm", "-")
-                if now != run["room"] and now not in loaded and int(tick) < entered + LOAD_TICKS and rows not in ("-", left.get("zm")):
-                    loaded.add(now)
-                    dests = dict(row.partition(":")[::2] for row in fields.get("zd", "-").split(";") if ":" in row)
-                    for row in rows.split(";"):
-                        slot, _, values = row.partition(":")
-                        values = values.split(",")
-                        if slot in dests:
-                            setup.setdefault("enemy_dest", []).append([f"{now}:{slot}", *map(int, dests[slot].split(","))])
-                        if len(values) >= 17:
-                            setup.setdefault("enemy_speed", []).append([f"{now}:{slot}", *map(int, values[14:17])])
+                # Once a visit: a run that comes back to a room is handed over what each load of it was put on.
+                if entered >= OFFSET and entered not in loaded and int(tick) < entered + LOAD_TICKS and rows not in ("-", left.get("zm")):
+                    loaded.add(entered)
+                    works.load(fields, room=now)
                     for slot, turn in vine_turns(rows):
                         setup.setdefault("enemy_var", []).append([f"{now}:{slot}", VINE_YAW, turn])
             if arrived and now == run["room"] and tick == str(OFFSET):
@@ -1973,12 +2238,142 @@ def handed_over(run: dict, trace: Path) -> dict:
                         pair = f"{now}:{slot}"
                         if all(pair != seen for seen, _, _ in setup.get("enemy_var", [])):
                             setup.setdefault("enemy_var", []).append([pair, LIFE_VARS[int(values[0])], int(values[13])])
+    for key, rows in works.given().items():
+        setup.setdefault(key, []).extend(rows)
     # What `kara_rootck2`'s frame held where a route search with no route reads it: the session's stack, which
     # the recorder writes on each tick such a search runs (`rk`). One recorded before it did hands over none.
     words = runner().route_words(trace)
     if words:
         setup["root_stack"] = words
     return setup
+
+
+class Placements:
+    """The works a run's rooms are given, in turn, and what the memory under each held. A setup's values wait by room and
+    slot for the next work placed there that takes them, whichever it is, so a later work's are handed over only where
+    each before it in the slot is given its own, a 0 too."""
+
+    def __init__(self, room: str) -> None:
+        self.start, self.placed = room, []
+        self.now: dict[str, dict] = {}  # the room's works, by slot
+        self.held: set[int] = set()  # where the works since the room's load are
+        self.ours: set[int] = set()  # and those of the run's rooms before it
+        self.gone: dict[str, dict[str, tuple]] = {}  # each left room's last `zm` row, `Dest` and speeds, by slot
+        self.left: dict[int, tuple] = {}  # and those of each work whose address the recorder gave
+
+    def enter(self) -> None:
+        self.ours |= self.held
+        self.now, self.held = {}, set()
+
+    def leave(self, room: str, fields: dict) -> None:
+        if fields.get("zm") not in (None, "-"):
+            self.gone[room] = rows = work_rows(fields)
+            self.left |= {self.now[slot]["at"]: row for slot, row in rows.items() if "at" in self.now.get(slot, {})}
+
+    def new(self, room: str | None, slot: str) -> dict:
+        work = {"pair": int(slot) if room is None else f"{room}:{slot}", "room": room or self.start, "slot": slot}
+        self.placed.append(work)
+        self.now[slot] = work
+        return work
+
+    def put(self, slot: str, kind: int, address: int, data: bytes, room: str | None = None) -> None:
+        """A work the recorder's `wm` shows. `Set_enemy_work` may take back a dead one of the room's, which keeps its
+        own and takes nothing a setup gives."""
+        if address not in self.held:
+            self.held.add(address)
+            work = self.new(room, slot)
+            work["at"] = address
+            work["ours"] = any(abs(address - other) < len(data) for other in self.ours)
+            if not work["ours"]:
+                work["vars"] = work_memory(kind, data)
+
+    def load(self, fields: dict, room: str | None = None) -> None:
+        """What a load's first tick shows of the works it placed. One on a place the run's own works had is told by
+        its address, whichever slot had it (a reference without `wm`: by the slot), and is given only what another
+        write has put there since; one that lies across such a place, nothing."""
+        gone = self.gone.get(room or self.start, {})
+        for slot, (values, dest, speed) in work_rows(fields).items():
+            work = self.now.get(slot) or self.new(room, slot)
+            last = self.left.get(work["at"]) if "at" in work else gone.get(slot)
+            if last is None and work.get("ours"):
+                continue
+            if last is None or last[1] != dest:
+                work["dest"] = dest
+            if last is None or last[2] != speed:
+                work["speed"] = speed
+            if last is None:
+                work["vars"] = work.get("vars", []) + clip_memory(values)
+
+    def given(self) -> dict[str, list]:
+        """The setup's `enemy_dest`, `enemy_speed` and `enemy_var`."""
+        setup: dict[str, list] = {"enemy_dest": [], "enemy_speed": [], "enemy_var": []}
+        rows, short = [], set()
+        for work in self.placed:
+            pair = work["room"], work["slot"]
+            given = dict(work.get("vars", []))
+            for key in ("dest", "speed"):
+                if work.get(key) is None:
+                    short.add((pair, key))
+                elif (pair, key) not in short:
+                    setup["enemy_" + key].append([work["pair"], *work[key]])
+            # (A work before this one in the slot that isn't given this variable would take it.)
+            rows += [(pair, index, value) for index, value in given.items() if (pair, index) not in short]
+            short |= {(pair, index) for index in range(64) if index not in given}
+        for at, (pair, index, value) in enumerate(rows):
+            # 0 is what a work given nothing starts with: said only where the slot's next would be taken for it.
+            if value or any(later[:2] == (pair, index) and later[2] for later in rows[at + 1:]):
+                setup["enemy_var"].append(["{}:{}".format(*pair), index, value])
+        return {key: rows for key, rows in setup.items() if rows}
+
+
+def traced_works(fields: dict) -> dict[str, tuple[int, int, bytes]]:
+    """The works a traced tick shows first (`wm`), by slot: the id, the address and the bytes."""
+    split = (row.partition(":")[::2] for row in fields.get("wm", "").split(";") if ":" in row)
+    works = ((slot, values.split(",")) for slot, values in split)
+    return {slot: (int(ident), int(address, 16), bytes.fromhex(data)) for slot, (ident, address, data) in works}
+
+
+def work_rows(fields: dict) -> dict[str, tuple[list[str], list[int] | None, list[int] | None]]:
+    """A traced tick's enemies by slot: the `zm` row, `Dest` (`zd`) and the speeds (`zm`'s last three)."""
+    dests = dict(row.partition(":")[::2] for row in (fields.get("zd") or "-").split(";") if ":" in row)
+    rows = {}
+    for row in (fields.get("zm") or "-").split(";"):
+        slot, _, values = row.partition(":")
+        if values:
+            values = values.split(",")
+            rows[slot] = (values, [*map(int, dests[slot].split(","))] if slot in dests else None,
+                          [*map(int, values[14:17])] if len(values) >= 17 else None)
+    return rows
+
+
+def clip_memory(values: list[str]) -> list[tuple[int, int]]:
+    """The script variables that give an enemy's first clip its memory, from its `zm` row on a load's tick: an eating
+    dog (`Em_20`, `Type` 5) and room 603's arm (`Em_2C`) play clip 0 from the `Move_cnt` and `Hokan_flg` their work's
+    memory held, which their init has moved on by one, and the arm keeps its `Life` too. A count of 0 there is a clip
+    that came round, which doesn't say from where: it is handed over as 0."""
+    if len(values) < 14:
+        return []
+    kind, count, blend, form, life = (int(values[index]) for index in (0, 10, 11, 12, 13))
+    if not (kind == 0x2C or (kind == 0x20 and form & 0xFF == 5)):
+        return []
+    index = 1 if kind == 0x2C else 25
+    return ([(0, life)] if kind == 0x2C else []) + [(index, max(count - 1, 0)), (index + 1, blend + 1 if blend else 0)]
+
+
+def work_memory(kind: int, work: bytes) -> list[tuple[int, int]]:
+    """The script variables of an enemy that its init leaves as the memory under its work held them, from the
+    recorder's `wm` (the work on the first tick its slot shows it): nothing for an id with none. A work placed in play
+    while the enemies stand still shows before its first run, `Routine_0` still 0."""
+    ran = work[0x04] != 0
+    word = lambda at: struct.unpack_from("<h", work, at)[0]  # noqa: E731
+    if 0x10 <= kind <= 0x1F:
+        # The wait before a zombie's next spit (`+0x23E`), which `Em_Zombie` has counted down by one (0 was 0 or 1,
+        # which it plays alike).
+        return [(2, work[0x23E] + (1 if ran and work[0x23E] else 0))]
+    if kind == 0x27 and ran:
+        # An embryo's last six turns, which `Em_27` has moved down by one, its turn of now behind them.
+        return [(index + 1, word(at)) for index, at in enumerate((0x218, 0x21A, 0x21C, 0x21E, 0x224))]
+    return []
 
 
 def vine_turns(rows: str, ivy_rows: str | None = None) -> list[tuple[str, int]]:
@@ -2017,6 +2412,29 @@ def door_place(run: dict) -> dict:
     """The place and turn a run's `record` warps to: what its setup starts as."""
     x, y, z, angle = re.search(r"--warp [0-9A-Fa-f]{3}:(-?\d+):(-?\d+):(-?\d+):(-?\d+)", run["record"]).groups()
     return {"pos": [int(x), int(y), int(z)], "angle": int(angle)}
+
+
+def game_end(trace: Path) -> int | None:
+    """The tick the original's game over hands back to the title on (`Die_move_end` lowers `fg_system`'s 0x40000000, a
+    game in play), or None: a game started in a room has no title to go back to, so a run is compared up to it."""
+    with open(trace, encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            tick, _, rest = line.partition(" ")
+            if tick.startswith("t=") and int(tick[2:]) >= OFFSET and (found := re.search(r"\bfgsys=(\w+)", rest)):
+                if not int(found.group(1), 16) & 0x40000000:
+                    return int(tick[2:])
+    return None
+
+
+def end_plays(runs: list[dict], refs: Path) -> None:
+    """End each play run at its reference's return to the title, if it dies."""
+    ends = {run["name"]: end for run in runs if "_play_" in run["name"]
+            and (end := game_end(reference_of(run, refs) / "ref.trace")) is not None and end < run["ticks"]}
+    for run in runs:
+        if run["name"] in ends:
+            run |= {"ticks": ends[run["name"]], "frames": [OFFSET, ends[run["name"]] - 1]}
+    if ends:
+        update_runs({run["name"]: {"ticks": run["ticks"], "frames": run["frames"]} for run in runs if run["name"] in ends})
 
 
 def seed_memory(runs: list[dict], refs: Path) -> set[str]:
@@ -2181,6 +2599,7 @@ def judge(args) -> int:
     reached = {run["name"]: area_reached(run, reference_of(run, refs) / "ref.trace") for run in runs if "area" in run}
     reached |= {run["name"]: armed_reached(run, reference_of(run, refs) / "ref.trace") for run in runs if "_armed_" in run["name"]}
     reached |= {run["name"]: picture_reached(run, reference_of(run, refs) / "ref.trace") for run in runs if "_picture_" in run["name"]}
+    end_plays(runs, refs)
     for name in seed_memory(runs, refs):
         before[name] = dict.fromkeys(EXPECT_KEYS)
     tag = time.strftime("%Y%m%d-%H%M%S")
@@ -2512,6 +2931,68 @@ def self_test() -> int:
                        "enemy_life_u": [[0, 9], ["20A:0", 255]]}:
             print(f"re2-sweep self-test FAILED: a reference through a door hands over {through}", file=sys.stderr)
             return 1
+        # What an init leaves of a work (`wm`), here a zombie's wait before a spit and an embryo's turns, and a dog's and
+        # an arm's first clip.
+        def work(at: int = 0, *words: int, ran: int = 1) -> str:
+            data = bytearray(0x248)
+            data[4] = ran
+            struct.pack_into(f"<{len(words)}h", data, at, *words)
+            return data.hex()
+
+        def handed(*lines: str, wanted: dict) -> bool:
+            trace.with_name("work.trace").write_text("\n".join(lines) + "\n")
+            works = handed_over({"room": "502"}, trace.with_name("work.trace"))
+            if works != wanted:
+                print(f"re2-sweep self-test FAILED: the works a reference shows are handed over as {works}, not {wanted}", file=sys.stderr)
+            return works == wanted
+
+        row = "1,0,2,87,1,1,1,0,0,30,14,6,65"
+        dog, arm = "1:32,1,0,2,87,1,12,0,0,0,14,0,5,87,0,0,0", "2:44,1,0,2,779,1,0,0,0,0,4,173,16384,-7172,1,2,3"
+        zombie, embryo = work(0x23E, 71), work(0x218, 5, 6, 7, -8, 0, 0, 9, 100)
+        load = f"t=342 room=5:2 zm=0:31,{row},1,0,0 zd=0:5,6"
+        away = "t=400 room=5:3 zm=- zd=-", "t=500 room=5:2 zm=- zd=-"
+        good = handed(
+            f"t=0 room=1:0 wm=0:31,900,{work()}", f"t=41 room=5:2 wm=0:31,902c3c,{zombie};3:39,903d00,{embryo}",
+            f"t=342 room=5:2 zm={dog};{arm} zd=-",
+            wanted={"enemy_speed": [[1, 0, 0, 0], [2, 1, 2, 3]],
+                    "enemy_var": [["502:0", 2, 72], ["502:3", 1, 5], ["502:3", 2, 6], ["502:3", 3, 7], ["502:3", 4, -8], ["502:3", 5, 9],
+                                  ["502:1", 25, 13], ["502:2", 0, -7172], ["502:2", 1, 3], ["502:2", 2, 174]]})
+        # Back in its room, a run finds what its own works left (the same address, `Dest` and speeds): arklay's must
+        # leave it too. What something else has written there since is handed over, behind the first load's 0.
+        good &= handed(
+            f"t=41 room=5:2 wm=0:31,902c3c,{zombie}", load, f"t=399 room=5:2 zm=0:31,{row},7,8,9 zd=0:97,-5", *away,
+            f"t=501 room=5:2 zm=0:31,{row},7,8,9 zd=0:97,-5 wm=0:31,902c3c,{zombie}",
+            wanted={"enemy_dest": [[0, 5, 6]], "enemy_speed": [[0, 1, 0, 0]], "enemy_var": [["502:0", 2, 72]]})
+        good &= handed(
+            f"t=41 room=5:2 wm=0:31,902c3c,{work()}", load, *away,
+            f"t=501 room=5:2 zm=0:31,{row},4,5,6 zd=0:97,-5 wm=0:31,903000,{zombie}",
+            wanted={"enemy_dest": [[0, 5, 6], ["502:0", 97, -5]], "enemy_speed": [[0, 1, 0, 0], ["502:0", 4, 5, 6]],
+                    "enemy_var": [["502:0", 2, 0], ["502:0", 2, 72]]})
+        # A slot's new work where another slot's was as the player left finds that one's, and one across it something of
+        # neither.
+        two = f"t=41 room=5:2 wm=0:31,902c3c,{work()};1:31,903000,{work()}"
+        first = f"t=342 room=5:2 zm=0:31,{row},1,0,0;1:31,{row},2,0,0 zd=0:5,6;1:7,8"
+        gone = f"t=399 room=5:2 zm=0:31,{row},11,12,13;1:31,{row},21,22,23 zd=0:97,-5;1:55,66"
+        for address in ("902c3c", "902d00"):
+            good &= handed(two, first, gone, *away, f"t=501 room=5:2 zm=1:31,{row},11,12,13 zd=1:97,-5 wm=1:31,{address},{zombie}",
+                           wanted={"enemy_dest": [[0, 5, 6], [1, 7, 8]], "enemy_speed": [[0, 1, 0, 0], [1, 2, 0, 0]]})
+        # One the last pass before play places is placed by arklay's start too.
+        good &= handed("t=342 room=5:2 zm=- zd=-", f"t=343 room=5:2 zm=- wm=4:31,904000,{zombie}", f"t=400 room=5:2 zm=- wm=4:31,905000,{work(0x23E, 30)}",
+                       wanted={"enemy_var": [["502:4", 2, 72], ["502:4", 2, 31]]})
+        # A licker in the slot first would take the zombie's; a dead work taken back takes nothing; a work placed while
+        # the enemies stand still hasn't counted down.
+        good &= handed(f"t=41 room=5:2 wm=0:36,902c3c,{work()}", "t=342 room=5:2 zm=- zd=-", *away,
+                       f"t=501 room=5:2 zm=- wm=0:31,903000,{zombie}", wanted={})
+        good &= handed("t=342 room=5:2 zm=- zd=-", f"t=350 room=5:2 zm=- wm=4:31,904000,{work(0x23E, 71, ran=0)}",
+                       f"t=380 room=5:2 zm=- wm=4:31,904000,{work(0x23E, 30)}", wanted={"enemy_var": [["502:4", 2, 71]]})
+        if not good:
+            return 1
+        # A play run ends where its game over hands back to the title, and its loads after that aren't its own.
+        trace.with_name("over.trace").write_text("t=343 room=5:2 fgsys=80000880\nt=344 room=5:2 fgsys=40020800\nt=600 room=5:2 fgsys=00020800\nt=601 room=1:0 fgsys=0\n")
+        if game_end(trace.with_name("over.trace")) != 600 or game_end(trace.with_name("work.trace")) is not None \
+                or handed_over({"room": "502", "ticks": 350}, trace.with_name("work.trace")):
+            print("re2-sweep self-test FAILED: a play run isn't ended at its game over", file=sys.stderr)
+            return 1
         vines = vine_turns("0:47,8900,0,-24422,3568,1,0,0,0,0,1,7,24576,-1;1:46,-10215,0,-24644,2648,1,0,0,0,0,1,0,24578,122;"
                            "2:46,-9148,0,-22456,1368,1,0,0,0,0,1,0,24578,98;3:47,-10516,-1106,-23722,4003,1,0,0,0,0,5,7,24592,-1;"
                            "4:47,-9890,-1106,-23089,1368,1,0,0,0,0,15,7,24592,-1;5:47,-25816,-22000,-30106,2144,1,0,0,0,0,1,7,8225,-1")
@@ -2558,6 +3039,26 @@ def self_test() -> int:
     found |= room_branches(bytes(header) + struct.pack("<H", 2) + gives, table)
     if found != {(8, 3): True, (4, 5): False, (4, 6): True, (3, 9): False}:
         print(f"re2-sweep self-test FAILED: the flags read as {found}", file=sys.stderr)
+        return 1
+    # The play pass: a seed's kit and input are its own and the same each time, its lines go up to the run's end, and a
+    # plan walks round what stands between its player and an enemy.
+    play = play_module()
+    yard = Floor((0, 0, [(-3000, -3000, 6000, 1000, 0x8000, 0x000F, 1), (-500, -500, 1000, 3500, 0x8000, 0x000F, 1),
+                         (-3000, 3000, 6000, 1000, 0x8000, 0x000F, 1), (-4000, -3000, 1000, 7000, 0x8000, 0x000F, 1),
+                         (3000, -3000, 1000, 7000, 0x8000, 0x000F, 1)]), 0, RADIUS["leon"], [(-2000, 2000)])
+
+    def played(seed: str) -> list[str]:
+        dice = play.Dice(seed)
+        return play.input_lines(play.Plan(dice, yard, (-2000, 2000, 0), play.kit(dice, "leon"), [(1, "enemy", 2000, 2000)], 1500).play(), 344, 1844)
+    lines = played("a")
+    ticks = [int(line.split()[0]) for line in lines]
+    way = play.Plan(play.Dice("w"), yard, (-2000, 2000, 0), play.kit(play.Dice("w"), "leon"), [], 1500).path(2000, 2000)
+    slots = play.inventory([(0x0F, 100), (0x02, 18)])
+    if lines != played("a") or lines == played("b") or ticks != sorted(set(ticks)) or not 344 < ticks[0] < 1700 < ticks[-1] < 1843 \
+            or len(lines[-1].split()) != 1 or play.Dice("a").below(1000) != 407 or len(way) < 2 or min(z for _, z in way) > -900 \
+            or slots[:3] != [(0x0F, 100, 1), (0x0F, 100, 2), (0x02, 18, 0)] or len(slots) != 8:
+        print(f"re2-sweep self-test FAILED: the play pass's input: {lines[:3]} to {lines[-1:]}, way {way}, slots {slots}, "
+              f"dice {play.Dice('a').below(1000)}", file=sys.stderr)
         return 1
     # An area in a wall, pressed with the point 620 ahead of the player in it from the free ground beside the wall.
     wall = (0, 0, [(0, 0, 1000, 1000, 0x8000, 0x000F, 1)])
@@ -2642,6 +3143,18 @@ def self_test() -> int:
     if came_out_new({"a": same, "b": same | {"matched": "1/300"}, "c": same}, {"a": held, "b": held, "c": dict.fromkeys(EXPECT_KEYS)}) != ["b", "c"]:
         print("re2-sweep self-test FAILED: which judged runs are played again", file=sys.stderr)
         return 1
+    if not all(parked(*place) for place in ((32000, 0, 29000), (-2915, -32000, -14478), (20000, 20000, 20000))) or parked(-20808, 0, -4543):
+        print("re2-sweep self-test FAILED: a parked enemy isn't told from one that stands in its room", file=sys.stderr)
+        return 1
+    if [object_parked(*place) for place in ((0, 0), (20000, 20000), (-32000, 5), (-4100, -4100), (0, 900))] != [True, True, True, False, False]:
+        print("re2-sweep self-test FAILED: a parked object isn't told from one that stands in its room", file=sys.stderr)
+        return 1
+    # A plan that opens with the status screen is left once that is shut, one that doesn't at once.
+    plan = "# Generated.\n363 start\n366\n398 confirm\n400\n" + "".join(f"{tick} cancel run\n{tick + 2}\n" for tick in range(430, 550, 20)) + "560 aim\n"
+    got = equipped_at(plan), equipped_at("# Generated.\n350 up\n"), chased_input(plan, [["0"], ["19", "aim", "fire"]])
+    if got != (186, 0, "# Generated, played by scripts/re2_play.lua.\n344\n363 aim fire\n"):
+        print(f"re2-sweep self-test FAILED: a chased input is {got}", file=sys.stderr)
+        return 1
     # A camera at the origin that looks along +x: a point ahead of it, one to its right and below, one behind.
     level = Camera(struct.pack("<2H6iI", 0, 200 << 7, 0, 0, 0, 1000, 0, 0, 0))
     # One that looks down at 45 degrees: the point it looks at is the picture's middle, and one farther off is above it.
@@ -2677,14 +3190,30 @@ def main() -> int:
     if sys.argv[1:] == ["--self-test"]:
         return self_test()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--scratch", default=None, metavar="DIR",
+                        help="work on a manifest of its own in DIR, not the repository's: the play pass's seeds")
     commands = parser.add_subparsers(dest="command", required=True)
 
+    command = commands.add_parser("keep", help="bring runs of a --scratch manifest into the repository's")
+    command.add_argument("names", nargs="+", help="run names")
+    command.set_defaults(func=keep)
+
     command = commands.add_parser("generate", help="write batches' runs from the install's room files")
+    command.add_argument("--seeds", default="0:1", metavar="FIRST:END", help="the play pass's seeds, a run each for every room")
     command.add_argument("batches", nargs="+")
     command.add_argument("--game", default=None, help="the RE 2 install (else ARKLAY_RE2_ROOT)")
     command.add_argument("--force", action="store_true", help="replace a run whose entry the room files now give differently")
     command.add_argument("--refs", default=None, help=f"references dir (else ARKLAY_RE2_REFS, else {DEFAULT_REFS})")
     command.set_defaults(func=generate)
+
+    command = commands.add_parser("chase", help="play a --scratch manifest's play runs in arklay with a player that sees the game")
+    command.add_argument("names", nargs="+", help="batches or run names")
+    command.add_argument("--out", required=True, help="output directory (not under /tmp)")
+    command.add_argument("--arklay", default=None, help="the binary to play in (else the checkout's own, as the runner's)")
+    command.add_argument("--game", default=None, help="the RE 2 install (else ARKLAY_RE2_ROOT)")
+    command.add_argument("--cache", default=None, help="the runner's shared cache")
+    command.add_argument("--jobs", type=int, default=1)
+    command.set_defaults(func=chase)
 
     def shared(command, jobs: int) -> None:
         command.add_argument("names", nargs="+", help="batches or run names")
@@ -2739,6 +3268,8 @@ def main() -> int:
         # Resolved here: the runner and the recorder start in the checkout, where a relative path would name
         # another install.
         args.game = str(Path(args.game).expanduser().resolve())
+    if args.scratch:
+        use_scratch(Path(args.scratch).expanduser().resolve())
     for signum in STOP_SIGNALS[1:]:
         signal.signal(signum, on_signal)
     return args.func(args)

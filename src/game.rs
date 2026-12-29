@@ -4407,6 +4407,14 @@ impl Rumble {
 }
 
 impl GameState {
+    /// The room's enemies and scene characters are gone. Their works' memory
+    /// keeps what each held ([`crate::heap2::Heap::leave_room`]).
+    pub(crate) fn clear_re2_works(&mut self) {
+        let re2 = &self.re2;
+        self.re2_heap.leave_room(|slot| re2.work_held(slot));
+        self.re2.characters = Default::default();
+    }
+
     /// The player's local matrix at `pos`. The original's joint compose
     /// skips `RotMatrix` of the player's facing while the captured bit
     /// (`zone_flags & 0x80`) is up, so the rotation a hold wrote stands.

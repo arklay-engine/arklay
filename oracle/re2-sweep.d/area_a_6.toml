@@ -513,7 +513,7 @@ setup = { pos = [-240, 0, -14760], angle = 0, health = 200, rnd = 6114, camera =
 requires = ["room == 6:3"]
 record = "--start claire --rush 328 --warp 603:-240:0:-14760:0:3"
 expect = "match"
-frame_mean = 0.07
+frame_mean = 0.02
 reached = "no"
 
 [[run]]
@@ -788,7 +788,7 @@ setup = { pos = [-240, 0, -14760], angle = 0, health = 200, rnd = 6114, camera =
 requires = ["room == 6:3"]
 record = "--rush 328 --warp 603:-240:0:-14760:0:3"
 expect = "match"
-frame_mean = 0.07
+frame_mean = 0.02
 reached = "no"
 
 [[run]]
