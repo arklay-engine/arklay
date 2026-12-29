@@ -6464,7 +6464,7 @@ fn collect_screen(
     let depth = corners.iter().map(|(_, z)| z >> 2).sum::<i32>() / 4;
     let depth = f32::from((depth as i16).wrapping_mul(4));
     let marni_half = re2_near_clip(camera.fov) as f32;
-    if depth <= marni_half {
+    if depth < marni_half {
         return;
     }
     // One that is off shows its last picture, dimmed.

@@ -66,6 +66,9 @@ pub struct ColourChange {
     /// The palette the object's polygons were last given, once `Tex_ctr`
     /// has run.
     shown: Option<u8>,
+    /// The last [`Picture::Cut`] a monitor's packet was given
+    /// ([`Screen::last`]), on a tick that was drawn or not.
+    last: Option<(u8, [[u8; 2]; 4])>,
 }
 
 impl ColourChange {
@@ -79,6 +82,7 @@ impl ColourChange {
             x: 0,
             palettes: 0,
             shown: None,
+            last: None,
         }
     }
 
@@ -157,6 +161,9 @@ impl ColourChange {
             0 => 0,
             palettes => (step % i32::from(palettes)) as u8,
         });
+        if let Some(Picture::Cut { row, uv }) = screen(room, self.object, i32::from(self.x)) {
+            self.last = Some((row, uv));
+        }
     }
 
     /// What the object's polygons are drawn with, once `Tex_ctr` has run.
@@ -169,7 +176,7 @@ impl ColourChange {
                     picture,
                     corners: if wall { [0, 3, 2, 1] } else { [0, 1, 2, 3] },
                     half: wall,
-                    last: None,
+                    last: self.last,
                 },
                 striped: wall && self.palettes != 0,
             });
@@ -404,11 +411,7 @@ fn show_screen(asset: &mut ObjectAsset, screen: Screen, striped: bool) {
         striped: striped || painted,
     });
     for object in &mut asset.model.objects {
-        let last = match screen.picture {
-            Picture::Cut { row, uv } => Some((row, uv)),
-            Picture::Off => object.screen.and_then(|screen| screen.last),
-        };
-        object.screen = Some(Screen { last, ..screen });
+        object.screen = Some(screen);
     }
     for prim in asset.model.objects.iter_mut().flat_map(|o| &mut o.prims) {
         match screen.picture {
@@ -593,13 +596,19 @@ mod tests {
 
     fn pictures(object: u8, steps: u8, room: StageRoom, ticks: usize) -> Vec<Picture> {
         let mut work = ColourChange::new(object, 0x82, 1, steps);
+        let mut last = None;
         (0..ticks)
             .map(|_| {
                 work.tick(room, 4);
                 match work.shown(room) {
-                    Some(Shown::Screen { picture, striped }) => {
+                    Some(Shown::Screen { screen, striped }) => {
                         assert_eq!(striped, room == WALL_OF_SCREENS);
-                        picture
+                        // Off, it keeps the last piece it had.
+                        if let Picture::Cut { row, uv } = screen.picture {
+                            last = Some((row, uv));
+                        }
+                        assert_eq!(screen.last, last);
+                        screen.picture
                     }
                     other => panic!("{object}: {other:?}"),
                 }
@@ -683,9 +692,7 @@ mod tests {
         asset.model.objects[0].prims[1].vertices = [2, 1, 3];
         let uv = [[1, 2], [3, 4], [5, 6], [7, 8]];
         let cut = Picture::Cut { row: 1, uv };
-        let mut lit = false;
         for picture in [Picture::Off, cut, Picture::Off, cut] {
-            lit |= picture == cut;
             let screen = Screen {
                 picture,
                 corners: [0, 1, 2, 3],
@@ -694,12 +701,7 @@ mod tests {
             };
             let striped = false;
             show(&mut asset, Shown::Screen { screen, striped });
-            // Off, it keeps the piece it showed last.
-            let last = lit.then_some((1, uv));
-            assert_eq!(
-                asset.model.objects[0].screen,
-                Some(Screen { last, ..screen })
-            );
+            assert_eq!(asset.model.objects[0].screen, Some(screen));
             assert_eq!(asset.texture.palettes.len(), 3 * PALETTE_ROW_LEN);
             let row = if picture == cut { 481 } else { 482 };
             for prim in &asset.model.objects[0].prims {
