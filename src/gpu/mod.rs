@@ -138,6 +138,10 @@ enum Blend {
     SourceColour,
 }
 
+/// Draws runs of sprites through a pipeline and a set of mask keys.
+type DrawSprites<'a> = dyn Fn(*mut SDL_GPURenderPass, *mut SDL_GPUGraphicsPipeline, *mut SDL_GPUTexture, &[SpriteRun<'_>])
+    + 'a;
+
 /// One corner of a 2D pass item (`draw2d.vert`'s input, 96 bytes).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -2644,12 +2648,7 @@ impl GpuRenderer {
         pass: *mut SDL_GPURenderPass,
         steps: &[scene::MarniStep<'_>],
         meshes: &[Option<(MeshBuffer, PageTextures)>],
-        draw_sprites: &dyn Fn(
-            *mut SDL_GPURenderPass,
-            *mut SDL_GPUGraphicsPipeline,
-            *mut SDL_GPUTexture,
-            &[SpriteRun<'_>],
-        ),
+        draw_sprites: &DrawSprites<'_>,
     ) {
         // Direct3D's pixel centres are on whole coordinates: half a pixel of
         // the target, right and down.

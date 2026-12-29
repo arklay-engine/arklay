@@ -643,7 +643,10 @@ fn room_112_mirror_shows_the_player_and_culls_outside_the_extent() {
         camera_pos: cut.pos,
     };
     let mirror = MirrorPass {
-        camera: camera.mirrored(state.mirror_axis_x(), i32::from(state.mirror.plane)),
+        camera: camera.mirrored(
+            if state.mirror_axis_x() { 0 } else { 2 },
+            i32::from(state.mirror.plane),
+        ),
         shows: MirrorShows::Joints(span),
     };
 
@@ -1177,7 +1180,10 @@ fn room_112_mirror_renders_reflection_pixels() {
     for cut in &room.cuts {
         let camera = Camera::from_cut(cut);
         let mirror = MirrorPass {
-            camera: camera.mirrored(state.mirror_axis_x(), i32::from(state.mirror.plane)),
+            camera: camera.mirrored(
+                if state.mirror_axis_x() { 0 } else { 2 },
+                i32::from(state.mirror.plane),
+            ),
             shows: MirrorShows::Joints(MirrorSpan {
                 axis_x: state.mirror_axis_x(),
                 plane: i32::from(state.mirror.plane),
