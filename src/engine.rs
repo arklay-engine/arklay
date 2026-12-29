@@ -25502,6 +25502,17 @@ fn re2_return_player_move(game: &mut game::GameState, state: &mut player::Player
     }
 }
 
+/// Whether the player's move reads no keys: outside an action zone, or under
+/// a message or a script that has closed the controls latch. An RE 2 message
+/// the room's scripts ran an area for (`Aot_on`) leaves the player this
+/// tick's keys: `Mess_set` only notes its stop word, and `Mess_disp` raises
+/// it after `Player_move`.
+fn player_keys_cut(game: &game::GameState) -> bool {
+    let unshown = game.is_re2_room && game.re2_message_stop_pending.is_some();
+    game.entities[0].zone_flags & 0x20 != 0
+        || (game.message_flags & game::MESSAGE_FLAG_CONTROLS == 0 && !unshown)
+}
+
 fn tick_re2_player(context: &mut RoomContext<'_>, assets: &PlayerAssets, pad: player::Input) {
     // `Game_loop` runs the enemies before `Player_move`: what their moves
     // wrote in `Key` is what the player's reads.
@@ -25897,7 +25908,7 @@ fn tick_room_timed(
     // that ignores the pad. The frozen and scripted paths still publish the
     // direction pad so the object probe sees it; only the action edge, which
     // belongs to the skipped input state, is withheld.
-    // RE2's `Player_move` runs on under a message, with the keys cut.
+    // RE2's `Player_move` stops by `fg_stop` alone.
     let frozen = (!context.game.is_re2_room
         && context.game.message_flags & game::MESSAGE_FLAG_PLAYER_STATE == 0)
         // The itembox settle frame: `check_itembox_state` restores the whole
@@ -25913,9 +25924,7 @@ fn tick_room_timed(
     // masked to zero before the player machine, so no direction, run, aim,
     // fire or action input reaches the locomotion, the weapon machine or the
     // room-action probe. The scripts still see the raw pad published above.
-    let controls_locked = context.game.entities[0].zone_flags & 0x20 != 0
-        || context.game.message_flags & game::MESSAGE_FLAG_CONTROLS == 0;
-    if controls_locked {
+    if player_keys_cut(context.game) {
         pad.up = false;
         pad.down = false;
         pad.left = false;
@@ -34431,6 +34440,24 @@ mod tests {
         assert!(work.sca_hit, "`Sca_info` is written");
         assert_eq!(work.neck.position, Some([1100 + by, -1500, 1500]));
         assert_eq!(work.atd.map(|atd| atd.at[0]), Some(pushed[0]));
+    }
+
+    /// The player walks on for the tick a script opens a message on, whose
+    /// stop word `Mess_disp` raises only after the move. RE 1's message cuts
+    /// the keys at once.
+    #[test]
+    fn re2_a_scripts_message_leaves_the_player_its_first_tick() {
+        let mut game = game::GameState::default();
+        assert!(!player_keys_cut(&game));
+        game.show_message(0, 0x01FF);
+        assert!(player_keys_cut(&game));
+        let mut game = game::GameState::default();
+        game.is_re2_room = true;
+        game.show_re2_message(0);
+        game.set_re2_message_stop(0xFFFF);
+        assert!(!player_keys_cut(&game) && !game.re2.player_stopped());
+        game.re2_message_stop_pending = None;
+        assert!(player_keys_cut(&game));
     }
 
     /// `pl_mv_08` raises `Be_flg & 4` as the climb starts and `& 8` only on
