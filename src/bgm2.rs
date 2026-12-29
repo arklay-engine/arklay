@@ -775,6 +775,33 @@ impl Music {
         }
     }
 
+    /// [`Music::leave_room`] on a frame that has counted already: what the
+    /// door starts takes its first step, as `Snd_se_call` gives it after
+    /// `Set_door`, and what was running takes no second one.
+    pub fn leave_room_counted(&mut self, word: RoomMusic, system: u32) {
+        if system & SYSTEM_NO_MUSIC != 0 {
+            return;
+        }
+        let played = self.sequences.map(|state| state.state == STATE_PLAYING);
+        self.leave_room(word, system);
+        let main_changes = self.main_changes(word);
+        for (sequence, played) in played.into_iter().enumerate() {
+            if !played {
+                continue;
+            }
+            if main_changes {
+                self.step_fade(sequence);
+            } else if self.sequences[sequence].state == STATE_SCRIPT_FADE {
+                self.step_fade(sequence);
+                self.sequences[sequence].state -= 1;
+            }
+        }
+        if main_changes {
+            self.door_fade -= 1;
+        }
+        self.count_door_wait();
+    }
+
     /// [`Music::leave_room`] for a door across a stage change, whose
     /// `Snd_bgm_ck` the original runs a frame after the door's: the next
     /// [`Music::tick`] runs it before its own count, so a sub's fade shows
@@ -914,7 +941,8 @@ impl Music {
 
     /// `Snd_bgm_set` alone, which a held door's `Set_room` gets through a
     /// frame before the room's load: the banks load, and [`Music::play_ck`]
-    /// starts them with the load.
+    /// starts them with the load. The caller's frame has counted already, so
+    /// a fade the word starts takes its first step here (`room_fade`).
     pub fn set_room(&mut self, word: RoomMusic, place: Place) {
         self.set_place(place.stage, place.room);
         if place.system & SYSTEM_NO_MUSIC != 0 {
@@ -1623,15 +1651,19 @@ mod tests {
         assert!(music.channels[0].stop);
     }
 
-    /// A room's word with 0x40 stops the main it shares with the last room:
-    /// `Seq_ctr[0]` goes from 15 to 5 and to 0, one a frame, the first of
-    /// them the frame of `Snd_bgm_set` itself.
+    /// A room's word with 0x40 stops the main it shares with the last room,
+    /// which a script started (20D's, into 20C): `Seq_ctr[0]` goes from 15
+    /// to 5 and to 0, one a frame, the first of them the frame of
+    /// `Snd_bgm_set` itself.
     #[test]
     fn a_rooms_word_that_stops_the_main_counts_from_its_own_frame() {
         let mut music = Music::default();
-        music.enter_room(word(0, 0xff), street());
+        music.enter_room(word(0x40, 0xff), street());
+        music.control([0, 1, 0, 0, 0], street());
         music.control([0, 0, 0, 101, 0], street());
+        assert_eq!(music.sequences[0].state, STATE_PLAYING);
         music.set_room(word(0x40, 0xff), street());
+        music.play_ck();
         assert_eq!(music.channels[0].volume, 99);
         for left in (6..=0xe).rev() {
             assert_eq!(music.sequences[0].state, left);
@@ -1640,6 +1672,53 @@ mod tests {
         assert_eq!(music.sequences[0].state, 0);
         assert!(music.channels[0].stop);
         assert_eq!(music.channels[0].volume, 90);
+    }
+
+    /// The same of a sub (0x40 for the first, 0x80 for the second), which
+    /// only fades.
+    #[test]
+    fn a_rooms_word_that_fades_a_sub_counts_from_its_own_frame() {
+        for (sequence, flag) in [(1, 0x40), (2, 0x80)] {
+            let mut music = Music::default();
+            music.enter_room(word(0xff, 5), street());
+            assert_eq!(music.sequences[sequence].state, STATE_PLAYING);
+            music.set_room(word(0xff, 5 | flag), street());
+            assert_eq!(music.sequences[sequence].fade, FADE_TICKS - 1);
+            assert_eq!(music.sequences[3 - sequence].fade, 0);
+            assert_eq!(music.sequences[sequence].state, STATE_PLAYING);
+        }
+    }
+
+    /// A door on a frame that has counted gives what it starts its first
+    /// step, as the frame's count after `Set_door` does, and nothing to a
+    /// fade that was running.
+    #[test]
+    fn a_door_on_a_counted_frame_steps_only_what_it_starts() {
+        for next in [word(1, 0xff), word(0, 0xff)] {
+            let mut door = Music::default();
+            door.enter_room(word(0, 0xff), street());
+            door.control([0, 0, 0, 101, 0], street());
+            let mut counted = door.clone();
+            door.leave_room(next, 0);
+            door.tick();
+            counted.leave_room_counted(next, 0);
+            assert_eq!(counted.trace_field(), door.trace_field());
+            assert_eq!(counted.door_fade, door.door_fade);
+            for (counted, door) in counted.channels.iter().zip(&door.channels) {
+                assert_eq!(counted.volume, door.volume);
+            }
+            assert_eq!(counted.door_wait, door.door_wait);
+        }
+        let mut music = Music::default();
+        music.enter_room(word(0, 0xff), street());
+        music.sequences[0].state = STATE_ROOM_FADE;
+        music.fade(0, FADE_TICKS);
+        music.tick();
+        let fade = music.sequences[0].fade;
+        music.leave_room_counted(word(0, 0xff), 0);
+        assert_eq!(music.sequences[0].state, STATE_ROOM_FADE - 1);
+        assert_eq!(music.sequences[0].fade, fade);
+        assert_eq!(music.door_wait, DOOR_WAIT_TICKS - 1);
     }
 
     /// `Snd_se_call`'s state 2: the frame after the fade's stop frees the

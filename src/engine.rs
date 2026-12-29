@@ -10561,14 +10561,14 @@ impl GameSession {
             {
                 let system = self.game.re2_music_place().system;
                 // `Snd_se_call` runs after `Set_door` in the frame, so the
-                // door's countdown starts on this tick; across a stage change
+                // door's countdown starts on this tick, which has counted
+                // the rest above; across a stage change
                 // `Snd_bgm_ck` comes a frame later, as the clear does, still
                 // ahead of that frame's `Snd_se_call`.
                 if session.stage_change {
                     self.game.re2.music.leave_room_next(word, system);
                 } else {
-                    self.game.re2.music.leave_room(word, system);
-                    self.game.re2.music.tick();
+                    self.game.re2.music.leave_room_counted(word, system);
                 }
             }
         }
@@ -34802,8 +34802,9 @@ mod tests {
         session.game.is_re2_room = true;
         session.sound_device = true;
         let place = session.game.re2_music_place();
-        let playing = crate::bgm2::RoomMusic::from_word(0xff05);
-        session.game.re2.music.enter_room(playing, place);
+        let held = crate::bgm2::RoomMusic::from_word(0xff45);
+        session.game.re2.music.enter_room(held, place);
+        session.game.re2.music.control([0, 1, 0, 0, 0], place);
         session.game.re2.bgm.set(b.room, b.stage, 0xff45, 0);
         let pos = session.player.pos;
         re2_area_at(&mut session, pos, true);
@@ -34837,12 +34838,12 @@ mod tests {
         }
         let mut left: u8 = left.expect("the door takes the room down");
         assert_eq!(counter(&session), "0e");
-        while session.transition.is_some() {
+        while session.transition.is_some() && !session.transition_finished {
             session.tick_transition(&pack, false);
             left -= 1;
             assert_eq!(counter(&session), format!("{left:02x}"));
         }
-        assert!(left < 13, "the load's frame and the door's last");
+        assert!(left < 14, "the load's frame and the door's last");
     }
 
     /// With a sound device `Snd_bgm_ck` (`0x4ECBE0`) holds the door, and has
