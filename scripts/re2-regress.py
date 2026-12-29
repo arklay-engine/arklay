@@ -2277,6 +2277,7 @@ def self_test_run(run: dict, ctx: dict) -> dict:
         with LIVE_LOCK:
             LIVE.add(proc)
         proc.wait()
+        (folder / "killed").touch()
         raise Interrupted()
     for other in ctx["together"]:
         wait_until(other)
@@ -2312,17 +2313,21 @@ def self_test_play_runs() -> str | None:
         runner.start()
         try:
             until = time.monotonic() + 60
+            while not (folder / STARTED).exists():
+                if time.monotonic() > until:
+                    return f"{other}: the run's arklay didn't start"
+                time.sleep(0.01)
             if want is None:
-                while not (folder / STARTED).exists() and time.monotonic() < until:
-                    time.sleep(0.01)
                 runner.kill()
-            runner.join(max(0, until - time.monotonic()))
+            runner.join(15)  # it takes about one; a player that has to end by itself takes 30
             if runner.is_alive():
                 return f"{other}: the runner didn't end"
         finally:
             runner.kill()
         if want and (how := (folder / "ended").read_text()) != want:
             return f"{other}: the runner ended by {how!r}, not {want!r}"
+        if other in ("fails", "taken") and not (folder / "killed").exists():
+            return f"{other}: the run didn't see its arklay stopped"
         size, until = -1, time.monotonic() + 20
         while size != (size := (folder / STARTED).stat().st_size):
             if time.monotonic() > until:
@@ -4779,7 +4784,7 @@ def checkout_tree(root: Path = ROOT, commit: str = "HEAD") -> str | None:
     changes not committed (a file changed, added or not tracked), or isn't a git checkout: its tree isn't what
     was built."""
     try:
-        status = subprocess.run(["git", "status", "--porcelain"], cwd=root, capture_output=True, text=True, check=True)
+        status = subprocess.run(["git", "--no-optional-locks", "status", "--porcelain"], cwd=root, capture_output=True, text=True, check=True)
         if status.stdout.strip():
             return None
         # A file marked assume-unchanged (a lower-case tag) or skip-worktree (`S`) may differ without git saying so.
@@ -5741,22 +5746,26 @@ def end_together() -> None:
         raise ctypes.WinError(ctypes.get_last_error())
 
 
-def end_orphans(out: Path) -> None:
-    """Kill the arklays that players which died left running, where Linux tells: with every player gone, those whose
-    last argument is a run's driver in `out`, a folder no two runners share."""
+RUNNER_ENV = "ARKLAY_RE2_RUNNER"  # the runner's process id, in the environment of all that its players start
+
+
+def end_orphans() -> None:
+    """Kill the arklays that players of this runner's which died left running, where Linux tells: every player is gone,
+    so any process with a run's driver as its last argument and this runner in its environment."""
     if not sys.platform.startswith("linux"):
         return
+    mine = f"{RUNNER_ENV}={os.getpid()}".encode()
     for folder in Path("/proc").iterdir():
         if folder.name.isdigit():
-            with contextlib.suppress(OSError, IndexError):
-                driver = Path(os.fsdecode((folder / "cmdline").read_bytes().split(b"\0")[-2]))
-                if driver.parent == out and driver.name.endswith(".driver.lua"):
+            with contextlib.suppress(OSError):
+                if (folder / "cmdline").read_bytes().endswith(b".driver.lua\0") and mine in (folder / "environ").read_bytes().split(b"\0"):
                     os.kill(int(folder.name), signal.SIGKILL)
 
 
 def start_player(ctx: dict, stop) -> None:
     """What a process that plays runs begins with: the runner's `ctx`, and comparers of its own."""
     follow_runner(stop)
+    os.environ[RUNNER_ENV] = str(os.getppid())
     if sys.platform == "win32":
         end_together()
     PLAYER.update(ctx)
@@ -5792,10 +5801,10 @@ def play_runs(runs: list[dict], ctx: dict, jobs: int, play=run_cached):
         for ended in concurrent.futures.as_completed(list(started)):
             try:
                 result = ended.result()
-            except concurrent.futures.process.BrokenProcessPool:
+            except concurrent.futures.process.BrokenProcessPool as error:
                 # The runs in hand are the first of those left.
                 names = ", ".join(list(started.values())[:jobs])
-                raise SystemExit(f"re2-regress: a process of the runner's died (out of memory?) while these played: {names}") from None
+                raise SystemExit(f"re2-regress: a process of the runner's died (out of memory?) while these played: {names}") from error
             del started[ended]
             yield result
     except BaseException:
@@ -5804,7 +5813,7 @@ def play_runs(runs: list[dict], ctx: dict, jobs: int, play=run_cached):
     finally:
         pool.shutdown(wait=True, cancel_futures=True)
         if stop.value:
-            end_orphans(ctx["out"])
+            end_orphans()
 
 
 def start_resource_tracker() -> None:
