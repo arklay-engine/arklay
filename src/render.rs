@@ -4533,7 +4533,7 @@ fn collect_masks(layer: &MaskLayer<'_>, offset: [i32; 2], items: &mut Vec<SceneI
     items.extend(mask_quads(layer, offset).into_iter().map(SceneItem::Mask));
 }
 
-/// A layer's active mask sprites in submission order, the list
+/// A layer's active mask sprites in the order they draw at an equal key, the list
 /// [`collect_masks`] feeds the painter's sort.
 pub(crate) fn mask_quads(layer: &MaskLayer<'_>, offset: [i32; 2]) -> Vec<MaskQuad> {
     if layer.cut.mask_dialect == crate::format::Dialect::Re2 {
@@ -4561,14 +4561,11 @@ pub(crate) fn mask_quads(layer: &MaskLayer<'_>, offset: [i32; 2]) -> Vec<MaskQua
     quads
 }
 
-/// [`mask_quads`] for an RE2 cut: `Psp_trans` submits the active groups'
-/// sprites in file order at [`mask::re2_sprite_key`].
+/// [`mask_quads`] for an RE2 cut: [`mask::re2_draw_order`]'s, each at its
+/// [`mask::re2_sprite_key`].
 fn re2_mask_quads(layer: &MaskLayer<'_>, offset: [i32; 2]) -> Vec<MaskQuad> {
-    layer
-        .cut
-        .masks
-        .iter()
-        .filter(|sprite| mask::group_active(layer.active, sprite.group))
+    mask::re2_draw_order(&layer.cut.masks, layer.active)
+        .into_iter()
         .map(|sprite| MaskQuad {
             key: mask::re2_sprite_key(sprite, layer.cut.fov),
             uv: (u32::from(sprite.uv.0), u32::from(sprite.uv.1)),
@@ -9607,6 +9604,62 @@ mod tests {
         let mut items = Vec::new();
         collect_masks(&MaskLayer::new(room(), 0, &cut, &page), [0, 0], &mut items);
         assert!(matches!(&items[0], SceneItem::Mask(quad) if quad.key == 550));
+    }
+
+    /// Two groups' sprites over each other at one depth: RE 2 shows the first
+    /// in the file.
+    #[test]
+    fn an_re2_mask_covers_the_files_later_ones_at_its_depth() {
+        // A keyed page's masks go through Marni's queue, an opaque one's
+        // straight to the frame, both against the depth.
+        let page = |last: [u8; 4]| Image {
+            width: 4,
+            height: 1,
+            rgba: [[1, 2, 3, 255], [4, 5, 6, 255], [7, 8, 9, 255], last].concat(),
+        };
+        let pages = [page([0, 0, 0, 255]), page([0; 4])];
+        let sprite = |texel: u8, pos_data, group| crate::mask::MaskSprite {
+            uv: (texel, 0),
+            ..mask_sprite((10, 10), pos_data, group)
+        };
+        let shown = |masks: &[crate::mask::MaskSprite], active| {
+            let masks = masks.to_vec();
+            let cut = Cut {
+                masks,
+                mask_active: active,
+                mask_dialect: crate::format::Dialect::Re2,
+                fov: 200,
+                ..Cut::default()
+            };
+            let mut lighting = Lighting {
+                ambient: [0; 3],
+                lights: [Light::default(); 3],
+            };
+            lighting.lights[0].re2_gain = Some(1);
+            pages.each_ref().map(|page| {
+                let mut framebuffer = Framebuffer::new();
+                draw_gameplay_scene(
+                    &mut framebuffer,
+                    None,
+                    &[],
+                    &[],
+                    &straight_camera(),
+                    &lighting,
+                    Some(&MaskLayer::new(room(), 0, &cut, page)),
+                );
+                framebuffer_pixel(&framebuffer, 10, 10)
+            })
+        };
+        let tied = [sprite(0, 100, 2), sprite(1, 100, 1)];
+        assert_eq!(shown(&tied, 0b11), [[1, 2, 3, 255]; 2]);
+        assert_eq!(shown(&tied, 0b01), [[4, 5, 6, 255]; 2]);
+        // A nearer one covers both, wherever it is, and though `AddMask` puts
+        // all three on the nearest key.
+        for depth in [100, 2] {
+            let masks = [(0, depth, 2), (1, depth, 1), (2, depth - 1, 1)];
+            let masks = masks.map(|(texel, depth, group)| sprite(texel, depth, group));
+            assert_eq!(shown(&masks, 0b11), [[7, 8, 9, 255]; 2], "{depth}");
+        }
     }
 
     #[test]

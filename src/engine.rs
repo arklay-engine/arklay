@@ -24189,11 +24189,7 @@ fn re2_masks_over_bars(
     active: u32,
     offset: [i32; 2],
 ) -> Vec<([i32; 4], [i32; 4])> {
-    let mut shown: Vec<_> = (masks.iter())
-        .filter(|sprite| crate::mask::group_active(active, sprite.group))
-        .collect();
-    shown.sort_by_key(|sprite| std::cmp::Reverse(sprite.pos_data));
-    (shown.into_iter())
+    (crate::mask::re2_draw_order(masks, active).into_iter())
         .flat_map(|sprite| {
             let (w, h) = sprite.size;
             let (x, y) = (sprite.pos.0 + offset[0], sprite.pos.1 + offset[1]);
