@@ -5,7 +5,7 @@
 //!
 //! An RE 2 scene never reaches the static buffers: the software renderer
 //! collects, lights and clips its triangles, and the GPU draws that list
-//! ([`marni_frame`]). For every other scene the conventions mirror the
+//! (`marni_frame`). For every other scene the conventions mirror the
 //! software rasterizer in [`crate::render`]:
 //!
 //! * A mesh vertex is stored with the input Y conjugation already applied
@@ -905,7 +905,7 @@ pub struct MarniVertex {
     /// The corner's clip position: its place on the frame and Marni's `sz`,
     /// times `w`, its view Z.
     pub clip: [f32; 4],
-    /// Normalised texture coordinates ([`marni_scene::MarniSampling`]).
+    /// Normalised texture coordinates (`marni_scene::MarniSampling`).
     pub uv: [f32; 2],
     /// The shade, and a blending texel's alpha.
     pub colour: [f32; 4],
@@ -977,7 +977,7 @@ pub enum MarniStep<'a> {
 }
 
 /// An RE 2 frame for the GPU: the software renderer's own triangles and
-/// sprites in the order it paints them ([`GameplayScene::marni`]), depth
+/// sprites in the order it paints them (`GameplayScene::marni`), depth
 /// tested at Marni's `sz`. `sprites` holds the sprite vertices, the
 /// background (`before`) and the debug triangles; nothing else of it is
 /// used.
