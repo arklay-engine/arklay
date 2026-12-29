@@ -3110,7 +3110,9 @@ pub fn player_held(
     held: &mut Held<'_>,
 ) {
     if tick.stopped {
-        work.neck.body = None;
+        // As in `player_move`: the head goes with the tick's pushes (the slow
+        // motion of a death in a zombie's hold, room 20A).
+        work.neck.body = Some(player.pos);
         latch_stopped(work, player, tick);
         return;
     }
@@ -13381,6 +13383,18 @@ mod tests {
         rnd: &mut crate::zombie2::Rnd,
         done: impl Fn(&Work) -> bool,
     ) {
+        run_held_ticks(setup, life, holder_id, (places, false), rnd, done);
+    }
+
+    /// [`run_held_at`], under a stop or not.
+    fn run_held_ticks(
+        setup: &mut Setup,
+        life: &mut i16,
+        holder_id: u8,
+        (places, stopped): ([[i32; 3]; 2], bool),
+        rnd: &mut crate::zombie2::Rnd,
+        done: impl Fn(&Work) -> bool,
+    ) {
         let bank = (setup.clips.as_slice(), setup.keyframes.as_slice());
         let tick = Tick {
             room: &setup.room,
@@ -13397,7 +13411,7 @@ mod tests {
             id: 0,
             life: 0,
             poisoned: false,
-            stopped: false,
+            stopped,
             weapon: setup.weapon,
             necks: [None; NECK_WORKS],
             targets: &[],
@@ -18105,6 +18119,22 @@ mod tests {
         // A second push moves it by what the body moved since the first.
         follow_pushes(&mut work, [35, -40, -50]);
         assert_eq!(work.neck.position, Some([135, -1740, 150]));
+    }
+
+    /// A zombie's hold that kills ends in the death's slow motion, which stops
+    /// two ticks in three; the zombies' boxes push the body on those too, and
+    /// the head goes with it (`sweep_20a_claire_a_play_1`, tick 616).
+    #[test]
+    fn the_head_of_a_held_player_follows_the_pushes_of_a_stopped_tick() {
+        let mut setup = Setup::new(0);
+        setup.work.routine = [MODE_HELD_DIE, 1, 1, 0];
+        setup.player.pos = [-15461, 0, -890];
+        setup.work.neck.position = Some([-15620, -189, -1489]);
+        let (places, mut rnd) = ([[0; 3]; 2], crate::zombie2::Rnd::default());
+        let id = crate::zombie2::G5_ARM_ID;
+        run_held_ticks(&mut setup, &mut -15, id, (places, true), &mut rnd, |_| true);
+        follow_pushes(&mut setup.work, [-15464, 0, -877]);
+        assert_eq!(setup.work.neck.position, Some([-15623, -189, -1476]));
     }
 
     /// `Joint_trans2` draws the parts after the pushes, so the `Workm` an
