@@ -232,6 +232,8 @@ pub struct Vm {
     parts: [Part; PART_COUNT],
     vars: [i16; VARIABLE_COUNT],
     fade: Fade,
+    /// `fade` as the last frame's `System_trans` drew it, before its step.
+    drawn_fade: Fade,
     fade_writes: u32,
     exit_sound: bool,
     sfx: Vec<Sfx>,
@@ -264,6 +266,11 @@ impl Vm {
             parts: [Part::default(); PART_COUNT],
             vars: [0; VARIABLE_COUNT],
             fade: Fade {
+                fade_type: 2,
+                counter: 0,
+                state: -1,
+            },
+            drawn_fade: Fade {
                 fade_type: 2,
                 counter: 0,
                 state: -1,
@@ -317,6 +324,7 @@ impl Vm {
                     self.ended = true;
                 }
             }
+            self.drawn_fade = self.fade;
             self.advance_fade();
             self.frame += 1;
         }
@@ -361,7 +369,7 @@ impl Vm {
                 focal: FOCAL_LENGTH,
                 near_clip: true,
             },
-            fade: self.fade,
+            fade: self.drawn_fade,
             orders,
             sfx: self.sfx.clone(),
             messages: Vec::new(),
@@ -438,8 +446,8 @@ impl Vm {
         }
     }
 
-    /// `System_trans`: a running fade steps once a frame and stops when its
-    /// accumulator goes negative.
+    /// `System_trans` (`0x4C4AF0`): a running fade steps once a frame, after
+    /// it is drawn, and stops when its accumulator goes negative.
     fn advance_fade(&mut self) {
         if self.fade.state >= 0 {
             self.fade.state = self.fade.state.wrapping_add(self.fade.counter as i16);
@@ -1352,11 +1360,13 @@ mod tests {
         ]
         .concat();
         let mut vm = Vm::new(&do2(&[&script]), DoorParams::default());
-        assert_eq!(vm.step().fade.state, 0x4000);
+        // `System_trans` draws the fade and then steps it.
+        assert_eq!(vm.step().fade.state, 0);
         assert!(!vm.is_done());
         // 0x4000 + 0x4000 wraps negative: the fade is over, and `Door_exit`
         // runs on the next frame.
-        assert!(!vm.step().done);
+        let frame = vm.step();
+        assert_eq!((frame.fade.state, frame.done), (0x4000, false));
         let frame = vm.step();
         assert!(frame.done && frame.black);
         assert_eq!(frame.sfx.len(), 1);
