@@ -1,5 +1,5 @@
-# Room 110's poison ivies (flag 1:6) shot every 30 ticks with the custom handgun (weapon 6): hits, a hold, the retreat
-# and the vines' fall, with the spent cases (`Esp_2D`) landing and bouncing on the walkway (#876).
+# Room 110's poison ivies (flag 1:6) shot every 30 ticks with the custom handgun (weapon 6): one's hits, its retreat, its
+# death and its vines' fall, with the spent cases (`Esp_2D`) landing and bouncing on the walkway (#876).
 [[run]]
 name = "plant_110_custom"
 room = "110"
@@ -11,7 +11,7 @@ input = "plant_shots.txt"
 input_shift = 344
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
 expect = "match"
-requires = ["zm*.r0 == 2", "zm*.r0 == 7"]
+requires = ["zm0.r0 == 2", "zm0.r1 == 7", "zm0.r0 == 3", "zm0.r0 == 7", "zm3.r0 == 2"]
 frames = [344, 1899]
 frame_stride = 8
 # Measured: 0.06, 0.09 at worst.

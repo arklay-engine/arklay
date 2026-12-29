@@ -508,6 +508,8 @@ pub struct Work {
     /// they are of, for a body another work turns after its own move.
     parts_angle: u16,
     parts_tilt: [i16; 2],
+    /// [`Self::hidden_parts`] as the last draw had them.
+    parts_hidden: u32,
     pub(crate) parts_pose: PoseTree,
     /// `parts` as the last frame's `Joint_trans2` left them, before this
     /// tick's move: what another work reads at its `pSin_parts_ptr`.
@@ -1759,6 +1761,7 @@ impl Work {
     fn compose_parts(&mut self) {
         let pose = &self.parts_pose;
         self.parts = pose.compose_drawn(&[], self.hidden_parts, &self.parts);
+        self.parts_hidden = self.hidden_parts;
     }
 
     /// The root of `Joint_trans2`: `Cdir_y`, on the surface it walks on.
@@ -1847,6 +1850,7 @@ impl Default for Work {
             parts_at: None,
             parts_angle: 0,
             parts_tilt: [0; 2],
+            parts_hidden: 0,
             parts_pose: PoseTree::default(),
             drawn_parts: Vec::new(),
             drawn_turn: None,
@@ -2847,8 +2851,17 @@ pub(crate) fn latch_drawn(work: &mut Work, player: &mut PlayerState, tick: &Tick
 }
 
 /// `Pl_before`, `Game_loop`'s call before it draws the player: the hair
-/// swings from the parts' places this tick.
+/// swings from the parts' places this tick. `Op_PartsSort05` (Claire's) and
+/// `Op_PartsSort06` compose the part it hangs from again whether the draw does
+/// or not, so a head bitten off goes on with the body.
 pub fn swing_player_hair(work: &mut Work, angle: u16, hair: Option<Hair>) {
+    if let Some(part) = hair.map(Hair::parent)
+        && work.hidden_parts & 1 << part != 0
+        && let Some(posed) = work.parts_pose.on_first(part)
+        && let Some(world) = work.parts.get_mut(part)
+    {
+        *world = Some(posed);
+    }
     let parent = hair.and_then(|hair| work.workm(hair.parent()));
     let yaw = hair_yaw(hair, work.hair_yaws, angle);
     work.hair.swing(hair, parent, yaw);
@@ -2919,7 +2932,9 @@ pub fn move_parts(work: &mut Work, pos: [i32; 3], angle: u16) {
     };
     let turned = angle != work.parts_angle || work.tilt != work.parts_tilt;
     let posed = !work.parts_pose.local.is_empty();
-    if posed && (turned || work.hidden_parts != 0) {
+    // One hidden now stays, and one hidden until now is drawn where it is.
+    let hidden = work.hidden_parts | work.parts_hidden != 0;
+    if posed && (turned || hidden) {
         let turn = work.body_rotation(angle);
         work.parts_pose.place(turn, pos);
         work.compose_parts();
@@ -10294,6 +10309,15 @@ impl PoseTree {
                 })
                 .collect(),
             hung: None,
+        }
+    }
+
+    /// `part`'s `Workm` on part 0's and the root, whatever part 0's own is.
+    fn on_first(&self, part: usize) -> Option<Matrix> {
+        let first = self.root.comp(self.local.first()?.as_ref()?);
+        match part {
+            0 => Some(first),
+            _ => Some(first.comp(self.local.get(part)?.as_ref()?)),
         }
     }
 
@@ -18279,9 +18303,40 @@ mod tests {
         assert_eq!(work.parts[1], Some(head));
         let under = work.parts_pose.local[2].unwrap();
         assert_eq!(work.parts[2], Some(head.comp(&under)));
+        // Drawn again, it is back on the pose with no turn of the body's.
         work.hidden_parts = 0;
-        move_parts(&mut work, [100, 0, 0], 0x400);
+        move_parts(&mut work, [120, 0, 0], 0);
         assert_eq!(work.parts, work.parts_pose.compose(&[]));
+        assert_eq!(work.parts[1].unwrap().t[0], head.t[0] + 120);
+    }
+
+    /// `Op_PartsSort05` composes Claire's head again after the draw, hidden or
+    /// not, so the blood on it goes with the body where Leon's stays.
+    #[test]
+    fn a_hidden_head_with_hair_goes_with_the_body() {
+        let mut work = Work {
+            parts_at: Some([0; 3]),
+            parts_pose: PoseTree::chain(9),
+            ..Work::default()
+        };
+        // Part 8 is on part 0, as a player's head is.
+        work.parts_pose.children = vec![Vec::new(); 9];
+        work.parts_pose.children[0] = (1..9).collect();
+        work.parts_pose.local[8] = Some(Matrix {
+            m: rot_matrix([0; 3]),
+            t: [0, -1500, 0],
+        });
+        work.parts_pose.place(rot_matrix([0; 3]), [0; 3]);
+        work.compose_parts();
+        work.hidden_parts = 1 << 8;
+        move_parts(&mut work, [100, 0, 0], 0);
+        swing_player_hair(&mut work, 0, None);
+        assert_eq!(work.parts[8].unwrap().t, [0, -1500, 0], "Leon's");
+        swing_player_hair(&mut work, 0, Some(Hair::Ponytail));
+        assert_eq!(work.parts[8].unwrap().t, [100, -1500, 0], "Claire's");
+        // The next draw leaves it there until the hair swings again.
+        move_parts(&mut work, [150, 0, 0], 0);
+        assert_eq!(work.parts[8].unwrap().t, [100, -1500, 0]);
     }
 
     /// `Em10Dm00` turns the first part by the lean on its own side
