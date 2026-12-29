@@ -12,7 +12,7 @@ setup = { pos = [-7200, 0, -13560], angle = 3529, health = 200, rnd = 6114, came
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,fgstat,fgitem,fgroom,om*,zm*,esp"
 frames = [344, 899]
 frame_stride = 8
-frame_max_mean = 0.3
+frame_max_mean = 0.06  # measured 0.03
 requires = ["fgstat bit 12", "cam == 1"]
 expect = "match"
 record = "--rush 328 --warp 60A:-7200:0:-13560:3529:0 --flag 34:50"
@@ -27,7 +27,7 @@ setup = { pos = [-12839, 0, -6247], angle = 832, health = 200, rnd = 6114, camer
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,fgstat,fgitem,fgroom,om*,zm*,esp"
 frames = [344, 399]
 frame_stride = 8
-frame_max_mean = 0.3
+frame_max_mean = 0.03  # measured 0.01
 requires = ["fgstat bit 12"]
 expect = "match"
 record = "--rush 328 --warp 609:-12839:0:-6247:832:2 --flag 4:164"
@@ -42,7 +42,7 @@ setup = { pos = [-9505, 0, -17209], angle = 2728, health = 200, rnd = 6114, came
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,fgstat,fgitem,fgroom,om*,zm*,esp"
 frames = [344, 399]
 frame_stride = 8
-frame_max_mean = 0.3
+frame_max_mean = 0.05  # measured 0.02
 requires = ["fgstat bit 12"]
 expect = "match"
 record = "--rush 328 --warp 60A:-9505:0:-17209:2728:0 --flag 4:164"
@@ -57,7 +57,7 @@ setup = { pos = [-8893, 0, -12514], angle = 1576, health = 200, rnd = 6114, came
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,fgstat,fgitem,fgroom,om*,zm*,esp"
 frames = [344, 399]
 frame_stride = 8
-frame_max_mean = 0.3
+frame_max_mean = 0.03  # measured 0.00
 requires = ["fgstat bit 12"]
 expect = "match"
 record = "--rush 328 --warp 60B:-8893:0:-12514:1576:6 --flag 4:164"
@@ -72,7 +72,7 @@ setup = { pos = [8890, 0, -12464], angle = 512, health = 200, rnd = 6114, camera
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,fgstat,fgitem,fgroom,om*,zm*,esp"
 frames = [344, 399]
 frame_stride = 8
-frame_max_mean = 0.3
+frame_max_mean = 0.03  # measured 0.00
 requires = ["fgstat bit 12"]
 expect = "match"
 record = "--rush 328 --warp 60C:8890:0:-12464:512:6 --flag 4:164"
@@ -87,7 +87,7 @@ setup = { pos = [-26256, -18000, -22254], angle = 115, health = 200, rnd = 6114,
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,fgstat,fgitem,fgroom,om*,zm*,esp"
 frames = [344, 399]
 frame_stride = 8
-frame_max_mean = 0.3
+frame_max_mean = 0.04  # measured 0.01
 requires = ["fgstat bit 12"]
 expect = "match"
 record = "--rush 328 --warp 60E:-26256:-18000:-22254:115:0 --flag 4:164"
@@ -102,7 +102,7 @@ setup = { pos = [-18910, 0, -14940], angle = 1687, health = 200, rnd = 6114, cam
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,fgstat,fgitem,fgroom,om*,zm*,esp"
 frames = [344, 399]
 frame_stride = 8
-frame_max_mean = 0.3
+frame_max_mean = 0.03  # measured 0.00
 requires = ["fgstat bit 12"]
 expect = "match"
 record = "--rush 328 --warp 60F:-18910:0:-14940:1687:1 --flag 4:164"
@@ -117,7 +117,7 @@ setup = { pos = [-24424, 0, -14288], angle = 4017, health = 200, rnd = 6114, cam
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,fgstat,fgitem,fgroom,om*,zm*,esp"
 frames = [344, 399]
 frame_stride = 8
-frame_max_mean = 0.3
+frame_max_mean = 0.03  # measured 0.00
 requires = ["fgstat bit 12"]
 expect = "match"
 record = "--rush 328 --warp 610:-24424:0:-14288:4017:0 --flag 4:164"
@@ -132,7 +132,7 @@ setup = { pos = [-10680, 0, -23880], angle = 3266, health = 200, rnd = 6114, cam
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,fgstat,fgitem,fgroom,om*,zm*,esp"
 frames = [344, 399]
 frame_stride = 8
-frame_max_mean = 0.3
+frame_max_mean = 0.12  # measured 0.07
 requires = ["fgstat bit 12"]
 expect = "match"
 record = "--rush 328 --warp 616:-10680:0:-23880:3266:3 --flag 4:164 --flag 4:110"
