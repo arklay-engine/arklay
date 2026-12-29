@@ -1,0 +1,38 @@
+# Claire's scenario B in one run, from her prologue to her results, with no warp and no flag of its own (oracle/re2.md, "Claire B in one run")
+[[run]]
+name = "route_claire_b_game"
+ui = "title"
+offset = 189
+# recorded for 176998 ticks
+ticks = 176998
+compare_from = 1647
+setup_script = "route_claire_b_game.lua"
+input = "route_claire_b_game.txt"
+input_shift = 189
+input_drop_early = true
+saves_from = "result_leon_a_route"
+voice_from_ref = true
+keep_sound_3 = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,em,emspd,es,esspd,msg,hk,tw,scene,fl,om*,zm*,zp,zd,fgscn,fgstat,fgitem,fgitem2,fgroom,fgcom,fgkey,pc,movie,esp,spe,fguse,scv,atsce,res,pl,spl,spc,rfade"
+# as the runner reads a trace's room, its digits taken as hex: 40E (`4:14`), 509, 616 (`6:22`) and 704; Mr. X dead for good, and the results' last step
+requires = ["room == 4:20", "room == 5:9", "room == 6:34", "room == 7:4", "fgcom bit 151", "res[3] == 7"]
+expect = "match"
+# every voice line holds for eight ticks, as the plan in arklay gave it. The draw is skipped up to 612's scene with Annette, which waits for it
+record = "--rush 145100 --voice-ticks route_claire_b_voice.txt"
+ignore = [
+    # 109: where the crow in slot 8 heads as it takes off, for the seven ticks to its next look: its search starts from row 255 of
+    # the guide areas, past the end of the table (oracle/re2-deviations.md, "A route search with no route"), z 23 where the file has 900
+    [4475, 4481, "zd"],
+    # 205 from 206: 206's second sub plays once, and the door fades it only while it still plays. It has ended by then at 30 ticks a
+    # second, as arklay has it; the rushed record comes to the door 1.5 seconds after its start
+    [20315, 20404, "bgm"],
+    # 307, while the player is Sherry: Claire's wall turn, its count and the wait count (`+0x220`, `+0x224`, `+0x22A`), as Leon's in
+    # `route_leon_a`: they keep the memory's from her placing to the end of the visit, where arklay has 0
+    [56797, 58382, "spl[5,6,7]"],
+    # 20C from 20D: the stop of the main counts from 14 in the original and from 15 in arklay (#1414)
+    [74555, 74563, "bgm"],
+    # 309: G's first form's `Dest` before its first move, which nothing reads: what its work's memory held, where arklay has another value
+    [90975, 91748, "zd"],
+    # 60B on the second visit: two vines' turn until their first move, and the vines' `L_spl`, as in `route_leon_a`
+    [147249, 147250, "zm3"], [147249, 147250, "zm4"], [147249, 147500, "spe"],
+]
