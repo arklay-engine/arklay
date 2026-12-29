@@ -646,6 +646,9 @@ def driver_lua(run: dict, ctx: dict, screen: str, ticks: int, trace: Path, input
         if "gallery" in run:
             # config.ini's GALLERY0 to GALLERY4, which the record's `--config GALLERYn=0x...` set.
             options.append("title_gallery = { " + ", ".join(str(int(word)) for word in run["gallery"]) + " }")
+        if "extreme" in run:
+            # Its ExFlag and ExTime00 to ExTime22, which the record's `--config`s set.
+            options.append("title_extreme = { " + ", ".join(str(int(word)) for word in run["extreme"]) + " }")
         if "seed" in run:
             # The first value of the title's generator, which the record took from the clock: its pick of Leon or
             # Claire for the attract demo.

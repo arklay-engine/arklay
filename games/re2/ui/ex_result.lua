@@ -127,6 +127,51 @@ function M.time_string(strings, value, id)
         base + seconds // 10, base + seconds % 10)
 end
 
+-- The records' words, config.ini's `ExFlag` and `ExTime00` to `ExTime22`
+-- (0x689F60), by the names the engine hands them over and takes them by.
+M.WORDS = {
+    "ex_flag",
+    "ex_time00", "ex_time01", "ex_time02",
+    "ex_time10", "ex_time11", "ex_time12",
+    "ex_time20", "ex_time21", "ex_time22",
+}
+
+-- `FUN_004DE720`: the records from their words, each level's character a
+-- byte of the first and whether it has a record a bit of its top byte.
+-- Without the words no level has any.
+function M.unpack(words)
+    local flag = words.ex_flag or 0
+    local records = {}
+    for level = 1, 3 do
+        local times = {}
+        for k = 1, 3 do
+            times[k] = words[M.WORDS[level * 3 - 2 + k]] or 0
+        end
+        records[level] = {
+            character = flag >> 8 * (level - 1) & 0xFF,
+            kept = flag >> 23 + level & 1 ~= 0,
+            times = times,
+        }
+    end
+    return records
+end
+
+-- `FUN_004DE690`: the words from the records.
+function M.pack(records)
+    local words = { ex_flag = 0 }
+    for level = 1, 3 do
+        local record = records[level]
+        words.ex_flag = words.ex_flag | (record.character & 0xFF) << 8 * (level - 1)
+        if record.kept then
+            words.ex_flag = words.ex_flag | 1 << 23 + level
+        end
+        for k = 1, 3 do
+            words[M.WORDS[level * 3 - 2 + k]] = record.times[k] & 0xFFFFFFFF
+        end
+    end
+    return words
+end
+
 -- `records`: per level (1 to 3), `{ character, kept, times = { a, b, c } }`
 -- (0x989E94, 16 bytes a level), as `FUN_004DE720` reads them from
 -- 0x689F60; `levels` the levels open (`BYTE_00989E91`, 0 to 2).

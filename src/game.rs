@@ -11004,13 +11004,12 @@ impl GameState {
             infinite,
             // `Tama_ck_i` wants more than two in the spark shot, so a shot
             // that strikes has its three.
-            // The gatling gun's flag in `DWORD_0098e9c4`, which `Tama_ck_i`
-            // reads before its count, is up once the gatling bonus is
-            // unlocked (`DWORD_00995b48 & 0x40`, the branch of
-            // `FUN_004b73c0` that also puts the gun in the box) or the
-            // status screen's toggle raises it; `Stage_init_item` raises it
-            // but `FUN_004b73c0` then clears it (`DWORD_0099c8a8 & 1`). A
-            // player who holds the gun has it, so it's taken as up.
+            // The gatling gun's bit of the extras word, which `Tama_ck_i`
+            // reads before its count, is up from a new game on
+            // (`Stage_init_item`). `FUN_004b73c0` clears it for the next
+            // scenario's game but where the clear earns the gun
+            // (`DWORD_00995b48 & 0x40`), so a player who holds the gun has
+            // it, and it's taken as up.
             loaded: if infinite {
                 true
             } else if id == crate::player2::SPARK {

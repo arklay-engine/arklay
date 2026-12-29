@@ -1,0 +1,26 @@
+# From boot: ARRANGE MODE, CLAIRE, EASY, the prologue skipped with confirm on 1350, then in room 100 the status screen opened and closed and the submachine gun fired (oracle/re2.md, "The new-game choice").
+0
+260 down
+263
+300 down
+303
+330 confirm
+333
+370 right
+373
+400 confirm
+403
+440 right
+443
+470 confirm
+473
+1350 confirm
+1353
+2100 start
+2103
+2200 start
+2203
+2300 aim
+2330 aim fire
+2400 aim
+2420

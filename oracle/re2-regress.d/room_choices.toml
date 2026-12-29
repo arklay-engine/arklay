@@ -1,0 +1,70 @@
+# The answers room_questions.toml's runs don't give: room 208's costumes, each worn and changed back, for Leon and for
+# Claire, and room 214's Side Pack (oracle/re2.md, "Room questions"). Each change is a door back into the same room with
+# another player id (save(32, N)), so `Set_room` runs `Player_set` on it.
+
+# Leon with the locker open (4:175): Left (29:15, id 10), then with that on "Will you change your clothes?" Yes (the
+# other outfit: 29:5, id 8), then Original (id 0). The sub-machine gun in his hands never runs out (255 rounds), and he
+# doesn't fire it: `Player_set`'s `Tama_ck_i` raises 1:8, the results' 50 points off, at the first change.
+[[run]]
+name = "question_208_costumes"
+room = "208"
+setup_script = "question_208_costumes.lua"
+input = "question_208_costumes.txt"
+input_shift = 344
+ticks = 2300
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,mapfg,snd,msg,fgstat,fgcom,pl"
+frames = [360, 2299]
+frame_stride = 8
+requires = ["pl[0] == 10", "pl[0] == 8", "fgstat bit 8", "fgcom bit 173"]
+expect = "match"
+record = "--life 200 --warp 208:-19900:0:-15500:3072 --flag 4:175 --give 0:15:255 --equip 15"
+
+# Claire's side (main_0F): her one outfit declined, then taken (29:6, id 9). The load with 4:173 up goes straight back to
+# the locker (main_00's event), where she finds a gun (area 12's window, the Colt S.A.A. with 6 rounds), and is asked at
+# once whether to change back: No. The next visit's Yes gives her own clothes back.
+[[run]]
+name = "question_208_claire"
+character = 1
+player = 1
+room = "208"
+setup_script = "question_208_claire.lua"
+input = "question_208_claire.txt"
+input_shift = 344
+ticks = 2100
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,mapfg,snd,msg,fgstat,fgcom,pl"
+frames = [360, 2099]
+frame_stride = 8
+requires = ["pl[0] == 9", "fgcom bit 173"]
+expect = "match"
+record = "--start claire --life 200 --warp 208:-19900:0:-15500:3072 --flag 4:175"
+
+# The Side Pack taken: ten slots (8:63) and Leon's id 2, whose model wears it, then the locker again with the gun left.
+[[run]]
+name = "question_214_pack"
+room = "214"
+setup_script = "question_214_pack.lua"
+input = "question_214_pack.txt"
+input_shift = 344
+ticks = 1700
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,mapfg,snd,msg,fgstat,fgcom,fgitem,pl"
+frames = [360, 1699]
+frame_stride = 8
+requires = ["pl[0] == 2", "fgitem bit 63"]
+expect = "match"
+record = "--no-enemies --life 200 --warp 214:-14355:0:-7100:3072"
+
+# The handgun aimed down as each of them (`Pl_weapon_ch`'s end, `0x4D3010`): Leon tilts it past the raise's frame 5,
+# the outfits' ids 0xA and 8 past frame 3 on the other foot, and Leon after them past frame 3 too.
+[[run]]
+name = "question_208_handgun"
+room = "208"
+setup_script = "question_208_handgun.lua"
+input = "question_208_handgun.txt"
+input_shift = 344
+ticks = 2400
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,mapfg,snd,msg,fgstat,fgcom,pl"
+frames = [360, 2399]
+frame_stride = 8
+requires = ["pl[0] == 10", "pl[0] == 8"]
+expect = "match"
+record = "--life 200 --warp 208:-19900:0:-15500:3072 --flag 4:175"

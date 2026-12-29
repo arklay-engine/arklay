@@ -60,6 +60,23 @@ frames = [189, 1099]
 expect = "match"
 record = ""
 
+# RESULT with records in config.ini (`FUN_004DE720` reads `ExFlag` and `ExTime00` to `ExTime22`): level 1 is Chris's, over an hour, level 2 has times and no record of whose they are, and level 3 is Leon's. The names are Japanese in arklay's art and English in the recorded build's (special_ex_end.toml).
+[[run]]
+name = "special_ex_records"
+ui = "title"
+offset = 189
+ticks = 1100
+input = "special_ex_result.txt"
+input_shift = 189
+input_drop_early = true
+frame_max_mean = 2.3
+extreme = [0x05000103, 0x78, 0xE10, 0x3C5, 0x1, 0x2, 0x3B, 0x3C, 0x5A0, 0x707]
+fields = "ti,tlogo,tfade,tx,tfade2,tfade3,snd"
+frames = [709, 932]
+frame_stride = 8
+expect = "match"
+record = "--config ExFlag=0x05000103 --config ExTime00=0x78 --config ExTime01=0xE10 --config ExTime02=0x3C5 --config ExTime10=0x1 --config ExTime11=0x2 --config ExTime12=0x3B --config ExTime20=0x3C --config ExTime21=0x5A0 --config ExTime22=0x707"
+
 # LOAD GAME with no saves: the flash and fade, the load screen from 884, its cancel, and Extreme Battle's title loaded again on 1009.
 [[run]]
 name = "special_ex_load"

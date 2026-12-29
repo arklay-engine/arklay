@@ -1,0 +1,21 @@
+# Room 208's costume locker (aot 5) as Claire, open from the start: she declines, takes the outfit, then has her own clothes back (oracle/re2-regress.d/room_choices.toml).
+364 action
+368
+500 right
+504
+540 action
+544
+700 action
+704
+850 action
+854
+1300 action
+1304
+1400 action
+1404
+1480 action
+1484
+1560 action
+1564
+1640 action
+1644

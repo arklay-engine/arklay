@@ -309,6 +309,17 @@ pub fn max_life(id: u8) -> i16 {
     }
 }
 
+/// `Player_set`'s `Tama_ck_i` (`0x502890`) of the weapon in hand: one that
+/// never runs out raises `fg_status`'s `0x800000`, the results' 50 points
+/// off, unfired. `Player_set` runs at a game's start and load and when the
+/// player becomes another character, not at each door.
+pub fn player_set_rounds(game: &mut GameState) {
+    use crate::scd2::host::{STATUS_BANK, STATUS_ENDLESS};
+    if game.re2_weapon().endless_flag() {
+        game.re2.set_flag(STATUS_BANK, STATUS_ENDLESS, 1);
+    }
+}
+
 /// `St_chenge_pl` (`0x502190`): into Ada or Sherry, stash the scenario's
 /// character's items and give the table's; back, restore ten slots, the
 /// slot count and the equipped slot, with the lighter or the lockpick as the
@@ -406,6 +417,7 @@ pub fn set_room_change(game: &mut GameState) -> bool {
     game.max_health = max_life(next);
     dress(game);
     game.re2.vars[VAR_NEXT_PLD] = u16::from(next);
+    player_set_rounds(game);
     // The new body's parts start zeroed, its hair's too: the neck joint's world position
     // (what a partner's `Root_ck` aims at) reads 0 until the player's
     // routine first moves the joints.
@@ -663,6 +675,37 @@ mod tests {
         assert!(game.re2.player.poisoned);
         assert_eq!(game.re2.player.poison_timer, 12);
         assert_eq!(game.re2.vars[VAR_NEXT_PLD], 0);
+    }
+
+    /// `Tama_ck_i` in `Player_set`: back in Leon's hands, a weapon that
+    /// never runs out costs the results' 50 points though it isn't fired;
+    /// one with rounds to spend doesn't.
+    #[test]
+    fn set_room_change_raises_the_endless_flag_for_the_weapon_in_hand() {
+        use crate::scd2::host::{STATUS_BANK, STATUS_ENDLESS};
+        for (id, quantity, raised) in [
+            (0x0F, 0xFF, true),
+            (0x11, 0xFF, true),
+            (0x12, 100, true),
+            (0x0F, 100, false),
+            (0x02, 0xFF, false),
+        ] {
+            let mut game = leon();
+            game.inventory[0] = InventoryItem { id, quantity };
+            game.rebuild_slots();
+            game.set_equipped(Some(id));
+            game.re2.vars[VAR_NEXT_PLD] = u16::from(ADA);
+            assert!(set_room_change(&mut game));
+            // Ada holds her own handgun.
+            assert!(!game.re2.flag(STATUS_BANK, STATUS_ENDLESS));
+            game.re2.vars[VAR_NEXT_PLD] = 0;
+            assert!(set_room_change(&mut game));
+            assert_eq!(
+                game.re2.flag(STATUS_BANK, STATUS_ENDLESS),
+                raised,
+                "item {id:#x}, {quantity} rounds"
+            );
+        }
     }
 
     /// `Player_set` starts the new body's parts at 0, its hair's too: a

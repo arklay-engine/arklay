@@ -1481,6 +1481,45 @@ fn easy_new_game_holds_the_hint_file() {
     assert_eq!(scenario_b.re2.files[0], NO_FILE);
 }
 
+/// `Stage_init_item`'s EASY steps in ARRANGE MODE (`fg_system`'s
+/// `0x80000`): the endless submachine gun in hand over the first two slots,
+/// no bullets in the fourth, and the other endless weapons, the knife, the
+/// character's handgun and the bullets in the box round the sprays. Off EASY
+/// ARRANGE MODE starts as NORMAL does.
+#[test]
+fn easy_arrange_mode_starts_with_the_endless_weapons() {
+    for (room, handgun) in [("1020", [2, 18, 0]), ("1021", [3, 13, 0])] {
+        let mut game = GameState::new(RoomId::parse(room).unwrap(), &RoomState::default());
+        game.re2.start_new_game(true, false, true);
+        game.seed_re2_easy();
+        assert_eq!(
+            [0, 1, 3].map(|slot| game.re2_slot(slot)),
+            [[0x0F, 0xFF], [0x0F, 0xFF], [0, 0]]
+        );
+        assert_eq!((game.equipped, game.equipped_slot), (Some(0x0F), Some(0)));
+        assert_eq!(
+            game.re2.item_box[..9],
+            [
+                [0x12, 0xFF, 3],
+                [0x23, 1, 0],
+                [0x23, 1, 0],
+                [0x23, 1, 0],
+                [0x11, 0xFF, 3],
+                [1, 1, 0],
+                handgun,
+                [0x14, 120, 0],
+                [0, 0, 0],
+            ],
+            "room {room}"
+        );
+        let mut hard = GameState::new(RoomId::parse(room).unwrap(), &RoomState::default());
+        hard.re2.start_new_game(false, true, true);
+        hard.seed_re2_easy();
+        assert_eq!(hard.re2_slot(0), [0, 0]);
+        assert_eq!(hard.re2.item_box[0], [0; 3]);
+    }
+}
+
 /// The hint file grows in `St_init00`, mode 0's start alone (START's
 /// screen and `Sce_Status`'s): the map key's (`St_init03`), a script's
 /// map's and the box's leave it.

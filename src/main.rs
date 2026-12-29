@@ -1341,6 +1341,7 @@ fn main() -> Result<()> {
                 new_game: arklay::ui::NewGameChoice::default(),
                 title_special: None,
                 title_gallery: None,
+                title_extreme: None,
                 title_seed: None,
                 title_keys: None,
             };

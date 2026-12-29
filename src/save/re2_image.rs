@@ -37,9 +37,6 @@ pub struct Region {
     pub len: usize,
     /// Why the comparison leaves the region out, or `None` when it compares.
     pub masked: Option<&'static str>,
-    /// With [`Self::masked`], the bits it leaves out, a byte of them for each
-    /// of the region's bytes; `None` leaves out the whole region.
-    pub bits: Option<&'static [u8]>,
 }
 
 const fn region(name: &'static str, offset: usize, len: usize) -> Region {
@@ -48,7 +45,6 @@ const fn region(name: &'static str, offset: usize, len: usize) -> Region {
         offset,
         len,
         masked: None,
-        bits: None,
     }
 }
 
@@ -58,22 +54,6 @@ const fn masked(name: &'static str, offset: usize, len: usize, why: &'static str
         offset,
         len,
         masked: Some(why),
-        bits: None,
-    }
-}
-
-const fn masked_bits(
-    name: &'static str,
-    offset: usize,
-    bits: &'static [u8],
-    why: &'static str,
-) -> Region {
-    Region {
-        name,
-        offset,
-        len: bits.len(),
-        masked: Some(why),
-        bits: Some(bits),
     }
 }
 
@@ -108,28 +88,11 @@ pub const REGIONS: &[Region] = &[
     region("equipped weapon", 0x218, 1),
     region("equipped slot", 0x219, 1),
     region("life", 0x21A, 2),
-    masked(
-        "kills",
-        0x21C,
-        2,
-        "Em10_Die's count, which arklay keeps only for the bodies its zombies' script ports",
-    ),
+    region("kills", 0x21C, 2),
     region("sprays", 0x21E, 2),
     region("save count", 0x220, 2),
     region("position", 0x222, 6),
-    // The new game's `DWORD_0098e9c4 = DWORD_0099c8a8 & 1`, and
-    // `Flg_on(.., 0x12)` (0x2000) under `DWORD_00995b48 & 0x40`
-    // (`FUN_004b73c0`), which arklay doesn't keep, so those two bits are
-    // masked. In play only the status screen's Konami code writes it
-    // (`Status`, `0x501BD0`, [`crate::scd2::host::Re2State::extras`]): its
-    // first entry raises `0xFFFFFF00`, and its second puts the word back to
-    // bit 0 and raises 0x2000.
-    masked_bits(
-        "extras",
-        0x228,
-        &[0x01, 0x20, 0, 0],
-        "0x98E9C4's bits from the clear records (infinite ammo, 0x2000 the unlocked submachine gun), which arklay doesn't keep",
-    ),
+    region("extras", 0x228, 4),
     region("bgm_tbl", 0x22C, 0x11C),
     region("scd_variables", 0x348, 0x48),
     region("fg_scenario", 0x390, 0x20),
@@ -280,8 +243,7 @@ pub fn build(game: &GameState, record: Option<&[u8]>) -> [u8; IMAGE_LEN] {
     put(&mut image, 0x21C, &re2.kills.to_le_bytes());
     put(&mut image, 0x21E, &re2.sprays.to_le_bytes());
     put(&mut image, 0x220, &game.re2_save_count().to_le_bytes());
-    // The extras word, as the status screen's Konami code left it (the new
-    // game's bits from the clear records aren't kept).
+    // The extras word.
     put(&mut image, 0x228, &game.re2.extras.to_le_bytes());
     for (axis, &value) in player.pos.iter().enumerate() {
         put(&mut image, 0x222 + axis * 2, &(value as i16).to_le_bytes());
@@ -393,11 +355,10 @@ pub struct Difference {
 pub fn differences(ours: &[u8; IMAGE_LEN], theirs: &[u8; IMAGE_LEN]) -> Vec<Difference> {
     REGIONS
         .iter()
-        .filter(|region| region.masked.is_none() || region.bits.is_some())
+        .filter(|region| region.masked.is_none())
         .filter_map(|region| {
             let range = region.offset..region.offset + region.len;
-            let left_out = |at: usize| region.bits.map_or(0, |bits| bits[at - region.offset]);
-            let differ = |at: &usize| (ours[*at] ^ theirs[*at]) & !left_out(*at) != 0;
+            let differ = |at: &usize| ours[*at] != theirs[*at];
             let first = range.clone().find(differ)?;
             let last = range.rev().find(differ)?;
             Some(Difference {
@@ -583,10 +544,8 @@ mod tests {
         let ours = build(&game, None);
         let mut theirs = ours;
         for region in REGIONS.iter().filter(|region| region.masked.is_some()) {
-            theirs[region.offset] ^= region.bits.map_or(0xFF, |bits| bits[0]);
+            theirs[region.offset] ^= 0xFF;
         }
-        // The extras' 0x2000 too, which the record's saves have.
-        theirs[0x229] ^= 0x20;
         assert!(differences(&ours, &theirs).is_empty());
         theirs[0x5A1] ^= 3;
         theirs[0x5A3] ^= 1;
@@ -601,14 +560,21 @@ mod tests {
         );
     }
 
+    /// A new game's word has the gatling gun's bit, and ARRANGE MODE's the
+    /// lowest one too.
     #[test]
-    fn the_extras_compare_but_for_the_clear_records_bits() {
-        let ours = build(&game(), None);
-        let mut theirs = ours;
-        theirs[0x228] |= 0x02;
-        let found = differences(&ours, &theirs);
+    fn the_extras_word_is_compared_whole() {
+        let mut game = game();
+        let image = build(&game, None);
+        assert_eq!(u32_at(&image, 0x228), 0x2000);
+        let mut theirs = image;
+        theirs[0x229] ^= 0x20;
+        let found = differences(&image, &theirs);
         assert_eq!(found.len(), 1);
-        assert_eq!((found[0].region, found[0].offset), ("extras", 0x228));
+        assert_eq!((found[0].region, found[0].offset), ("extras", 0x229));
+        game.re2.start_new_game(false, false, true);
+        game.re2_map_start();
+        assert_eq!(u32_at(&build(&game, None), 0x228), 0x2001);
     }
 
     #[test]

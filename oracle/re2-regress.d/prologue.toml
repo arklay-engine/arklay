@@ -52,3 +52,22 @@ frame_max_mean = 0.5
 frame_windows = [[1442, 1448, 0.01]]
 expect = "match"
 record = ""
+
+# EASY in ARRANGE MODE (`Stage_init_item` under `fg_system`'s 0x80000), Claire's: the endless submachine gun in hand over
+# two slots, the other endless weapons, the knife, the handgun and the bullets in the box (`ib`), and `Player_set`'s
+# 1:8, the results' 50 points off. The status screen opens on 2100, and the gun fires from 2330.
+[[run]]
+name = "newgame_arrange_easy_play"
+ui = "title"
+offset = 189
+ticks = 2600
+compare_from = 1497
+input = "newgame_arrange_easy_play.txt"
+input_shift = 189
+input_drop_early = true
+fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ib,msg,fgstat,fgroom,zm0,zm1,zm2,zm3,zm4,zm5,zd,esp,spe,pl"
+frames = [1492, 2599]
+frame_stride = 8
+requires = ["pl[0] == 1", "fgstat bit 8"]
+expect = "match"
+record = ""

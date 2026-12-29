@@ -17,8 +17,14 @@
 //! 11; after a page's last line the task waits 0x3C ticks and fades it out
 //! by `Fade_adjust(0, level)`, 0x400 a tick for the first page and 0x80 for
 //! the second, which no key skips. The second page's end is
-//! `Result_exit`'s. Level 3's `Fade_set(0x203, -0x100)` at the second page
-//! and `Result_load_bg(7)` at count 0x4DB aren't ported.
+//! `Result_exit`'s.
+//!
+//! At level 3 (`WORD_0098EB22`) the second page has a picture behind it:
+//! `Result_load_bg(7)` (`end17.adt`) as the count reaches 0x4DB, under the
+//! first page's last black, and fade 3 from black (`Fade_set(0x203,
+//! -0x100)`) as the page starts. `System_trans` adds fade 3's tile behind
+//! every sprite (`AddPrimitiveBack`), so it lies over the picture and under
+//! the lines.
 
 use super::Fade;
 pub use crate::game::exb_opening2::{CUE_LETTER, CUE_LINE, CUE_SPACE, LINE_X, LINE_Y};
@@ -38,6 +44,10 @@ const FADE_FAST: u16 = 0x400;
 const FADE_SLOW: u16 = 0x80;
 /// `Fade_set(0x200, 0)`'s blend: to black.
 const FADE_BLACK: u8 = 2;
+/// The count at which level 3's picture is loaded (`Result_load_bg(7)`), and
+/// its fade's step (`Fade_set(0x203, -0x100)`).
+const PICTURE_COUNT: u32 = 0x4DB;
+const PICTURE_FADE: i16 = -0x100;
 /// The sprites `FUN_004B7FB0` sets.
 pub const SPRITES: usize = 12;
 /// `FUN_004B7910`'s count at which the sprites of a mask are shown or
@@ -175,18 +185,19 @@ pub struct ExEnd {
     typed: Option<(u8, u8)>,
     /// Whether this pass drew the page.
     drawn: bool,
-}
-
-impl Default for ExEnd {
-    fn default() -> Self {
-        Self::new()
-    }
+    /// The game is level 3's (`WORD_0098EB22`), whose picture has been
+    /// loaded and shows (`Bg_set_mode(0, 0)`).
+    level3: bool,
+    picture: bool,
+    /// Fade slot 3, and what `System_trans` drew of it this tick.
+    fade3: Fade,
+    drawn_fade3: Option<(i16, u8)>,
 }
 
 impl ExEnd {
-    /// The work as `Result_init` leaves it: the count at 0 and the sprites
-    /// hidden.
-    pub fn new() -> Self {
+    /// The work as `Result_init` leaves it for a game of level 3 (`level3`)
+    /// or of another: the count at 0, the sprites hidden and the fades off.
+    pub fn new(level3: bool) -> Self {
         Self {
             waiting: false,
             count: 0,
@@ -203,7 +214,35 @@ impl ExEnd {
             shown: [0; SPRITES],
             typed: None,
             drawn: false,
+            level3,
+            picture: false,
+            fade3: Fade {
+                level: -1,
+                add: 0,
+                mode: 0,
+            },
+            drawn_fade3: None,
         }
+    }
+
+    /// `System_trans` on fade slot 3: drawn, then stepped.
+    pub fn system_trans(&mut self) {
+        self.drawn_fade3 = None;
+        if !self.fade3.done() {
+            self.drawn_fade3 = Some((self.fade3.level, self.fade3.mode));
+            self.fade3.level = self.fade3.level.wrapping_add(self.fade3.add);
+        }
+    }
+
+    /// Whether level 3's picture shows behind the lines.
+    pub fn picture(&self) -> bool {
+        self.picture
+    }
+
+    /// Fade slot 3 as this tick drew it, over the picture and under the
+    /// lines.
+    pub fn back_fade(&self) -> Option<(i16, u8)> {
+        self.drawn_fade3
     }
 
     /// One pass of `Result_4B7B00` on fade slot 0.
@@ -229,6 +268,9 @@ impl ExEnd {
             }
             // The first page is out: the second from its start, and
             // `FUN_004B7910` again.
+            if self.level3 {
+                self.fade3.set(FADE_BLACK, PICTURE_FADE);
+            }
             fade.set(FADE_BLACK, 0);
             self.state = 0;
             self.line = 0;
@@ -255,7 +297,7 @@ impl ExEnd {
                 waiting: true,
                 wait: WAIT,
                 shown: self.shown,
-                ..Self::new()
+                ..Self::new(self.level3)
             };
             fade.set(FADE_BLACK, 0);
         }
@@ -269,6 +311,9 @@ impl ExEnd {
                     *shown = u8::from(on);
                 }
             }
+        }
+        if self.level3 && self.count == PICTURE_COUNT {
+            self.picture = true;
         }
         self.count = self.count.wrapping_add(1);
         self.waiting = false;
@@ -416,7 +461,7 @@ mod tests {
 
     #[test]
     fn the_first_pass_clears_fade_0_and_waits_0x5a() {
-        let mut ex_end = ExEnd::new();
+        let mut ex_end = ExEnd::new(false);
         let mut fade = clear_fade();
         assert!(ex_end.tick(&mut fade).is_empty());
         assert_eq!((fade.level, fade.mode), (0, FADE_BLACK));
@@ -436,11 +481,11 @@ mod tests {
     /// `FUN_004B7910` run twice that tick, and `Result_exit` is on 7024.
     #[test]
     fn both_pages_run_to_result_exit_as_the_original_does() {
-        let mut ex_end = ExEnd::new();
+        let mut ex_end = ExEnd::new(false);
         let mut fade = clear_fade();
         let passes = run(&mut ex_end, &mut fade);
         assert_eq!(passes.len(), 7024 - 4302 + 1);
-        let mut ex_end = ExEnd::new();
+        let mut ex_end = ExEnd::new(false);
         let mut fade = clear_fade();
         for _ in 4302..=5604 {
             ex_end.tick(&mut fade);
@@ -454,7 +499,7 @@ mod tests {
 
     #[test]
     fn the_cues_are_a_letters_a_spaces_and_a_lines_end() {
-        let mut ex_end = ExEnd::new();
+        let mut ex_end = ExEnd::new(false);
         let mut fade = clear_fade();
         let cues: Vec<u8> = run(&mut ex_end, &mut fade)
             .into_iter()
@@ -485,7 +530,7 @@ mod tests {
 
     #[test]
     fn the_timeline_shows_its_sprites_in_pairs() {
-        let mut ex_end = ExEnd::new();
+        let mut ex_end = ExEnd::new(false);
         let mut fade = clear_fade();
         // The wait (90 passes), then counts 0 to 0x92.
         for _ in 0..90 + 0x93 {
@@ -498,9 +543,45 @@ mod tests {
         assert_eq!(ex_end.shown[..2], [0, 0]);
     }
 
+    /// Level 3's picture is up from the count 0x4DB, the pass before the first
+    /// page's fade is out (5635 against 5636 in the original's numbering), and comes out of black with the second page; it stays to
+    /// the exit. No other level has either.
+    #[test]
+    fn level_3s_second_page_fades_in_over_a_picture() {
+        for level3 in [true, false] {
+            let mut ex_end = ExEnd::new(level3);
+            let mut fade = clear_fade();
+            let mut picture = None;
+            let mut fades = Vec::new();
+            for tick in 4302..=7024 {
+                ex_end.tick(&mut fade);
+                if fade.level >= 0 {
+                    fade.level = fade.level.wrapping_add(fade.add);
+                }
+                ex_end.system_trans();
+                if ex_end.picture() && picture.is_none() {
+                    picture = Some(tick);
+                }
+                if let Some((level, mode)) = ex_end.back_fade() {
+                    assert_eq!(mode, FADE_BLACK);
+                    fades.push((tick, level));
+                }
+            }
+            if level3 {
+                assert_eq!(picture, Some(5635));
+                assert_eq!(fades[0], (5636, 0x7F00));
+                assert_eq!(fades[1], (5637, 0x7E00));
+                assert_eq!(fades.last(), Some(&(5636 + 0x7F, 0)));
+                assert!(ex_end.picture());
+            } else {
+                assert_eq!((picture, fades.len()), (None, 0));
+            }
+        }
+    }
+
     #[test]
     fn the_finished_lines_stay_under_the_one_being_typed() {
-        let mut ex_end = ExEnd::new();
+        let mut ex_end = ExEnd::new(false);
         let mut fade = clear_fade();
         // To 4700, the fourth line's first letter.
         for _ in 4302..=4700 {

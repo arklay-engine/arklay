@@ -1538,6 +1538,50 @@ fn ex_results_records_show_by_their_count_and_end_on_a_press() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `FUN_004DE720` and `FUN_004DE690`: config.ini's `ExFlag` holds each
+/// level's character in a byte and a bit of the top byte for each level with
+/// a record, `ExTime00` to `ExTime22` the times; without them no level has a
+/// record.
+#[test]
+fn ex_results_records_come_from_config_inis_words_and_go_back() {
+    let dir = std::env::temp_dir().join(format!("arklay-re2-exr-words-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let cx = context(&dir);
+    let screen = open_special(&cx, &dir, 15);
+    let out = screen.test_eval::<Vec<i64>>(
+        r#"
+        local R = require('ui/ex_result')
+        local words = { ex_flag = 0x05000103 }
+        for n = 2, 10 do words[R.WORDS[n]] = n * 100 end
+        local records = R.unpack(words)
+        local out = {}
+        for level = 1, 3 do
+            local record = records[level]
+            out[#out + 1] = record.character
+            out[#out + 1] = record.kept and 1 or 0
+            for k = 1, 3 do out[#out + 1] = record.times[k] end
+        end
+        records[2].kept, records[2].character = true, 2
+        records[2].times = { 7, 8, 9 }
+        local back = R.pack(records)
+        for _, name in ipairs(R.WORDS) do out[#out + 1] = back[name] end
+        for _, record in ipairs(R.unpack({})) do
+            out[#out + 1] = record.kept and 1 or record.character + record.times[1]
+        end
+        return out
+    "#,
+    );
+    assert_eq!(out[..5], [3, 1, 200, 300, 400]);
+    assert_eq!(out[5..10], [1, 0, 500, 600, 700]);
+    assert_eq!(out[10..15], [0, 1, 800, 900, 1000]);
+    assert_eq!(
+        out[15..25],
+        [0x0700_0203, 200, 300, 400, 7, 8, 9, 800, 900, 1000]
+    );
+    assert_eq!(out[25..], [0, 0, 0]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn extreme_battles_level_page_exit_and_cancel_slide_back_to_start() {
     let dir = std::env::temp_dir().join(format!("arklay-re2-ex-back-{}", std::process::id()));
@@ -1623,8 +1667,12 @@ fn extreme_battles_result_loads_its_title_again() {
     run(&mut screen, &cx, press("cancel"), 1);
     run(&mut screen, &cx, UiInput::default(), 32);
     assert_eq!((screen.value("ti_mv"), screen.value("ti_sub")), (7, 1));
+    assert_eq!(screen.published("ex_flag"), None);
     run(&mut screen, &cx, UiInput::default(), 1);
     assert_eq!((screen.value("ti_mv"), screen.value("ti_sub")), (5, 0));
+    // The records written back, for the engine to keep.
+    assert_eq!(screen.published("ex_flag"), Some(0));
+    assert_eq!(screen.published("ex_time22"), Some(0));
     run(&mut screen, &cx, UiInput::default(), 1);
     assert_eq!((screen.value("ti_mv"), screen.value("ti_disp")), (6, 0));
     let _ = std::fs::remove_dir_all(&dir);

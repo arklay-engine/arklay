@@ -979,6 +979,13 @@ const EASY_BOX_ITEM: u8 = 0x23;
 const EASY_AMMO_SLOT: u8 = 3;
 const EASY_AMMO: u8 = 0x14;
 const EASY_AMMO_COUNT: u8 = 120;
+/// The endless weapons EASY starts with in ARRANGE MODE: the submachine gun
+/// in hand, over two slots, and the gatling gun and the rocket launcher in
+/// the box.
+const EASY_SUBMACHINE: [u8; 2] = [0x0F, 0xFF];
+const EASY_GATLING: [u8; 3] = [0x12, 0xFF, 3];
+const EASY_ROCKET: [u8; 3] = [0x11, 0xFF, 3];
+const EASY_KNIFE: [u8; 3] = [1, 1, 0];
 
 impl GameState {
     /// [`status_sheet`] for this game.
@@ -1030,7 +1037,11 @@ impl GameState {
     /// last page 1 (see [`crate::scd2::host::Re2State::gets_hint_file`]), a
     /// First Aid Spray in each of the item box's slots 1 to 3, and 120
     /// handgun bullets in slot 3 of the inventory
-    /// ([`crate::scd2::host::Re2State::gets_easy_ammo`]).
+    /// ([`crate::scd2::host::Re2State::gets_easy_ammo`]). In ARRANGE MODE
+    /// (`fg_system`'s `0x80000`) the submachine gun that never runs out
+    /// takes the place of the handgun and the knife instead, and the box has
+    /// both, the bullets, and the gatling gun and the rocket launcher with
+    /// no end to them either.
     pub fn seed_re2_easy(&mut self) {
         if !self.re2.easy() {
             return;
@@ -1045,6 +1056,23 @@ impl GameState {
         }
         if self.re2.gets_easy_ammo() {
             self.set_re2_slot(EASY_AMMO_SLOT, [EASY_AMMO, EASY_AMMO_COUNT]);
+        } else if self.re2.gets_easy_arsenal() {
+            self.set_re2_slot(0, EASY_SUBMACHINE);
+            self.set_re2_slot(1, EASY_SUBMACHINE);
+            self.set_re2_slot(EASY_AMMO_SLOT, [0, 0]);
+            self.set_equipped(Some(EASY_SUBMACHINE[0]));
+            let handgun = if self.id.player_flag & 1 == 0 {
+                [2, 18, 0]
+            } else {
+                [3, 13, 0]
+            };
+            self.re2.item_box[0] = EASY_GATLING;
+            self.re2.item_box[4..8].copy_from_slice(&[
+                EASY_ROCKET,
+                EASY_KNIFE,
+                handgun,
+                [EASY_AMMO, EASY_AMMO_COUNT, 0],
+            ]);
         }
     }
 

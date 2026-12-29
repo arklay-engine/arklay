@@ -419,7 +419,9 @@ pub struct Re2State {
     /// ([`Self::infinite`]): a weapon whose bit is up never runs out
     /// (`Tama_ck_i`, `Tama_decrease_i`) and its count shows the infinity
     /// sign. The status screen's Konami code sets it
-    /// ([`Self::step_konami_code`]); `Save_push` keeps it.
+    /// ([`Self::step_konami_code`]); `Save_push` keeps it. Every game starts
+    /// with the gatling gun's bit up (`Stage_init_item`), and ARRANGE MODE's
+    /// with the lowest too (`0x5018B0`).
     pub extras: u32,
     /// `St_code_pos` (`0x689EAC`): how much of the Konami code the status
     /// screen has seen. `Stage_init_item` clears it.
@@ -924,6 +926,10 @@ const FG_STATUS_SCENARIO_B: u8 = 1;
 /// get.
 pub const FG_SYSTEM_RESULT: u8 = 10;
 
+/// The extras word (`0x98E9C4`) as `Stage_init_item` leaves it: the gatling
+/// gun's bit (`Flg_on(&0x98E9C4, 0x12)`).
+pub const EXTRAS_START: u32 = 0x8000_0000 >> 0x12;
+
 /// The script's task slots.
 const TASK_SLOTS: usize = super::vm::TASKS;
 /// `set 2, 7`: `FG_STOP_DISABLE_INPUT`, a cutscene holding the player's input.
@@ -953,6 +959,9 @@ const CHARACTER_SIZES: [u16; 28] = [
 pub const FG_SYSTEM_LOADED: u32 = 0x0108_0079;
 /// `fg_status`'s bank, whose bit picks the second `fg_enemy`.
 pub const STATUS_BANK: u8 = 1;
+/// `fg_status`'s `0x800000` (flag 1:8): a weapon that never runs out was in
+/// use, 50 points off the results' score.
+pub const STATUS_ENDLESS: u8 = 8;
 /// `fg_status`'s `0x80` ([`Re2State::view_held`]).
 pub const STATUS_VIEW_HELD: u8 = 24;
 /// `fg_status`'s `0x200`: room 613's terminal took the name, and the
@@ -1490,7 +1499,7 @@ impl Default for Re2State {
             ex_times: [0; 3],
             ex_door_words: Default::default(),
             inventory_size: crate::game::INVENTORY_SLOTS_JILL as u8,
-            extras: 0,
+            extras: EXTRAS_START,
             konami_pos: 0,
             konami_on: false,
             save_place: 0,
@@ -1613,7 +1622,6 @@ impl Re2State {
         const CODE: [u16; 9] = [
             0x1000, 0x1000, 0x4000, 0x4000, 0x8000, 0x2000, 0x8000, 0x2000, 0x0008,
         ];
-        const GATLING: u8 = 0x12;
         if trigger & CODE[usize::from(self.konami_pos)] == 0 {
             if trigger != 0 {
                 self.konami_pos = 0;
@@ -1627,7 +1635,7 @@ impl Re2State {
         self.konami_pos = 0;
         if self.konami_on {
             self.extras &= 1;
-            self.extras |= 0x8000_0000 >> GATLING;
+            self.extras |= EXTRAS_START;
         } else {
             self.extras |= 0xFFFF_FF00;
         }
@@ -1851,10 +1859,17 @@ impl Re2State {
 
     /// Whether `Stage_init_item` (`0x500EE0`) gives a new game EASY's
     /// handgun bullets: `fg_system`'s `0x20` (the difficulty confirm's EASY)
-    /// without its `0x80000` (EASY in ARRANGE MODE, whose start isn't
-    /// ported).
+    /// without its `0x80000` (EASY in ARRANGE MODE,
+    /// [`Self::gets_easy_arsenal`]).
     pub fn gets_easy_ammo(&self) -> bool {
         self.flag(0, FG_SYSTEM_EASY) && !self.flag(0, FG_SYSTEM_EASY_CENSORSHIP_OFF)
+    }
+
+    /// Whether `Stage_init_item` (`0x500EE0`) gives a new game the weapons
+    /// that never run out: `fg_system`'s `0x20` and `0x80000`, EASY in
+    /// ARRANGE MODE.
+    pub fn gets_easy_arsenal(&self) -> bool {
+        self.flag(0, FG_SYSTEM_EASY) && self.flag(0, FG_SYSTEM_EASY_CENSORSHIP_OFF)
     }
 
     /// Whether `Stage_init_item` (`0x500EE0`, asm `0x5012E5`) gives a new

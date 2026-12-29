@@ -377,8 +377,10 @@ pub(super) fn views() -> (Camera, Camera, Camera) {
 /// Each pass's lights are latched at part 0 as the pass before it left it
 /// (`FUN_0044d890` reads `Workm.t` before the pass computes it): the
 /// model's, drawn first, at the last draw's root, and the reflection's at
-/// this draw's, unreflected, since only its view is mirrored. `background` is where the screen
-/// drew the room's picture, for the patch; `redraw` draws the frame's
+/// this draw's, unreflected, since only its view is mirrored. Both passes
+/// have the skin that `MulJh` bends over Ada's joints (`FUN_00449880`) and
+/// over the waist of Leon's 0xA (`FUN_00449a80`). `background` is where the
+/// screen drew the room's picture, for the patch; `redraw` draws the frame's
 /// rect of it again where the frame keeps no pixels (the GPU's). The extra
 /// parts drawn are Claire's and Sherry's hair and Ada's pendant.
 fn draw(
@@ -390,6 +392,9 @@ fn draw(
     redraw: &mut dyn FnMut(&mut Framebuffer, [i32; 4]),
 ) {
     let joints = model.joints(assets);
+    let bent = crate::joint_skin::Skin::of_player(model.id)
+        .and_then(|skin| skin.bent(&assets.body.mesh, &joints));
+    let mesh = bent.as_ref().unwrap_or(&assets.body.mesh);
     let offset = super::draw::band_centre(framebuffer, [0, 0]);
     let (main, second, mirror) = views();
     let root = joints.first().map_or(model.body.pos, |root| root.t);
@@ -413,8 +418,9 @@ fn draw(
     framebuffer.with_display(|framebuffer| {
         framebuffer.hold_depth();
         let reflection = |framebuffer: &mut Framebuffer, slots| {
-            framebuffer.draw_character_shaded(
+            framebuffer.draw_character_shaped(
                 &assets.body,
+                mesh,
                 &joints,
                 &mirror,
                 offset,
@@ -435,8 +441,9 @@ fn draw(
         }
         reflection(framebuffer, 0..=SHADOW_SLOT);
         framebuffer.release_depth();
-        framebuffer.draw_character_shaded(
+        framebuffer.draw_character_shaped(
             &assets.body,
+            mesh,
             &joints,
             &main,
             offset,
@@ -571,6 +578,12 @@ mod tests {
     /// A page model of one part holding two triangles, one wound each way
     /// so both views draw one, in a mid-grey texture.
     fn page() -> (PageModel, PageAssets) {
+        let (body, weapon) = page_files();
+        let model = PageModel::new(0, 2, Statics::default(), HandgunFrame::default());
+        (model, PageAssets::new(body, weapon))
+    }
+
+    fn page_files() -> (crate::model::Emd, crate::model::Emw) {
         use crate::model::{Clip, ClipFrame, Keyframe, Skeleton, Texture8, TmdObject, TmdPrim};
         let prim = |vertices| TmdPrim {
             vertices,
@@ -635,8 +648,68 @@ mod tests {
             clips: vec![clip; 16],
             mesh: Default::default(),
         };
-        let model = PageModel::new(0, 2, Statics::default(), HandgunFrame::default());
-        (model, PageAssets::new(body, weapon))
+        (body, weapon)
+    }
+
+    /// Ada's part 0 is bent to her joints in both passes (`MulJh`), and
+    /// Leon's in his 0xA's clothes to the waist; a character's with neither,
+    /// on the same files, isn't.
+    #[test]
+    fn both_passes_have_the_skin_over_the_joints() {
+        // The skins' tables name up to 199 vertices; three of those that
+        // follow part 1 (the last row of `0x52C5EC`, and of `0x52CACC`) make
+        // the triangle.
+        for (id, corners) in [(0x0E, [58, 61, 62]), (0x0A, [52, 53, 54])] {
+            both_passes_bend(id, corners);
+        }
+    }
+
+    fn both_passes_bend(id: u8, corners: [usize; 3]) {
+        let (mut body, mut weapon) = page_files();
+        let object = &mut body.mesh.objects[0];
+        let mut vertices = vec![[0; 3]; 199];
+        for (corner, &vertex) in corners.iter().zip(&object.vertices) {
+            vertices[*corner] = vertex;
+        }
+        object.vertices = vertices;
+        for prim in &mut object.prims {
+            prim.vertices = prim.vertices.map(|index| corners[index as usize] as _);
+        }
+        // Little enough that the triangle stays in both views.
+        body.skeleton.relative = vec![[0, -20, 0]; 13];
+        body.skeleton.children = vec![Vec::new(); 13];
+        body.skeleton.children[0] = (1..13).collect();
+        // The hold's pose is one of the weapon's.
+        body.keyframes[0].rotations = vec![[0; 3]; 13];
+        weapon.keyframes[0].rotations = vec![[0; 3]; 13];
+        body.mesh.objects.resize(13, Default::default());
+        let queued = |id| {
+            let mut model = PageModel::new(id, 2, Statics::default(), HandgunFrame::default());
+            let assets = PageAssets::new(body.clone(), weapon.clone());
+            let mut framebuffer = Framebuffer::new();
+            framebuffer.record();
+            draw(
+                &mut framebuffer,
+                &mut model,
+                &assets,
+                None,
+                None,
+                &mut |_, _| {},
+            );
+            let list = framebuffer.list().expect("recording");
+            assert_eq!(list.error, None);
+            let models = list.items.iter().filter_map(|item| match &item.kind {
+                crate::draw2d::Kind::Model(model) if !model.vertices.is_empty() => {
+                    Some(model.vertices.iter().map(|v| v.clip).collect::<Vec<_>>())
+                }
+                _ => None,
+            });
+            models.collect::<Vec<_>>()
+        };
+        let (plain, skinned) = (queued(4), queued(id));
+        assert_eq!((plain.len(), skinned.len()), (2, 2), "{id:#x}");
+        assert_ne!(plain[0], skinned[0], "{id:#x}'s reflection");
+        assert_ne!(plain[1], skinned[1], "{id:#x}'s model");
     }
 
     /// Each pass is its lit colour times its own modulate, in integers:

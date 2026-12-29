@@ -3543,18 +3543,6 @@ local EX_RESULT_FADES = {
     end,
 }
 
--- The records `FUN_004DE720` reads (0x689F60): arklay keeps none past the
--- title's screen, so each level shows its dashes, as a game without Extreme
--- Battle's records does, until an after-game page writes one
--- (`FUN_004DE690`), which this title keeps.
-local function ex_records()
-    local records = {}
-    for level = 1, 3 do
-        records[level] = { character = 0, kept = false, times = { 0, 0, 0 } }
-    end
-    return records
-end
-
 -- `FUN_00507AB0` (`title_mv_state` 7): on its first tick it starts RESULT's
 -- records (`ui/ex_result.lua`) as task 2, which runs on that tick and
 -- suspends the title's task; on the tick after the records wake it, the
@@ -3563,6 +3551,12 @@ end
 function ex.result(api)
     local c = s.exr
     if c and c.ended then
+        -- `FUN_004DE690` has written the records back, which
+        -- `Load_title_extreme` keeps in config.ini (`ConfigWrite`): the
+        -- engine takes them for the settings and the next title.
+        for name, word in pairs(ExResult.pack(s.ex_records)) do
+            api:set(name, word)
+        end
         -- `UnloadTexturePage(0x17)` and the background with it.
         s.exr = nil
         pages[ExResult.PAGE] = nil
@@ -3576,7 +3570,6 @@ function ex.result(api)
     if not c then
         -- The title's task's +9: the records are running.
         s.sub = 1
-        s.ex_records = s.ex_records or ex_records()
         c = ExResult.new(EX_RESULT_FADES, s.ex_records, s.levels, s.ex_after)
         s.ex_after = nil
         s.exr = c
@@ -3959,6 +3952,8 @@ function M.open(api, args)
             ex_end_return(api, args.ex_level or 1, args.ex_character or 0, times)
         end
     end
+    -- Extreme Battle's records (config.ini's `ExFlag` and `ExTime`s).
+    s.ex_records = ExResult.unpack(args or {})
     -- config.ini's SPECIAL, read as the signed byte it is.
     local special = args and args.special or 15
     s.special = special >= 0x80 and special - 0x100 or special

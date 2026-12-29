@@ -588,11 +588,13 @@ impl GameState {
         self.re2.set_flag(FLOOR_BANK, floor, 1);
     }
 
-    /// `0x5018B0`'s flags, which it raises at each new game and load:
+    /// `0x5018B0`'s flags, which it raises at each new game and load: the
+    /// extras word's lowest bit in ARRANGE MODE, and
     /// `fg_map_c`'s 4 in an extra mode's game, Extreme Battle's and Claire's
     /// B scenario, and its 1 in Extreme Battle's. A cleared game raises
     /// neither (`fg_system`'s `0x200000`).
     pub fn re2_map_start(&mut self) {
+        self.re2.extras |= u32::from(self.re2.censorship_off);
         if self.re2.flag(0, crate::scd2::host::FG_SYSTEM_RESULT) {
             return;
         }
