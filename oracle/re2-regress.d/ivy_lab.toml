@@ -42,7 +42,7 @@ ticks = 2146
 setup_script = "ivy_60b_shots.lua"
 input = "ivy_60b_shots.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9,fgstat,esp"
 frames = [344, 2145]
 # Measured: 0.07 to the panel, 0.08 as they come and while ivy 1 is shot and dies, 0.20 after.
 frame_windows = [[344, 543, 0.12], [544, 1143, 0.13], [1144, 1743, 0.13], [1744, 2145, 0.26]]
@@ -141,7 +141,7 @@ ticks = 1900
 setup_script = "ivy_60e_shots.lua"
 input = "ivy_60e_shots.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
 expect = "match"
 requires = ["zm7.life <= 0"]
 frame_stride = 8

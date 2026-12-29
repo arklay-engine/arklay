@@ -1754,6 +1754,13 @@ impl Work {
         vec![barrel.or(self.magazine.map(|magazine| part(magazine.matrix)))]
     }
 
+    /// Each part's `Workm` on the pose, but a part that isn't drawn keeps the
+    /// last one (Leon's head, once an ivy has bitten it off).
+    fn compose_parts(&mut self) {
+        let pose = &self.parts_pose;
+        self.parts = pose.compose_drawn(&[], self.hidden_parts, &self.parts);
+    }
+
     /// The root of `Joint_trans2`: `Cdir_y`, on the surface it walks on.
     pub(crate) fn body_rotation(&self, angle: u16) -> [[i16; 3]; 3] {
         let [x, z] = self.tilt;
@@ -2911,10 +2918,11 @@ pub fn move_parts(work: &mut Work, pos: [i32; 3], angle: u16) {
         return;
     };
     let turned = angle != work.parts_angle || work.tilt != work.parts_tilt;
-    if turned && !work.parts_pose.local.is_empty() {
+    let posed = !work.parts_pose.local.is_empty();
+    if posed && (turned || work.hidden_parts != 0) {
         let turn = work.body_rotation(angle);
         work.parts_pose.place(turn, pos);
-        work.parts = work.parts_pose.compose(&[]);
+        work.compose_parts();
         work.parts_angle = angle;
         work.parts_tilt = work.tilt;
         work.drawn_turn = Some(turn);
@@ -2954,7 +2962,7 @@ pub(crate) fn hang_part(work: &mut Work, on: Option<Matrix>) {
     local.t = hung.at;
     pose.place(turn, at);
     pose.hang(part, on);
-    work.parts = work.parts_pose.compose(&[]);
+    work.compose_parts();
     if part == NECK_JOINT {
         work.neck.position = work.workm(part).map(|head| head.t);
     }
@@ -4736,9 +4744,8 @@ impl Mover<'_, '_> {
     /// its neck's turn.
     fn latch_parts(&mut self) {
         let turn = self.work.body_rotation(self.player.angle);
-        let pose = self.pose_tree(turn);
-        self.work.parts = pose.compose(&[]);
-        self.work.parts_pose = pose;
+        self.work.parts_pose = self.pose_tree(turn);
+        self.work.compose_parts();
         self.work.parts_angle = self.player.angle;
         self.work.parts_tilt = self.work.tilt;
         self.work.parts_at = Some(self.player.pos);
@@ -18252,6 +18259,29 @@ mod tests {
         work.parts_pose.place(turn, [0; 3]);
         assert_eq!(work.parts, work.parts_pose.compose(&[]));
         assert_ne!(work.parts[1].unwrap().t, [300, -900, 0]);
+    }
+
+    /// A part that isn't drawn stays where the last draw had it as the body
+    /// goes on, and so does the blood on it (`ivy_60b_shots`, tick 1743).
+    #[test]
+    fn a_hidden_part_stays_as_the_body_moves() {
+        let mut work = Work {
+            parts_at: Some([0; 3]),
+            parts_pose: PoseTree::chain(3),
+            ..Work::default()
+        };
+        work.parts_pose.place(rot_matrix([0; 3]), [0; 3]);
+        work.compose_parts();
+        let head = work.parts[1].unwrap();
+        work.hidden_parts = 1 << 1;
+        move_parts(&mut work, [100, 0, 0], 0);
+        assert_eq!(work.parts[0].unwrap().t, [100, 0, 0]);
+        assert_eq!(work.parts[1], Some(head));
+        let under = work.parts_pose.local[2].unwrap();
+        assert_eq!(work.parts[2], Some(head.comp(&under)));
+        work.hidden_parts = 0;
+        move_parts(&mut work, [100, 0, 0], 0x400);
+        assert_eq!(work.parts, work.parts_pose.compose(&[]));
     }
 
     /// `Em10Dm00` turns the first part by the lean on its own side

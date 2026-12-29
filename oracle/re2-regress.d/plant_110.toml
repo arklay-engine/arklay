@@ -1,0 +1,19 @@
+# Room 110's poison ivies (flag 1:6) shot every 30 ticks with the custom handgun (weapon 6): hits, a hold, the retreat
+# and the vines' fall, with the spent cases (`Esp_2D`) landing and bouncing on the walkway (#876).
+[[run]]
+name = "plant_110_custom"
+room = "110"
+character = 0
+sound = false
+ticks = 1900
+setup_script = "plant_110_custom.lua"
+input = "plant_shots.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
+expect = "match"
+requires = ["zm*.r0 == 2", "zm*.r0 == 7"]
+frames = [344, 1899]
+frame_stride = 8
+# Measured: 0.06, 0.09 at worst.
+frame_max_mean = 0.12
+record = "--warp 110:-13697:-7200:8942:3224:5 --flag 1:6 --life 200 --equip 6 --give 0:6:200 --give 1:0x14:60"
