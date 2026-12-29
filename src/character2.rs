@@ -1582,13 +1582,7 @@ fn run_zombie(
         re2.set_flag(bank, zombie.dead_flag, 1);
     }
     // `Snd_se_enem`, always in 3D.
-    let second = if character.be_flg & 0x2000 != 0 {
-        0x10
-    } else {
-        0
-    };
-    let enemy_sound =
-        |slot: u8| crate::se2::SoundId::decode(3 << 24 | u32::from(slot + second) << 16 | 1);
+    let enemy_sound = |slot: u8| crate::se2::SoundId::decode(3 << 24 | u32::from(slot) << 16 | 1);
     // Each pans from where the body was at its call, before the tick's pushes.
     for (sound, pos) in zombie.sounds.drain(..) {
         if let Some(id) = enemy_sound(sound) {
@@ -1603,6 +1597,11 @@ fn run_zombie(
         }
     }
     let mine = character.body.angle;
+    let second = if character.be_flg & 0x2000 != 0 {
+        0x10
+    } else {
+        0
+    };
     for other in knocks.into_iter().map(usize::from) {
         // `Cdir_ck`.
         let behind = game.re2.characters.0.get(other).is_some_and(|target| {
@@ -1611,7 +1610,7 @@ fn run_zombie(
             })
         });
         if knock(game, other, behind)
-            && let Some(id) = enemy_sound(4)
+            && let Some(id) = enemy_sound(4 + second)
         {
             game.re2
                 .sounds
@@ -8712,6 +8711,25 @@ pub(crate) mod tests {
         tick_of_id(0x21, script, &mut zombie);
         let at = zombie.thrown[0].matrix.t[0];
         assert!((19000..21000).contains(&at), "{at}");
+    }
+
+    /// `Snd_se_enem` reads `Be_flg`'s 0x2000 at the call: a roach's wings beat
+    /// (`FUN_0047c550`) from the second half of the bank on the tick it lands,
+    /// which clears the bit after.
+    #[test]
+    fn a_sound_is_of_the_half_its_enemy_had_at_the_call() {
+        let mut game = GameState::default();
+        let script = "function update(e)
+                e:set_be_flg(e:be_flg() | 0x2000)
+                e:sound(3)
+                e:set_be_flg(e:be_flg() & ~0x2000)
+                e:sound(3)
+            end";
+        let mut zombie = crate::zombie2::Zombie::default();
+        tick_in(&mut game, 0x29, script, &mut zombie);
+        let ids: Vec<_> = game.re2.sounds.iter().map(|sound| sound.id).collect();
+        let slot = |slot: u32| crate::se2::SoundId::decode(3 << 24 | slot << 16 | 1).unwrap();
+        assert_eq!(ids, [slot(0x13), slot(3)]);
     }
 
     /// `Set_enemy_work` clears no more of a work than `Sce_em_set` does: a
