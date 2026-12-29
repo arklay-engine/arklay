@@ -45,6 +45,7 @@ room = "112"
 input = "se_112_loop.txt"
 input_shift = 344
 ticks = 800
+keep_sound_3 = true
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,es,spl,om*,zm*,esp,spe"
 frames = [360, 799]
 frame_stride = 8
@@ -100,6 +101,7 @@ room = "21A"
 input = "dog_21a_cages.txt"
 input_shift = 344
 ticks = 1100
+keep_sound_3 = true
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,es,spl,om*,zm*,zp,zd,esp,spe"
 setup = { pos = [-9765, 0, -10800], angle = 3072, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, 3902, -3011], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
 requires = ["zm1.r1 == 15", "snd has 2:e", "snd has 2:a"]

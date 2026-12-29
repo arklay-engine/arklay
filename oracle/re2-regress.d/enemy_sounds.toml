@@ -1,0 +1,313 @@
+# The enemies' own sounds (`Snd_se_enem`, bank 3 of `snd`), which a run compares only with `keep_sound_3`: each run here is
+# the one its name says without `_snd`, with the game's sound and no pictures. Their records are rushed, so every voice
+# line lasts what `route_leon_a_voice.txt` says; a run whose room speaks takes the lines' lengths from its reference.
+
+[[run]]
+name = "dog_212_killed_snd"
+room = "212"
+ticks = 1412
+input = "none.txt"
+setup = { pos = [-11250, 0, -25692], angle = 3024, health = 40, rnd = 6114, camera = 0, flags = [[4, 83]], enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
+keep_sound_3 = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,neck,inv,zm*,zp,zd,esp,fgstat,snd"
+requires = ["p.hp < 0", "zm*.r1 == 7", "snd has 3:2", "snd has 3:5", "snd has 3:a"]
+expect = "match"
+record = "--warp 212:-11250:0:-25692:3024 --flag 4:83 --life 40 --rush 1412 --voice-ticks route_leon_a_voice.txt"
+
+[[run]]
+name = "dog_212_shots_hard_snd"
+difficulty = "hard"
+room = "212"
+ticks = 2400
+setup_script = "dog_212_shots_hard.lua"
+input = "dog_shots.txt"
+input_shift = 344
+keep_sound_3 = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm0,zm1,fgstat,snd"
+requires = ["snd has 3:7", "snd has 3:1", "snd has 3:4"]
+expect = "match"
+record = "--warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200 --equip 2 --give 0:2:200 --give 1:0x14:60 --rush 2400 --voice-ticks route_leon_a_voice.txt"
+
+[[run]]
+name = "crow_held_109_hard_snd"
+difficulty = "hard"
+room = "109"
+ticks = 1274
+setup_script = "crow_held_109_hard.lua"
+input = "crow_held.txt"
+input_shift = 344
+keep_sound_3 = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,fgstat,snd"
+requires = ["snd has 3:4", "snd has 3:5", "snd has 3:2"]
+expect = "match"
+record = "--warp 109:-14000:0:-14800:1024 --flag 1:1 --equip 7 --give 0:7:200 --give 1:0x14:60 --rush 1274 --voice-ticks route_leon_a_voice.txt"
+
+[[run]]
+name = "licker24_tongue_kill_605_snd"
+room = "605"
+ticks = 1477
+setup = { pos = [-24500, 0, -24000], angle = 0, health = 12, rnd = 6114, camera = 0 }
+input = "licker24_kill_605.txt"
+input_shift = 344
+keep_sound_3 = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,zp,fgstat,esp,die,dieview,snd"
+requires = ["zm1.r1 == 9", "zm1.r1 == 8", "p.hp == 0", "p.hp == -25", "p.beh == 2", "p.beh == 3", "die", "snd has 3:5", "snd has 3:9", "snd has 3:6"]
+expect = "match"
+record = "--warp 605:-24500:0:-24000:0 --life 12 --rush 1477 --voice-ticks route_leon_a_voice.txt"
+
+[[run]]
+name = "spider_shots_302_snd"
+room = "302"
+ticks = 1400
+setup_script = "spider_shots_302.lua"
+input = "spider_shots.txt"
+input_shift = 344
+keep_sound_3 = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,zm1,fgstat,snd"
+requires = ["snd has 3:3", "snd has 3:1", "snd has 3:4"]
+expect = "match"
+record = "--warp 302:-13000:0:-12000:0 --flag 1:6 --life 200 --give 0:2:200 --give 1:0x14:60 --equip 2 --rush 1400 --voice-ticks route_leon_a_voice.txt"
+
+[[run]]
+name = "spider_young_201_snd"
+room = "201"
+character = 0
+ticks = 1200
+setup = { pos = [-19000, 0, -23000], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[1, 6]], items = [[0, 5, 200], [1, 0x14, 60]], equip = 5 }
+input = "spider_shots.txt"
+input_shift = 344
+keep_sound_3 = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9,zm10,zm11,esp,espn,espk,fgstat,snd"
+requires = ["zm3.id == 38", "zm3.r1 == 3", "p.hp == 199", "snd has 3:3", "snd has 3:7", "snd has 3:4"]
+expect = "match"
+record = "--warp 201:-19000:0:-23000:0 --flag 1:6 --life 200 --give 0:5:200 --give 1:0x14:60 --equip 5 --rush 1200 --voice-ticks route_leon_a_voice.txt"
+
+[[run]]
+name = "alligator_hard_40a_snd"
+sound = true
+voice_from_ref = true
+difficulty = "hard"
+room = "40A"
+ticks = 1900
+setup = { pos = [2000, -1800, -23000], angle = 1128, health = 1000, rnd = 58231, camera = 10, items = [[0, 5, 200], [1, 0x14, 60]], equip = 5 }
+input = "alligator_dive.txt"
+input_shift = 344
+keep_sound_3 = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,fgroom,fgstat,om1,esp,espn,espk,snd"
+requires = ["p.hp == 920", "p.hp == 860", "zm0.r1 == 255", "zm0.r1 == 4", "snd has 3:0", "snd has 3:1", "snd has 3:3"]
+expect = "match"
+record = "--difficulty hard --warp 40A:2000:-1800:-23000:1128:10 --life 1000 --give 0:5:200 --give 1:0x14:60 --equip 5 --rush 1900 --voice-ticks route_leon_a_voice.txt"
+
+[[run]]
+name = "ivy_60e_grab_snd"
+room = "60E"
+ticks = 1600
+setup_script = "ivy_60e.lua"
+input = "ivy_60e_grab.txt"
+input_shift = 344
+keep_sound_3 = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,zm*,fgstat,snd"
+requires = ["zm7.r1 == 10", "p.hp < 200", "snd has 3:7", "snd has 3:c", "snd has 3:d"]
+expect = "match"
+record = "--warp 60E:-26256:-18000:-22254:115 --life 200 --rush 1600 --voice-ticks route_leon_a_voice.txt"
+
+[[run]]
+name = "vines_60a_burn_whole_snd"
+room = "60A"
+setup_script = "vines_60a_burn.lua"
+input = "vines_60a_fire.txt"
+input_shift = 344
+ticks = 1000
+keep_sound_3 = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce,fguse,snd"
+requires = ["inv[2] == 10:1", "cam == 2", "zm*.r1 == 10", "zm*.r0 == 7", "fgroom bit 3", "snd has 3:8"]
+expect = "match"
+record = "--warp 60A:-14200:0:-16239:2300:1 --life 200 --give 2:0x10:1 --rush 1000 --voice-ticks route_leon_a_voice.txt"
+
+[[run]]
+name = "moth_613_shots_snd"
+room = "613"
+ticks = 2400
+setup_script = "moth_613_shots.lua"
+input = "moth_613_shots.txt"
+input_shift = 344
+keep_sound_3 = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,snd"
+requires = ["zm1.life <= 0", "snd has 3:6", "snd has 3:2", "snd has 3:7"]
+expect = "match"
+record = "--warp 613:-26300:0:-18000:0 --life 200 --equip 2 --give 0:2:200 --rush 2400 --voice-ticks route_leon_a_voice.txt"
+
+[[run]]
+name = "larva_614_shots_snd"
+room = "614"
+ticks = 2040
+setup_script = "larva_614_shots.lua"
+input = "larva_614_shots.txt"
+input_shift = 344
+keep_sound_3 = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,snd"
+requires = ["zm*.life <= 0", "p.hp < 200", "snd has 3:0", "snd has 3:1"]
+expect = "match"
+record = "--warp 614:-23319:0:557:1024:5 --life 200 --equip 2 --give 0:2:200 --rush 2040 --voice-ticks route_leon_a_voice.txt"
+
+[[run]]
+name = "embryo_kill_303_snd"
+setup_script = "embryo_kill_303.lua"
+room = "303"
+character = 0
+ticks = 1400
+input = "none.txt"
+keep_sound_3 = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,neck,zm1,zm2,zm3,zp,esp,fgscn,fgstat,snd"
+requires = ["snd has 3:4", "snd has 3:1", "snd has 3:8"]
+expect = "match"
+record = "--warp 303:-24972:-5400:-13739:552:3 --flag 4:55 --flag 4:57 --life 10 --no-enemies --keep-enemy 1 --keep-enemy 2 --keep-enemy 3 --rush 1400 --voice-ticks route_leon_a_voice.txt"
+
+[[run]]
+name = "g_adult_birth_303_snd"
+sound = true
+voice_from_ref = true
+room = "303"
+character = 0
+ticks = 2400
+setup = { pos = [-16852, -5400, -19090], angle = 552, health = 200, rnd = 6114, camera = 3, flags = [[4, 55]] }
+input = "g1_scene_303.txt"
+input_shift = 344
+keep_sound_3 = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,neck,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zp,esp,fgscn,fgstat,snd"
+requires = ["snd has 3:19", "snd has 3:12", "snd has 3:16"]
+record = "--warp 303:-16852:-5400:-19090:552:3 --flag 4:55 --life 200 --rush 2400 --voice-ticks route_leon_a_voice.txt"
+
+[[run]]
+name = "g_adult_handgun_303_snd"
+setup_script = "g_adult_handgun_303.lua"
+room = "303"
+character = 0
+ticks = 1700
+input = "g_adult_handgun_303.txt"
+input_shift = 344
+keep_sound_3 = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zp,esp,fgscn,fgstat,snd"
+requires = ["snd has 3:15", "snd has 3:17", "snd has 3:3"]
+record = "--warp 303:-24972:-5400:-13739:552:3 --flag 4:55 --flag 4:57 --life 200 --equip 2 --give 0:2:200 --give 1:0x14:60 --rush 1700 --voice-ticks route_leon_a_voice.txt"
+
+[[run]]
+name = "mrx_flame_20d_snd"
+room = "20D"
+character = 1
+player = 1
+ticks = 1100
+setup_script = "mrx_flame_20d.lua"
+input = "mrx_flame_20d.txt"
+input_shift = 344
+keep_sound_3 = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp,snd"
+requires = ["zm0.r1 == 10", "zm0.life < 20100", "snd has 3:2", "snd has 3:3", "snd has 3:0"]
+expect = "match"
+record = "--start claire --warp 20D:-22400:0:-19000:1024 --flag 1:1 --flag 4:78 --life 200 --give 2:0xA:30 --rush 1100 --voice-ticks route_leon_a_voice.txt"
+
+[[run]]
+name = "g1_handgun_303_snd"
+sound = true
+voice_from_ref = true
+room = "303"
+character = 2
+ticks = 2230
+setup_script = "g1_handgun_303.lua"
+input = "g1_handgun_303.txt"
+input_shift = 344
+keep_sound_3 = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgscn,fgroom,snd"
+requires = ["snd has 3:0", "snd has 3:1", "snd has 3:2"]
+expect = "match"
+record = "--warp 303:-16852:-5400:-19090:552:3 --flag 1:1 --flag 4:55 --life 200 --equip 2 --give 0:2:200 --give 1:5:6 --give 2:7:5 --give 3:0x14:30 --rush 2230 --voice-ticks route_leon_a_voice.txt"
+
+[[run]]
+name = "g3_kill_509_snd"
+sound = true
+voice_from_ref = true
+room = "509"
+character = 0
+ticks = 2342
+setup = { pos = [-3670, 0, -14172], angle = 2048, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [4, 99]] }
+input = "none.txt"
+keep_sound_3 = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgroom,snd"
+requires = ["snd has 3:4", "snd has 3:b", "snd has 3:a"]
+expect = "match"
+record = "--warp 509:-3670:0:-14172:2048:0 --flag 1:1 --flag 4:99 --life 200 --rush 2342 --voice-ticks route_leon_a_voice.txt"
+
+[[run]]
+name = "g4_scene_617_snd"
+sound = true
+voice_from_ref = true
+room = "617"
+character = 0
+ticks = 2000
+setup = { pos = [-9600, 0, -5400], angle = 0, health = 2000, rnd = 6114, camera = 0 }
+input = "g4_scene_617.txt"
+input_shift = 344
+keep_sound_3 = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,neck,msg,zm0,fgroom,esp,spe,snd"
+requires = ["zm0.r1 == 1", "zm0.y == 0", "snd has 3:8", "snd has 3:6", "snd has 3:1"]
+expect = "match"
+record = "--warp 617:-9600:0:-5400:0:0 --life 2000 --rush 2000 --voice-ticks route_leon_a_voice.txt"
+
+[[run]]
+name = "g5_kill_704_snd"
+sound = true
+voice_from_ref = true
+room = "704"
+character = 0
+ticks = 2600
+setup_script = "g5_stand_704.lua"
+input = "g5_stand_704.txt"
+input_shift = 344
+keep_sound_3 = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe,die,dieview,snd"
+requires = ["zm0.id == 0x36", "p.hp == 0", "zm0.r1 == 4", "p.beh == 6", "p.hp == -500", "snd has 3:3", "snd has 3:7", "snd has 3:5"]
+expect = "match"
+record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --rush 2600 --voice-ticks route_leon_a_voice.txt"
+
+[[run]]
+name = "plant_110_custom_snd"
+room = "110"
+character = 0
+ticks = 1900
+setup_script = "plant_110_custom.lua"
+input = "plant_shots.txt"
+input_shift = 344
+keep_sound_3 = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp,snd"
+requires = ["zm0.r0 == 2", "zm0.r1 == 7", "zm0.r0 == 3", "zm0.r0 == 7", "zm3.r0 == 2", "snd has 3:8", "snd has 3:b", "snd has 3:9"]
+expect = "match"
+record = "--warp 110:-13697:-7200:8942:3224:5 --flag 1:6 --life 200 --equip 6 --give 0:6:200 --give 1:0x14:60 --rush 1900 --voice-ticks route_leon_a_voice.txt"
+
+[[run]]
+name = "em2d_grab_205_snd"
+room = "205"
+ticks = 1400
+setup = { pos = [-16798, 0, -10671], angle = 3136, health = 200, rnd = 6114, camera = 4, flags = [[4, 48]] }
+input = "em2d_grab_205.txt"
+input_shift = 344
+keep_sound_3 = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9,fgstat,snd"
+requires = ["snd has 3:14", "snd has 3:10", "snd has 3:11"]
+expect = "match"
+record = "--warp 205:-16798:0:-10671:3136:4 --flag 4:48 --life 200 --rush 1400 --voice-ticks route_leon_a_voice.txt"
+
+[[run]]
+name = "tyrant_kill_702_snd"
+sound = true
+voice_from_ref = true
+room = "702"
+character = 0
+ticks = 1880
+setup_script = "tyrant_kill_702.lua"
+input = "tyrant_plug_702.txt"
+input_shift = 344
+keep_sound_3 = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp,spe,snd"
+requires = ["zm0.r1 == 4", "zm0.r1 == 3", "zm0.r1 == 7", "zm0.r1 == 2", "zm0.r1 == 5", "zm0.r1 == 6", "p.hp < 0", "snd has 3:7", "snd has 3:8", "snd has 3:9"]
+expect = "match"
+record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 40 --give 2:84:1 --give 3:85:1 --rush 1880 --voice-ticks route_leon_a_voice.txt"
