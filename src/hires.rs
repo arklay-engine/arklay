@@ -40,6 +40,7 @@ use std::sync::{Arc, Mutex, Weak};
 
 use anyhow::{Context, Result};
 
+use crate::emd2;
 use crate::hash::{Expand, Surface, texel};
 use crate::model::{PALETTE_ROW_LEN, Texture8};
 use crate::pack::{AssetClass, Pack};
@@ -1123,34 +1124,70 @@ pub fn page_candidates(texture: &Texture8, row: usize) -> Vec<Candidate> {
     }
     // RE2's loader (`bio2hd.asi`) hashes each 128-texel page of a model
     // texture on its own, through the CLUT row of the same number (an RE2
-    // mesh draws page `n` with row `n`): unstretched, bit-replicated, colour
-    // 0 transparent. Its replacement covers just that page.
+    // mesh draws page `n` with row `n`): unstretched, as Classic REbirth
+    // widens it ([`rebirth_texel`]). Its replacement covers just that page.
+    // The player's page with a weapon's texels pasted into it hashes with
+    // those as the game's own blit widened them ([`blitted_texel`]).
     let page = row * MODEL_PAGE_WIDTH;
     if width >= page + MODEL_PAGE_WIDTH {
-        let mut texels = Vec::with_capacity(MODEL_PAGE_WIDTH * height);
-        for y in 0..height {
-            for x in page..page + MODEL_PAGE_WIDTH {
-                let colour = colours[usize::from(index_at(x, y))];
-                texels.push(if colour == 0 {
-                    0
-                } else {
-                    texel(colour, Expand::Replicate)
-                });
+        let mut hash = |pasted: &dyn Fn(usize, usize) -> bool| {
+            let mut texels = Vec::with_capacity(MODEL_PAGE_WIDTH * height);
+            for y in 0..height {
+                for x in 0..MODEL_PAGE_WIDTH {
+                    let colour = colours[usize::from(index_at(page + x, y))];
+                    texels.push(if pasted(x, y) {
+                        blitted_texel(colour)
+                    } else {
+                        rebirth_texel(colour)
+                    });
+                }
             }
-        }
-        let surface = Surface {
-            width: MODEL_PAGE_WIDTH,
-            height,
-            texels,
+            let surface = Surface {
+                width: MODEL_PAGE_WIDTH,
+                height,
+                texels,
+            };
+            candidates.push(Candidate {
+                hash: surface.window_crc(MODEL_PAGE_WIDTH, height, finish_mask),
+                frame: [MODEL_PAGE_WIDTH as u32, texture.height],
+                origin: [page as u32, 0],
+            });
         };
-        candidates.push(Candidate {
-            hash: surface.window_crc(MODEL_PAGE_WIDTH, height, finish_mask),
-            frame: [MODEL_PAGE_WIDTH as u32, texture.height],
-            origin: [page as u32, 0],
-        });
+        hash(&|_, _| false);
+        let ([left, top], [wide, tall]) = (emd2::WEAPON_AT, emd2::WEAPON_SIZE);
+        if row == emd2::WEAPON_PAGE && height >= top + tall {
+            hash(&|x, y| (left..left + wide).contains(&x) && (top..top + tall).contains(&y));
+        }
     }
     add_translations(&mut candidates);
     candidates
+}
+
+/// A model texel of the 32-bit page Classic REbirth makes of an RE2 player's
+/// or enemy's TIM: bit-replicated, colour 0 transparent and an STP black a
+/// red of 1.
+fn rebirth_texel(colour: u16) -> u32 {
+    match colour {
+        0 => 0,
+        0x8000 => 0x01_0000,
+        _ => texel(colour, Expand::Replicate),
+    }
+}
+
+/// A weapon's texel as RE2's `MarniSurface2::Blt` (`0x412580`) pastes it into
+/// that page: the low bits of every channel that isn't 0 are set (`0x4144E0`),
+/// and any black is transparent.
+fn blitted_texel(colour: u16) -> u32 {
+    let shifted = texel(colour & 0x7FFF, Expand::Shift);
+    if colour & 0x7FFF == 0 {
+        return 0;
+    }
+    [0, 8, 16]
+        .map(|shift| shifted >> shift & 0xFF)
+        .map(|channel| if channel == 0 { 0 } else { channel | 7 })
+        .into_iter()
+        .rev()
+        .fold(0, |texel, channel| texel << 8 | channel)
 }
 
 /// The width of an 8bpp texture page, in texels.
@@ -1702,6 +1739,48 @@ mod tests {
                 .iter()
                 .all(|c| c.origin == [0, 0])
         );
+    }
+
+    /// Page 1 with a weapon pasted at (72, 224): the body's texels widened by
+    /// Classic REbirth, the box's by the game's blit, whatever slot of the row
+    /// holds the colour.
+    #[test]
+    fn a_page_with_a_weapon_on_it_hashes_the_weapon_as_the_blit_widened_it() {
+        let mut palettes = vec![[0, 0, 0, 255]; 2 * PALETTE_ROW_LEN];
+        // Row 1: entry 1 is (16, 0, 31) in 5 bits, entry 2 an STP black.
+        palettes[PALETTE_ROW_LEN + 1] = [132, 0, 255, 255];
+        let mut stp = vec![false; 2 * PALETTE_ROW_LEN];
+        stp[PALETTE_ROW_LEN + 2] = true;
+        let texture = Texture8 {
+            width: 256,
+            height: 256,
+            indices: (0..256 * 256).map(|at| (at % 3) as u8).collect(),
+            palettes,
+            stp,
+        };
+        let page = |weapon: bool| {
+            let mut texels = Vec::new();
+            for (y, x) in (0..256usize).flat_map(|y| (128..256usize).map(move |x| (y, x))) {
+                let boxed = weapon && x >= 200 && y >= 224;
+                let texel: u32 = match ((y * 256 + x) % 3, boxed) {
+                    (0, _) | (2, true) => 0,
+                    (1, false) => 0xFF84_00FF,
+                    (1, true) => 0xFF87_00FF,
+                    _ => 0xFF01_0000,
+                };
+                texels.extend_from_slice(&texel.to_le_bytes());
+            }
+            crc32(&texels)
+        };
+        let hashes = |row| -> Vec<u32> {
+            let candidates = page_candidates(&texture, row).into_iter();
+            let page =
+                candidates.filter(|c| c.origin == [row as u32 * 128, 0] && c.frame[0] == 128);
+            page.map(|candidate| candidate.hash).collect()
+        };
+        assert_eq!(hashes(1), [page(false), page(true)]);
+        // No other page has a weapon.
+        assert_eq!(hashes(0).len(), 1);
     }
 
     #[test]
