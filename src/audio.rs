@@ -882,7 +882,8 @@ impl MixState {
         }
     }
 
-    /// Drop every held bank volume and pan (an RE2 room keeps none).
+    /// Drop every held bank volume and pan (RE2's `SsInit2` makes every
+    /// buffer again).
     pub(crate) fn forget_sfx_banks(&mut self) {
         self.banks.clear();
     }
@@ -1177,8 +1178,9 @@ impl MixState {
 
     /// Stop every buffer of bank table `table` (the high byte of
     /// [`sfx_bank_key`]): the table's buffers are released (RE2's
-    /// `SsUnloadGroup`).
+    /// `SsUnloadGroup`), and what they held of a volume and a pan with them.
     pub(crate) fn stop_sfx_table(&mut self, table: u8) {
+        self.banks.retain(|bank, _| bank >> 8 != u64::from(table));
         self.sfx
             .retain(|voice| voice.bank.is_none_or(|bank| bank >> 8 != u64::from(table)));
     }
@@ -2975,6 +2977,13 @@ mod tests {
         state.set_sfx_bank(7, 1.0, 0.0);
         assert_eq!(state.sfx_bank_gain(7), Some(1.0));
         assert_eq!(state.sfx_bank_pan(7), Some(0.0));
+        // Held until its table's buffers go.
+        state.set_sfx_bank(7, 0.5, -0.25);
+        state.stop_sfx_table(1);
+        assert_eq!(state.sfx_bank_held_pan(7), -0.25);
+        state.stop_sfx_table(0);
+        assert_eq!(state.sfx_bank_volume(7), None);
+        assert_eq!(state.sfx_bank_held_pan(7), 0.0);
     }
 
     #[test]

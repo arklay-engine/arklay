@@ -495,6 +495,11 @@ impl FadeWrite {
     }
 }
 
+/// [`Re2State::se_vol_level`] with `effects` as `Sfx_vol`.
+pub fn scaled_level(volume: u16, effects: u8) -> u8 {
+    (u32::from(volume) * u32::from(effects) / 100).min(0x7f) as u8
+}
+
 /// One sound `se_on` asked for, and where.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SoundRequest {
@@ -513,6 +518,9 @@ pub struct SoundRequest {
     /// before the script's next instruction ([`GameState::read_room_tone`]).
     /// Every other sound reads it as it plays.
     pub tone: Option<crate::se2::RoomTone>,
+    /// `Sfx_vol` as a script's `se_on` found it, which a `se_vol` later in
+    /// the same pass doesn't change ([`Re2State::sfx_vol`]).
+    pub effects: Option<u8>,
 }
 
 impl SoundRequest {
@@ -523,6 +531,7 @@ impl SoundRequest {
             cut: None,
             enemy: false,
             tone: None,
+            effects: None,
         }
     }
 
@@ -3021,7 +3030,7 @@ impl Re2State {
     /// scaled before it is held to 0x7F, so one from a stray tone
     /// ([`crate::se2::unplaced_level`]) stays at full.
     pub fn se_vol_level(&self, volume: u16) -> u8 {
-        (u32::from(volume) * u32::from(self.sfx_vol()) / 100).min(0x7f) as u8
+        scaled_level(volume, self.sfx_vol())
     }
 
     /// `Set_room`'s case 0 (`0x4DE931`), on every room load, ahead of the
@@ -4039,6 +4048,7 @@ impl GameHost<'_> {
             cut: self.game.re2.var_cut,
             enemy: false,
             tone,
+            effects: Some(self.game.re2.sfx_vol()),
         });
     }
 
@@ -9116,8 +9126,11 @@ mod tests {
         game.re2.volumes = Some([90, 50]);
         exec(&mut game, "se_vol", &[40]);
         assert_eq!(game.re2.sfx_vol(), 50);
+        // A `se_on` before one keeps the volume it found.
+        exec(&mut game, "se_on", &[2, 1, 0, 0, 0, 0]);
         // A level past 0x7F is scaled first, as `SsSetVol` does.
         exec(&mut game, "se_vol", &[20]);
+        assert_eq!(game.re2.sounds[0].effects, Some(50));
         assert_eq!(game.re2.se_vol_level(0xFFDB), 0x7f);
         // A room's load loses the kept volume and not the lowered one: the
         // next call lowers again, and the one after puts that back.

@@ -151,11 +151,11 @@ fn advance_fade(game: &mut GameState) -> Option<i32> {
 }
 
 /// Hand one tick's fade sweep to the mixer's voice and one-shot banks,
-/// after resetting the bank tables the game reloaded. RE2 shares neither the
-/// fade nor RE1's bank tables, so an RE2 room holds no bank volume or pan.
+/// after resetting the bank tables the game reloaded. RE2 has neither the
+/// fade nor RE1's bank tables: its buffers keep their volume and pan until
+/// they are released ([`Mixer::stop_sfx_table`]) or made again.
 fn apply_bank_fade(mixer: &mut Mixer, game: &GameState, sweep: Option<i32>) {
     if game.is_re2_room {
-        mixer.forget_sfx_banks();
         return;
     }
     mixer.sync_sfx_bank_loads(game.sfx_bank_loads);
@@ -1540,9 +1540,9 @@ mod tests {
         assert_eq!(state.sfx_bank_gain(key), Some(sfx::volume_gain(-1000)));
     }
 
-    /// An RE2 room neither sweeps nor keeps RE1's bank volumes.
+    /// An RE2 room sweeps no bank volume, and leaves what one holds.
     #[test]
-    fn an_re2_room_keeps_no_faded_bank_volume() {
+    fn an_re2_room_sweeps_no_bank_volume() {
         use crate::audio::{Wav, sfx_bank_key};
         let (_path, pack) = empty_pack("fade-re2");
         let mut game = game_for(RoomId::parse("1000").unwrap());
@@ -1564,7 +1564,7 @@ mod tests {
         let mut cache = BgmCache::default();
         apply_live(&mut mixer, &mut game, &mut cache, &pack);
         let state = mixer.as_ref().unwrap().state();
-        assert_eq!(state.sfx_bank_volume(key), None);
+        assert_eq!(state.sfx_bank_volume(key), stepped);
         assert_eq!(state.sfx_bank_gain(key), gain, "no RE2 sweep");
     }
 

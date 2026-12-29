@@ -6659,6 +6659,7 @@ impl GameSession {
         let Some(mixer) = self.music.as_mut() else {
             return music;
         };
+        mixer.forget_sfx_banks();
         for (index, channel) in self.game.re2.music.channels.iter().enumerate() {
             mixer.set_bgm_channel_summed(index, channel.mono);
             mixer.set_bgm_channel_cut(index, channel.cut);
@@ -20722,9 +20723,9 @@ enum SoundBy {
     Walk(u8),
 }
 
-/// The cut a sound was placed from and the tone it read, where its call kept
-/// them ([`crate::scd2::host::SoundRequest`]).
-type SoundCall = (Option<u8>, Option<crate::se2::RoomTone>);
+/// The cut a sound was placed from, the tone it read and the `Sfx_vol` it
+/// found, where its call kept them ([`crate::scd2::host::SoundRequest`]).
+type SoundCall = (Option<u8>, Option<crate::se2::RoomTone>, Option<u8>);
 
 /// One tick's sounds of an RE2 room: `se_on`'s, the player's footsteps
 /// (`Snd_se_walk`), the weapon's and the effects'.
@@ -20739,6 +20740,7 @@ fn play_re2_sounds(
     player: &mut player::PlayerState,
     cut: usize,
 ) {
+    use crate::scd2::host::scaled_level;
     use crate::se2::{self, Kind, RoomTone, SoundId};
     let room = &loaded.room;
     // `scd_var_stage` and `scd_var_room`, which `Snd_se_on`'s cases test:
@@ -20800,12 +20802,15 @@ fn play_re2_sounds(
     // starts: a script's `cut_chg` moves it for every sound after it.
     let re2 = &game.re2;
     let heap = &mut game.re2_heap;
-    let mut play = |id: SoundId, pos: [i32; 3], (placed, read): SoundCall, by: SoundBy| {
+    let mut play = |id: SoundId, pos: [i32; 3], at_call: SoundCall, by: SoundBy| {
+        let (placed, read, effects) = at_call;
+        let effects = effects.unwrap_or_else(|| re2.sfx_vol());
+        let gain_of = |level: u16| se2::volume_gain(scaled_level(level, effects));
         // The results' room: its level is logged, and nothing is heard.
         if id.kind == Kind::Room
             && let Some(level) = sounds.results_room_level(id.slot)
         {
-            if re2.sfx_vol() != 0 {
+            if effects != 0 {
                 played.push((id.kind.index() as u8, id.slot, level, 0));
             }
             return;
@@ -20882,7 +20887,7 @@ fn play_re2_sounds(
         // With `Sfx_vol` at 0 (a script's `se_vol(0)`) `Snd_se_on`,
         // `Snd_se_enem` and `Snd_se_walk` return here, before any `SsPlay`:
         // nothing sounds and nothing is logged.
-        if re2.sfx_vol() == 0 {
+        if effects == 0 {
             return;
         }
         // `Snd_se_on`'s room cases around the sound's own `SsPlay`
@@ -20912,7 +20917,7 @@ fn play_re2_sounds(
             // `SsSetVol` and `SsSetPan` set the asked slot's own buffer.
             mixer.set_sfx_bank(
                 sfx_bank_key(kind, id.slot),
-                se2::volume_gain(re2.se_vol_level(volume)),
+                gain_of(volume),
                 sfx::pan_from_raw(pan * 0x17),
             );
             let also = play.also.map(|(_, buffer)| buffer);
@@ -20933,7 +20938,7 @@ fn play_re2_sounds(
         // `SsSetVol` plays a level past 0x7F (a sign-extended byte) at full,
         // and scales every level by `Sfx_vol`, which a script's `se_vol`
         // may hold down.
-        let gain = se2::volume_gain(re2.se_vol_level(volume));
+        let gain = gain_of(volume);
         if let Some(wav) = sounds.wav(cache, pack, id.kind, id.slot) {
             let bank = sfx_bank_key(kind, id.slot);
             let pan = sfx::pan_from_raw(pan * 0x17);
@@ -20944,11 +20949,7 @@ fn play_re2_sounds(
         if let Some((slot, full)) = cases.after
             && let Some(wav) = sounds.wav(cache, pack, id.kind, slot)
         {
-            let gain = if full {
-                se2::volume_gain(re2.se_vol_level(0x7f))
-            } else {
-                gain
-            };
+            let gain = if full { gain_of(0x7f) } else { gain };
             let bank = sfx_bank_key(kind, slot);
             mixer.play_scaled_cue(bank, wav, Some(gain), Some(0.0), false);
         }
@@ -20962,7 +20963,12 @@ fn play_re2_sounds(
         } else {
             SoundBy::SeOn
         };
-        play(request.id, request.pos, (request.cut, request.tone), by);
+        play(
+            request.id,
+            request.pos,
+            (request.cut, request.tone, request.effects),
+            by,
+        );
     }
     // `Snd_se_walk` reads the player's `Floor`, which the stairs step at their
     // start rather than with the height.
@@ -20972,7 +20978,7 @@ fn play_re2_sounds(
         play(
             se2::footstep_sound(&room.footstep_zones, &footstep, floor, on_object, re2.pl_id),
             footstep.pos,
-            (None, None),
+            (None, None, None),
             SoundBy::Walk(se2::right_footstep(&footstep, re2.pl_id)),
         );
     }
@@ -20983,13 +20989,13 @@ fn play_re2_sounds(
             positional: true,
             muffled: true,
         };
-        play(id, sound.pos, (None, None), SoundBy::SeOn);
+        play(id, sound.pos, (None, None, None), SoundBy::SeOn);
     }
     for request in effects {
         play(
             request.id,
             request.pos,
-            (request.cut, request.tone),
+            (request.cut, request.tone, request.effects),
             SoundBy::SeOn,
         );
     }
@@ -45107,6 +45113,18 @@ proc main_00 { evt_end(0); }",
         request.tone = tone;
         session.game.re2.sounds.push(request);
         assert_eq!(played(&mut session, 2), [(2, 2, 0x6E, 0), (2, 2, 0x37, 0)]);
+        // So is `Sfx_vol`: a `se_vol(0)` after it doesn't silence it, and one
+        // before it does.
+        let quiet = |session: &mut GameSession, effects| {
+            let mut request = crate::scd2::host::SoundRequest::new(id, [0; 3]);
+            request.effects = Some(effects);
+            session.game.re2.sounds.push(request);
+            played(session, 1)
+        };
+        session.game.re2.se_vol.toggle(0);
+        assert_eq!(quiet(&mut session, 100), [(2, 2, 0x37, 0)]);
+        session.game.re2.se_vol.toggle(0);
+        assert_eq!(quiet(&mut session, 0), []);
         let own = se2::SoundId::decode(0x0214_0000).unwrap();
         session.game.read_room_tone(own);
         assert_eq!(session.game.re2_heap.byte(at), Some(0x6E));
