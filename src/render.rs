@@ -6341,6 +6341,83 @@ fn collect_triangles_with(
     }
 }
 
+/// A quad flat to the screen ([`flat_quad`]): its corners in the object they
+/// were given in, and its two triangles, each with its face to the camera.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlatQuad {
+    pub corners: [[i16; 3]; 4],
+    pub fans: [[usize; 3]; 2],
+}
+
+/// `Mizu_sub0` (`0x43E4C0`): the quad of the screen that stands for one of an
+/// object's, whose `corners` are as in its triangles `(0, 1, 2)` and
+/// `(1, 3, 2)`. Each corner is projected to a whole pixel of the 320 by 240
+/// screen (`Calc_prj`, `0x4335A0`, which chops), the last one put under the
+/// third if the quad is `narrow`, and all four take the mean of their view
+/// Zs, so that the quad's texels step evenly and a mask is in front of all of
+/// it or none (`0x40BCF0`). Those are places in the view again here, and in
+/// the object. None if one of them is out of the object's reach.
+pub fn flat_quad(
+    camera: &Camera,
+    joint: &anim::Mat4x3,
+    corners: [[i16; 3]; 4],
+    narrow: bool,
+) -> Option<FlatQuad> {
+    let projection = RefProjection::new(camera, joint, DrawSize::Whole);
+    let mut on_screen = [[0.0; 2]; 4];
+    let mut depth = 0;
+    for (at, [x, y, z]) in on_screen.iter_mut().zip(corners) {
+        let view = projection.view([f64::from(x), -f64::from(y), f64::from(z)]);
+        let iz = projection.focal / if view[2] == 0.0 { 1.0 } else { view[2] };
+        *at = [
+            (f64::from(CENTER_X) + view[0] * iz).trunc(),
+            (f64::from(CENTER_Y) - view[1] * iz).trunc(),
+        ];
+        depth += i32::from(view[2] as i16);
+    }
+    if narrow {
+        on_screen[3][0] = on_screen[2][0];
+    }
+    let depth = f64::from(depth / 4);
+    let fans = [[0, 1, 2], [1, 3, 2]].map(|[a, b, c]: [usize; 3]| {
+        let [[x0, y0], [x1, y1], [x2, y2]] = [a, b, c].map(|corner| on_screen[corner]);
+        let area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+        if faces_camera(area) {
+            [a, b, c]
+        } else {
+            [b, a, c]
+        }
+    });
+    let [a, b, c] = projection.rotation;
+    let cross = |a: [f64; 3], b: [f64; 3]| {
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
+    };
+    let columns = [cross(b, c), cross(c, a), cross(a, b)];
+    let scale = a[0] * columns[0][0] + a[1] * columns[0][1] + a[2] * columns[0][2];
+    let mut placed = [[0; 3]; 4];
+    for (corner, [x, y]) in placed.iter_mut().zip(on_screen) {
+        let view = [
+            (x - f64::from(CENTER_X)) * depth / projection.focal,
+            (f64::from(CENTER_Y) - y) * depth / projection.focal,
+            depth,
+        ];
+        let view: [f64; 3] = std::array::from_fn(|axis| view[axis] - projection.translation[axis]);
+        for (axis, (place, sign)) in corner.iter_mut().zip([1.0, -1.0, 1.0]).enumerate() {
+            let sum: f64 = (0..3).map(|row| columns[row][axis] * view[row]).sum();
+            let at = (sign * sum / scale).round();
+            *place = (at.abs() < 32768.0).then_some(at as i16)?;
+        }
+    }
+    Some(FlatQuad {
+        corners: placed,
+        fans,
+    })
+}
+
 /// A packet corner through [`RefProjection`]: the view-space point (kept for
 /// RE2's near clip, zero otherwise), the screen position and the view Z.
 #[derive(Debug, Clone, Copy)]
@@ -8655,6 +8732,55 @@ mod tests {
         let mut shaken = straight_camera();
         shaken.screen = [1, -1];
         assert_eq!(shaken.project([8, -8, 1000]), Some([162, 120]));
+    }
+
+    /// Each corner of a flat quad is on the whole pixel its own is chopped to,
+    /// all at one depth, and both triangles show whichever way they turn.
+    #[test]
+    fn a_flat_quads_corners_are_whole_pixels_at_one_depth() {
+        let cut = Cut {
+            pos: [4068, -4680, -26694],
+            look_at: [5076, -2160, -20106],
+            fov: 208,
+            ..Cut::default()
+        };
+        let camera = Camera::from_re2_cut(&cut);
+        // Room 40A's water and its cell 4.
+        let joint = anim::Mat4x3 {
+            r: [[4096, 0, 0], [0, 4096, 0], [0, 0, 4096]],
+            t: [-3600, -1620, -21600],
+        };
+        let corners = [
+            [10800, 0, 0],
+            [12600, 0, 0],
+            [10800, 0, 1800],
+            [12600, 0, 1800],
+        ];
+        let projection = RefProjection::new(&camera, &joint, DrawSize::Whole);
+        let seen = |[x, y, z]: [i16; 3]| {
+            let view = projection.view([f64::from(x), -f64::from(y), f64::from(z)]);
+            (projection.screen(view), view[2])
+        };
+        let own = corners.map(seen);
+        let mean = own.iter().map(|(_, z)| z).sum::<f64>() / 4.0;
+        for narrow in [false, true] {
+            let quad = flat_quad(&camera, &joint, corners, narrow).unwrap();
+            for (corner, (&at, (place, _))) in quad.corners.iter().zip(own).enumerate() {
+                let (screen, depth) = seen(at);
+                assert!((depth - mean).abs() < 2.0, "{depth} {mean}");
+                let mut want = place.map(f32::trunc);
+                if narrow && corner == 3 {
+                    want[0] = own[2].0[0].trunc();
+                }
+                let off = [screen[0] - want[0], screen[1] - want[1]];
+                assert!(off.iter().all(|off| off.abs() < 0.1), "{corner} {off:?}");
+            }
+            for fan in quad.fans {
+                let [[x0, y0], [x1, y1], [x2, y2]] = fan.map(|corner| seen(quad.corners[corner]).0);
+                let area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+                assert!(faces_camera(f64::from(area)), "{narrow} {fan:?}");
+            }
+        }
     }
 
     #[test]
