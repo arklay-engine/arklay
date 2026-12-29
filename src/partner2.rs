@@ -347,9 +347,9 @@ pub struct Partner {
     /// room's load (`Em_init_move`) before anything writes them. The work's
     /// own are `Player_move`'s: `Spl_Scenario`'s states start from these and
     /// leave theirs here (`Work::set_scene_timers`). `Spl_Sp_Move`'s deaths
-    /// and the held states count in the work's alone, and write them before
-    /// they read them, as every `Spl_Auto` state does with these: only the
-    /// trace (`spl`) shows these behind meanwhile.
+    /// count in the work's alone, and write them before they read them, as
+    /// every `Spl_Auto` state does with these: only the trace (`spl`) shows
+    /// these behind meanwhile.
     pub timer0: i16,
     pub timer1: i16,
     pub timer2: i8,

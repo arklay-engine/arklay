@@ -9125,6 +9125,7 @@ pub(crate) mod tests {
             character.work.routine = [4, 0x19, 2, 0];
             spl(&mut game, &mut character, &tick);
             assert_eq!(character.work.scene_timers(), [60, -3]);
+            assert_eq!(character.work.timers[1], 0, "the held player's own");
             let words = character.partner.as_deref().unwrap();
             assert_eq!((words.timer0, words.timer1), (60, -3), "{id:#x}");
             // `FUN_004f6800`, in a zombie's hands, starts at 0x800.
