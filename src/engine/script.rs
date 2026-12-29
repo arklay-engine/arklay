@@ -2708,22 +2708,22 @@ mod tests {
                         return Ok(true);
                     }
                     let app = driver.app()?;
-                    let Mode::Play(session) = &mut app.mode else {
-                        return Ok(true);
-                    };
                     // Neither renderer draws a skipped frame, and the GPU's
-                    // last one here is another capture's.
-                    if session.holds_presented_frame() {
+                    // last one here is another capture's. A film is shown as
+                    // it is.
+                    let skipped = match &app.mode {
+                        Mode::Play(session) => session.holds_presented_frame(),
+                        Mode::Boot | Mode::Movie(_) => true,
+                        _ => false,
+                    };
+                    if skipped {
                         return Ok(true);
                     }
-                    session.use_software();
-                    session.render(&app.pack);
-                    let software = presented_image(session.frame());
+                    app.draw();
+                    let software = presented_image(app.frame());
                     let mut gpu = gpu.borrow_mut();
-                    session
-                        .render_layers(&app.pack, &mut gpu)
-                        .map_err(engine_error)?;
-                    let list = session.framebuffer.list().expect("a recorded frame");
+                    app.draw_layers(&mut gpu).map_err(engine_error)?;
+                    let list = app.frame().list().expect("a recorded frame");
                     gpu.draw_frame(list).map_err(engine_error)?;
                     let (rgba, (width, height)) = gpu.read_frame().map_err(engine_error)?;
                     let mut times = String::new();
@@ -2732,11 +2732,9 @@ mod tests {
                         let (mut recorded, start) = (Duration::ZERO, Instant::now());
                         for _ in 0..repeats {
                             let start = Instant::now();
-                            session
-                                .render_layers(&app.pack, &mut gpu)
-                                .map_err(engine_error)?;
+                            app.draw_layers(&mut gpu).map_err(engine_error)?;
                             recorded += start.elapsed();
-                            let list = session.framebuffer.list().expect("a recorded frame");
+                            let list = app.frame().list().expect("a recorded frame");
                             gpu.draw_frame(list).map_err(engine_error)?;
                         }
                         gpu.read_frame().map_err(engine_error)?;
@@ -2753,8 +2751,7 @@ mod tests {
                         height,
                         rgba,
                     };
-                    session.use_software();
-                    session.render(&app.pack);
+                    app.draw();
                     let stem = Path::new(&path)
                         .file_stem()
                         .and_then(|stem| stem.to_str())
