@@ -43,9 +43,11 @@ const TOP: usize = 28;
 const CELLS: usize = 16 * COLUMNS;
 
 /// RE2's message bytes as characters, the order of `font0.tim`'s cells
-/// ([`super::text`]'s table); `_` is a cell with no letter.
+/// ([`super::text`]'s table); `_` is a cell with no letter, and the straight
+/// quote's (0x19), whose Western cell is the closing quote's as well: no
+/// message uses it, and the signs end in the closing one.
 const RE2_CELLS: &str =
-    " .___()__“”_0123456789:_,\"!?_ABCDEFGHIJKLMNOPQRSTUVWXYZ[/]'-·abcdefghijklmnopqrstuvwxyz";
+    " .___()__“”_0123456789:_,_!?_ABCDEFGHIJKLMNOPQRSTUVWXYZ[/]'-·abcdefghijklmnopqrstuvwxyz";
 /// `0xEE 0x12`'s cell, the ampersand.
 const AMPERSAND: usize = 0xEA + 0x12;
 /// `0xEE 0x13`'s cell, three dots.
@@ -137,8 +139,7 @@ pub(super) fn sheet(font0: &[u8], font1: Option<&[u8]>) -> Result<(Vec<u8>, Stri
     let mut sheet =
         crate::bmp::decode_indexed_page(crate::font::WESTERN_SHEET).context("the Western sheet")?;
     // The RE2 cell each Western cell takes its glyph, and so its place,
-    // from. Two of RE2's characters can share a Western cell (the closing
-    // and the straight quote); the later one has it.
+    // from.
     let mut sources: BTreeMap<usize, usize> = SYMBOLS.iter().map(|&cell| (cell, cell)).collect();
     for (cell, ch) in RE2_CELLS.chars().enumerate() {
         if ch != '_' && ch != ' ' {
@@ -316,10 +317,10 @@ mod tests {
         let re2: Vec<char> = RE2_CELLS.chars().collect();
         let cell = |ch: char| re2.iter().position(|&c| c == ch).unwrap();
         // Every cell inked in columns 3 to 9, but the closing quote's (5 to
-        // 6, where the straight one's is 2 to 3) and `z`'s, which is blank.
+        // 6), the straight one's (2 to 3) and `z`'s, which is blank.
         let ink = |c: usize| match c {
             c if c == cell('\u{201d}') => Some((5, 6)),
-            c if c == cell('"') => Some((2, 3)),
+            0x19 => Some((2, 3)),
             c if c == cell('z') => None,
             _ => Some((3, 9)),
         };
@@ -337,16 +338,16 @@ mod tests {
         }
         // The `0xEE` page's cell is past the table: a full cell at the cursor.
         assert_eq!(metric(&xml, '&'), Some((0, 14)));
-        // The two quotes share a Western cell, which has the straight one's
-        // glyph and place, not the closing one's.
+        // The two quotes share a Western cell, which has the closing one's
+        // glyph and place, not the straight one's.
         assert_eq!(western_cell('\u{201d}'), western_cell('"'));
-        assert_eq!(metric(&xml, '"'), Some((2, 11)));
+        assert_eq!(metric(&xml, '"'), Some((1, 8)));
         let page = crate::bmp::decode_indexed_page(&bmp).unwrap();
         let inked = |ch: char, column: usize| {
             let (u, v) = origin(western_cell(ch).unwrap());
             page.indices[v * page.width as usize + u + column] != 0
         };
-        assert!(inked('"', 2) && !inked('"', 5));
+        assert!(inked('"', 5) && !inked('"', 2));
         assert!(inked('f', 3) && !inked('f', 2));
         // A Western glyph RE2 has none for goes by its own ink.
         let (left, right) = super::ink(&page, western_cell('\u{e9}').unwrap()).unwrap();
