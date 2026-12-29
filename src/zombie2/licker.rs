@@ -465,8 +465,8 @@ fn sca_resolve(
     l: &Licker,
     floor: u8,
 ) -> crate::sca::Resolved {
-    let radius = i32::from(atd.w);
-    crate::sca::resolve_with_offset(sca, super::MASK, prev, atd.at, radius, floor, l.atw)
+    let half = [i32::from(atd.w); 2];
+    crate::sca::resolve_with_offset(sca, super::MASK, prev, atd.at, half, floor, l.atw)
 }
 
 #[cfg(test)]

@@ -988,11 +988,12 @@ impl UserData for Api {
         // `Atd[0]`'s size, leaving where it stands.
         methods.add_method_mut("body_box", |_, e, ()| {
             let atd = e.em().z.atd;
-            Ok((atd.ofs_y, atd.at_w, atd.at_h, atd.w))
+            Ok((atd.ofs_y, atd.at_w, atd.at_h, atd.w, e.em().z.atd_d))
         });
         methods.add_method_mut(
             "set_body_box",
-            |_, e, (ofs_y, at_w, at_h, w): (i16, u16, u16, u16)| {
+            |_, e, (ofs_y, at_w, at_h, w, d): (i16, u16, u16, u16, Option<u16>)| {
+                e.em().z.atd_d = d;
                 let atd = &mut e.em().z.atd;
                 atd.ofs_y = ofs_y;
                 atd.at_w = at_w;

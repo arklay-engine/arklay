@@ -31,6 +31,21 @@ frames = [344, 1743]
 frame_windows = [[350, 543, 0.10], [544, 1343, 0.10], [1344, 1743, 0.14]]
 record = "--warp 613:-26300:0:-18000:0 --life 200"
 
+# The player walks round to the table with the larvae and stays by it, where the moth is held out: it presses into the
+# notch the walls make there, whose corner puts it back in x alone (`Atd[0].D`, 1400, against `W`'s 800; tick 835).
+[[run]]
+name = "moth_613_corner"
+room = "613"
+sound = false
+ticks = 1400
+setup_script = "moth_613.lua"
+input = "moth_613_corner.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,zm*,fgstat"
+expect = "match"
+requires = ["zm1.x == -11733"]
+record = "--warp 613:-26300:0:-18000:0 --life 200"
+
 # The same under HARD.
 [[run]]
 name = "moth_613_walk_hard"

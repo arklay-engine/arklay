@@ -112,10 +112,10 @@ pub fn info_hit(sca: &Sca, mask: u16, point: [i32; 3], floor: u8, body: [i32; 3]
             let mut at = body;
             match record.shape() {
                 0 | 7..=12 => true,
-                1 => push_naname_a(record, body, &mut at, 0),
-                2 => push_naname_b(record, body, &mut at, 0),
-                3 => push_naname_c(record, body, &mut at, 0),
-                4 => push_naname_d(record, body, &mut at, 0),
+                1 => push_naname_a(record, body, &mut at, [0, 0]),
+                2 => push_naname_b(record, body, &mut at, [0, 0]),
+                3 => push_naname_c(record, body, &mut at, [0, 0]),
+                4 => push_naname_d(record, body, &mut at, [0, 0]),
                 5 => push_hishi(record, body, &mut at, 0, [0, 0]),
                 6 => push_circle(record, &mut at, 0),
                 _ => false,
@@ -148,22 +148,27 @@ pub fn resolve_on_floor(
     radius: i32,
     floor: u8,
 ) -> Resolved {
-    resolve_with_offset(sca, mask, prev, proposed, radius, floor, [0, 0])
+    let half = [radius, radius];
+    resolve_with_offset(sca, mask, prev, proposed, half, floor, [0, 0])
 }
 
 /// [`resolve_on_floor`] for a body whose `Atd` is `ofs` (`Atw_x`, `Atw_z`)
 /// from its place. `proposed` is already `Atd`'s `X` and `Z`, and
-/// `Sca_hit_hishi` adds `ofs` to it again.
+/// `Sca_hit_hishi` adds `ofs` to it again. Its half sizes are `Atd`'s `W`,
+/// the radius every test grows a record by, and its `D`, which `Sca_hit_box`
+/// reads. (`Sca_ck_info` blends the two by the angle for an odd `W`,
+/// `0x4E04E0`, but no body with an odd one has another `D`.)
 pub fn resolve_with_offset(
     sca: &Sca,
     mask: u16,
     prev: [i32; 3],
     proposed: [i32; 3],
-    radius: i32,
+    half: [i32; 2],
     floor: u8,
     ofs: [i32; 2],
 ) -> Resolved {
     let mut pos = proposed;
+    let radius = half[0];
     // `Sca_ck_info` picks the quadrant once, before anything pushes the body.
     let area = area(sca, pos[0], pos[2]);
     let mut hit = false;
@@ -175,16 +180,16 @@ pub fn resolve_with_offset(
         }
         let before = pos;
         let pushed = match record.shape() {
-            0 | 9 | 10 | 12 => push_box(record, prev, &mut pos, radius),
-            1 => push_naname_a(record, prev, &mut pos, radius),
-            2 => push_naname_b(record, prev, &mut pos, radius),
-            3 => push_naname_c(record, prev, &mut pos, radius),
-            4 => push_naname_d(record, prev, &mut pos, radius),
+            0 | 9 | 10 | 12 => push_box(record, prev, &mut pos, half),
+            1 => push_naname_a(record, prev, &mut pos, half),
+            2 => push_naname_b(record, prev, &mut pos, half),
+            3 => push_naname_c(record, prev, &mut pos, half),
+            4 => push_naname_d(record, prev, &mut pos, half),
             5 => push_hishi(record, prev, &mut pos, radius, ofs),
             6 => push_circle(record, &mut pos, radius),
-            7 => push_koban_x(record, prev, &mut pos, radius),
-            8 => push_koban_z(record, prev, &mut pos, radius),
-            11 => push_slope(record, prev, &mut pos, radius, &mut on_floor),
+            7 => push_koban_x(record, prev, &mut pos, half),
+            8 => push_koban_z(record, prev, &mut pos, half),
+            11 => push_slope(record, prev, &mut pos, half, &mut on_floor),
             13 => push_curve(record, &mut pos),
             _ => false,
         };
@@ -208,17 +213,19 @@ pub fn resolve_with_offset(
 /// `Sca_hit_box`: the axis the previous position was already clear on is the
 /// one pushed, out of the side the body came from. Its far edge rounds an odd
 /// size down, as the original halves it.
-fn push_box(record: &ScaRect, prev: [i32; 3], pos: &mut [i32; 3], radius: i32) -> bool {
-    hit_box(record, prev, pos, [radius, radius])
+fn push_box(record: &ScaRect, prev: [i32; 3], pos: &mut [i32; 3], half: [i32; 2]) -> bool {
+    hit_box(record, prev, pos, half, half[0])
 }
 
 /// `Sca_hit_box` (`0x4E0A00`) for a body `half` wide in x and z (`W` and
-/// `D`) at `pos`, that was at `prev` (`Sca_old_x` and `Sca_old_z`).
+/// `D`) at `pos`, that was at `prev` (`Sca_old_x` and `Sca_old_z`). One already
+/// inside the box leaves it by `radius`, its caller's, in z.
 pub(crate) fn hit_box(
     record: &ScaRect,
     prev: [i32; 3],
     pos: &mut [i32; 3],
     [half_x, half_z]: [i32; 2],
+    radius: i32,
 ) -> bool {
     let (x, z) = (i32::from(record.x), i32::from(record.z));
     let (width, depth) = (i32::from(record.width), i32::from(record.depth));
@@ -235,7 +242,7 @@ pub(crate) fn hit_box(
     if old_z == -1 || old_z == span_z + 1 {
         (clear_x, clear_z) = (false, true);
     } else if !clear_x && !clear_z {
-        leave_box(record, prev, pos, [half_x, half_z]);
+        leave_box(record, prev, pos, [half_x, radius]);
         return true;
     }
     if clear_x {
@@ -401,7 +408,8 @@ fn finish_slide(
 }
 
 /// `Sca_hit_naname_a`: the triangle in the box's far corner.
-fn push_naname_a(record: &ScaRect, prev: [i32; 3], pos: &mut [i32; 3], radius: i32) -> bool {
+fn push_naname_a(record: &ScaRect, prev: [i32; 3], pos: &mut [i32; 3], half: [i32; 2]) -> bool {
+    let radius = half[0];
     let (x, z, width, depth) = outline(record);
     let (body_x, body_z) = (pos[0], pos[2]);
     let cut = div(
@@ -423,7 +431,7 @@ fn push_naname_a(record: &ScaRect, prev: [i32; 3], pos: &mut [i32; 3], radius: i
         + mul(right, far);
     if old < 0 {
         if within(body_x - x, body_z - z, width + radius, depth + radius) {
-            return push_box(record, prev, pos, radius);
+            return push_box(record, prev, pos, half);
         }
         return true;
     }
@@ -435,7 +443,8 @@ fn push_naname_a(record: &ScaRect, prev: [i32; 3], pos: &mut [i32; 3], radius: i
 }
 
 /// `Sca_hit_naname_b`: the triangle in the box's corner at low x, high z.
-fn push_naname_b(record: &ScaRect, prev: [i32; 3], pos: &mut [i32; 3], radius: i32) -> bool {
+fn push_naname_b(record: &ScaRect, prev: [i32; 3], pos: &mut [i32; 3], half: [i32; 2]) -> bool {
+    let radius = half[0];
     let (x, z, width, depth) = outline(record);
     let (body_x, body_z) = (pos[0], pos[2]);
     let far = short(z + depth);
@@ -457,7 +466,7 @@ fn push_naname_b(record: &ScaRect, prev: [i32; 3], pos: &mut [i32; 3], radius: i
         + mul(right_grid, near_grid);
     if old < 0 {
         if within(body_x - x + radius, into, width + radius, depth + radius) {
-            return push_box(record, prev, pos, radius);
+            return push_box(record, prev, pos, half);
         }
         return true;
     }
@@ -471,7 +480,8 @@ fn push_naname_b(record: &ScaRect, prev: [i32; 3], pos: &mut [i32; 3], radius: i
 }
 
 /// `Sca_hit_naname_c`: the triangle in the box's corner at high x, low z.
-fn push_naname_c(record: &ScaRect, prev: [i32; 3], pos: &mut [i32; 3], radius: i32) -> bool {
+fn push_naname_c(record: &ScaRect, prev: [i32; 3], pos: &mut [i32; 3], half: [i32; 2]) -> bool {
+    let radius = half[0];
     let (x, z, width, depth) = outline(record);
     let (body_x, body_z) = (pos[0], pos[2]);
     let far = short(z + depth);
@@ -501,13 +511,14 @@ fn push_naname_c(record: &ScaRect, prev: [i32; 3], pos: &mut [i32; 3], radius: i
         return finish_slide(pos, prev, target, open);
     }
     if within(body_x - x, into + radius, width + radius, depth + radius) {
-        return push_box(record, prev, pos, radius);
+        return push_box(record, prev, pos, half);
     }
     true
 }
 
 /// `Sca_hit_naname_d`: the triangle in the box's near corner.
-fn push_naname_d(record: &ScaRect, prev: [i32; 3], pos: &mut [i32; 3], radius: i32) -> bool {
+fn push_naname_d(record: &ScaRect, prev: [i32; 3], pos: &mut [i32; 3], half: [i32; 2]) -> bool {
+    let radius = half[0];
     let (x, z, width, depth) = outline(record);
     let (body_x, body_z) = (pos[0], pos[2]);
     let far = short(depth + z);
@@ -542,7 +553,7 @@ fn push_naname_d(record: &ScaRect, prev: [i32; 3], pos: &mut [i32; 3], radius: i
         width + radius,
         depth + radius,
     ) {
-        return push_box(record, prev, pos, radius);
+        return push_box(record, prev, pos, half);
     }
     true
 }
@@ -667,30 +678,32 @@ fn push_circle(record: &ScaRect, pos: &mut [i32; 3], radius: i32) -> bool {
 }
 
 /// `Sca_hit_koban_x`: a box with rounded ends along x.
-fn push_koban_x(record: &ScaRect, prev: [i32; 3], pos: &mut [i32; 3], radius: i32) -> bool {
+fn push_koban_x(record: &ScaRect, prev: [i32; 3], pos: &mut [i32; 3], half: [i32; 2]) -> bool {
+    let radius = half[0];
     let (x, z, width, depth) = outline(record);
-    let half = depth >> 1;
-    let before_right = pos[0] < short(x - half + width);
-    let before_left = pos[0] < short(x + half);
+    let end_half = depth >> 1;
+    let before_right = pos[0] < short(x - end_half + width);
+    let before_left = pos[0] < short(x + end_half);
     let end = match (before_right, before_left) {
         (false, false) => short(x - depth + width),
         (true, true) => x,
-        (true, false) => return push_box(record, prev, pos, radius),
+        (true, false) => return push_box(record, prev, pos, half),
         (false, true) => return false,
     };
     push_disc(pos, end, z, depth, radius)
 }
 
 /// `Sca_hit_koban_z`: a box with rounded ends along z.
-fn push_koban_z(record: &ScaRect, prev: [i32; 3], pos: &mut [i32; 3], radius: i32) -> bool {
+fn push_koban_z(record: &ScaRect, prev: [i32; 3], pos: &mut [i32; 3], half: [i32; 2]) -> bool {
+    let radius = half[0];
     let (x, z, width, depth) = outline(record);
-    let half = width >> 1;
-    let before_far = pos[2] < short(z - half + depth);
-    let before_near = pos[2] < short(z + half);
+    let end_half = width >> 1;
+    let before_far = pos[2] < short(z - end_half + depth);
+    let before_near = pos[2] < short(z + end_half);
     let end = match (before_far, before_near) {
         (false, false) => short(depth - width + z),
         (true, true) => z,
-        (true, false) => return push_box(record, prev, pos, radius),
+        (true, false) => return push_box(record, prev, pos, half),
         (false, true) => return false,
     };
     push_disc(pos, x, end, width, radius)
@@ -702,9 +715,10 @@ fn push_slope(
     record: &ScaRect,
     prev: [i32; 3],
     pos: &mut [i32; 3],
-    radius: i32,
+    half: [i32; 2],
     floor: &mut Option<u8>,
 ) -> bool {
+    let radius = half[0];
     let along_z = record.kind & 0x20 != 0;
     let (x, z, width, depth) = outline(record);
     let (across_prev, across_low, across_high) = if along_z {
@@ -713,7 +727,7 @@ fn push_slope(
         (short(prev[2]), z - radius, z + depth + radius)
     };
     if !(across_low..=across_high).contains(&across_prev) {
-        return push_box(record, prev, pos, radius);
+        return push_box(record, prev, pos, half);
     }
     let on_slope = if along_z {
         (z..=z + depth).contains(&pos[2])
@@ -1410,6 +1424,27 @@ mod tests {
         // Along the middle: `Sca_hit_box`.
         let side = resolve(&sca, [2000, 0, 0], [2000, 0, 800], PLAYER_RADIUS);
         assert_eq!(side.pos, [2000, 0, 1000 - PLAYER_RADIUS - 1]);
+    }
+
+    /// `D` says only which side of a box the body came from: one that was
+    /// nearer than it in z is pushed along x, or by its `W` off a flat side.
+    #[test]
+    fn a_body_deeper_than_it_is_wide_is_clear_of_a_box_from_its_depth() {
+        let mut table = record(0);
+        (table.width, table.depth) = (6000, 800);
+        let (x, z) = (i32::from(table.x), i32::from(table.z));
+        let sca = room(vec![table]);
+        let moved = |half: [i32; 2], from: [i32; 2], to: [i32; 2]| {
+            let at = |[dx, dz]: [i32; 2]| [x + dx, 0, z + dz];
+            let hit = resolve_with_offset(&sca, PLAYER_MASK, at(from), at(to), half, 0, [0, 0]);
+            [hit.pos[0] - x, hit.pos[2] - z]
+        };
+        let (from, to) = ([6900, 1700], [6700, 1500]);
+        assert_eq!(moved([800, 1400], from, to), [6801, 1500]);
+        assert_eq!(moved([800, 800], from, to), [6801, 1601]);
+        for half in [[800, 1400], [800, 800]] {
+            assert_eq!(moved(half, [3000, 1610], [3000, 1500]), [3000, 1601]);
+        }
     }
 
     #[test]

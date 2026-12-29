@@ -1,0 +1,123 @@
+# room 613: walk round to the table with the larvae and stay by it, where the moth can't follow
+360 right
+363 up right
+375 up
+381 up right
+383 up
+384 up right
+386 up
+387 up right
+389 up
+390 up right
+410 right
+412 up right
+421 up
+426 up left
+427 up
+428 up left
+429 up
+431 up left
+432 up
+436 up left
+437 up
+450 up left
+451 up
+473 up right
+474 up
+492 up right
+493 up
+519 up left
+520 up
+530 up left
+531 up
+551 up right
+552 up
+572 up right
+573 up
+599 up left
+600 up
+609 up left
+610 up
+620
+621 left
+639 up left
+649 up
+654 up left
+655 up
+660 up left
+661 up
+665
+666 up left
+670 up
+682 up left
+683 up
+721 up left
+722 up
+743 up left
+744 up
+757 up left
+758 up
+764 up left
+765 up
+768 up left
+769 up
+770
+771 up
+777 up right
+778 up
+790 up right
+791 up
+797 up right
+798 up
+802
+803 left
+816 up left
+830 up
+834 up right
+853 up
+860 up left
+861 up
+863
+864 right
+868 up right
+876 up
+889 up left
+890 up
+891 up left
+892 up
+894 up left
+895 up
+896 up left
+898 up
+899 up left
+902 up
+903 up left
+905 up
+906 up left
+908 up
+909 up left
+910 up
+912 up left
+913 up
+916 up left
+917 up
+923 up left
+924 up
+1017 up left
+1018 up
+1096 up right
+1097 up
+1164
+1165 left
+1197 up left
+1209 up
+1211 up left
+1212 up
+1217 up left
+1218 up
+1220
+1226 right
+1232 up right
+1253 up
+1426
+1427 right

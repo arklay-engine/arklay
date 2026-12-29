@@ -1142,6 +1142,8 @@ pub struct Zombie {
     /// `Floor` at `sce_em_set`.
     pub floor: u8,
     pub atd: Atd,
+    /// `Atd[0]`'s `D`, where it isn't its `W`: the giant moth's.
+    pub atd_d: Option<u16>,
     /// `nOba` is 0: `Oba_set_ofs` leaves `Atd[0]` where it was, so
     /// `Sca_ck_em` tests it there, and the others have no box of it.
     pub no_oba: bool,
@@ -3491,7 +3493,8 @@ impl Em<'_, '_, '_> {
     /// script (the routine, the history of `Cdir_y` and `Em_seq_sound`), and,
     /// unless the script took the work out of play, `Oba_set_ofs` (it has no
     /// `Oba_ck_em`) and `Sca_ck_em` with `0x400`. `nFloor` stays as
-    /// `Sce_em_set` left it.
+    /// `Sce_em_set` left it: the 3 that one the adult spat is given as it
+    /// lands (`0x476285`) is the floor of both the adult's rooms.
     fn run_embryo(&mut self) {
         self.root_ck();
         if self.world.stopped {
@@ -3538,8 +3541,9 @@ impl Em<'_, '_, '_> {
     }
 
     /// `Em_23`, which leaves the rest to its script. It doesn't run
-    /// `Sca_ck_em` or `Oba_ck_em`: its boxes push the others instead
-    /// (`Oba_ck_hit` of each work against it), which isn't ported yet.
+    /// `Sca_ck_em` or `Oba_ck_em`: its boxes push the others instead, at its
+    /// own turn (`Oba_ck_hit` of each work against it, `0x468760`), where
+    /// arklay's others leave its boxes at theirs.
     fn run_alligator(&mut self) {
         if self.world.stopped {
             return;
@@ -4826,6 +4830,7 @@ impl Em<'_, '_, '_> {
     fn sca_ck_ahead(&mut self, mask: u16, [ahead_x, ahead_z]: [i32; 2]) {
         self.z.sca_info = 0;
         let radius = i32::from(self.z.atd.w);
+        let depth = self.z.atd_d.map_or(radius, i32::from);
         let room = self.mover.tick.room;
         let keeps_hit = matches!(self.mover.tick.id, CROW_ID | MRX_ID);
         let body = &mut *self.mover.player;
@@ -4854,7 +4859,7 @@ impl Em<'_, '_, '_> {
                 mask,
                 prev,
                 at,
-                radius,
+                [radius, depth],
                 floor,
                 [ahead_x, ahead_z],
             );
@@ -7722,7 +7727,7 @@ mod tests {
                 EMBRYO_MASK,
                 [prev[0], 0, prev[1]],
                 [x, 0, z],
-                200,
+                [200, 200],
                 0,
                 [0, 0],
             )

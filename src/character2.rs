@@ -1897,6 +1897,11 @@ fn keep_part_places(character: &Character, zombie: &mut crate::zombie2::Zombie, 
 /// `Em_init_move`, the room load's first run of the characters it placed. It
 /// waits for the room and the pack, which the scripts' first pass hasn't got,
 /// so it's here for whatever needs a pose or a position first.
+///
+/// Its end in the original (`0x4DF252`) takes an enemy or two out of rooms 100
+/// and 101 when more than four are placed (`0x53AB64`). It waits for 2 in
+/// the byte at `0x680595`, which nothing sets: the one write to it is a 0, as
+/// the configuration is read (`0x50AF42`).
 pub fn init(
     game: &mut GameState,
     room: &RoomState,
@@ -5648,6 +5653,76 @@ pub(crate) mod tests {
                 zombie.vars()[crate::zombie2::G3_STUCK],
                 held,
                 "{step} {old:?}"
+            );
+        }
+    }
+
+    /// The moth's `Atd[0].D` is 1400 to its `W`'s 800 (`FUN_004b0310`), and
+    /// `Sca_hit_box` takes it for clear of a box in z only from there: round
+    /// the corner on room 613's table it's held in x and keeps its z, but
+    /// a flat wall still stops it 800 away.
+    #[test]
+    fn the_moth_keeps_its_z_at_the_tables_corner() {
+        let model = posable_model();
+        let room = RoomState {
+            sca: Some(crate::state::Sca {
+                records: [(-16332, -18210, 6270, 800), (-10932, -18340, 1440, 2980)]
+                    .map(|(x, z, width, depth)| crate::state::ScaRect {
+                        x,
+                        z,
+                        width,
+                        depth,
+                        id: 0x400,
+                        kind: 0xF,
+                        floor: 1,
+                    })
+                    .to_vec(),
+                ..Default::default()
+            }),
+            ..RoomState::default()
+        };
+        let moved = |depth: &str, from: [i32; 2], [x, z]: [i32; 2]| {
+            let script = format!(
+                "function update(e)
+                    e:set_body_box(-800, 800, 1000, 800{depth})
+                    e:set_pos({x}, 0, {z})
+                end"
+            );
+            let mut writer = crate::pack::PackWriter::new();
+            writer
+                .add("enemy/3a/enemy.lua", script.into_bytes())
+                .unwrap();
+            let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+            let mut lua = crate::enemy::LuaEnemyHost::new();
+            let mut body = sherry(0);
+            body.id = crate::zombie2::MOTH_ID;
+            body.model = body.id;
+            body.partner = None;
+            body.body.pos = [from[0], 0, from[1]];
+            body.body.collision_mirror = from;
+            body.work.routine = [1, 0, 0, 0];
+            let _ = run_zombie(
+                &mut GameState::default(),
+                &room,
+                &pack,
+                Some(&mut lua),
+                &mut body,
+                &mut crate::zombie2::Zombie::default(),
+                0,
+                &model,
+                false,
+                false,
+            );
+            [body.body.pos[0], body.body.pos[2]]
+        };
+        let corner = ([-11746, -19168], [-11683, -19001]);
+        assert_eq!(moved(", 1400", corner.0, corner.1), [-11733, -19011]);
+        assert_eq!(moved("", corner.0, corner.1), [-11733, -19141]);
+        for depth in [", 1400", ""] {
+            assert_eq!(
+                moved(depth, [-13000, -19100], [-13000, -18990]),
+                [-13000, -19011],
+                "{depth}"
             );
         }
     }
