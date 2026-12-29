@@ -793,7 +793,10 @@ impl Music {
                 self.step_fade(sequence);
             } else if self.sequences[sequence].state == STATE_SCRIPT_FADE {
                 self.step_fade(sequence);
-                self.sequences[sequence].state -= 1;
+                // The states wait while `Snd_bgm_fade_ON`'s fade counts.
+                if self.door_fade == 0 {
+                    self.sequences[sequence].state -= 1;
+                }
             }
         }
         if main_changes {
@@ -1708,6 +1711,16 @@ mod tests {
                 assert_eq!(counted.volume, door.volume);
             }
             assert_eq!(counted.door_wait, door.door_wait);
+        }
+        // Another sub: the one that plays fades, and its state waits under a
+        // `Snd_bgm_fade_ON` that is counting.
+        for (door_fade, state) in [(0, STATE_SCRIPT_FADE - 1), (5, STATE_SCRIPT_FADE)] {
+            let mut music = Music::default();
+            music.enter_room(RoomMusic::from_word(0x0500), Place::default());
+            music.door_fade = door_fade;
+            music.leave_room_counted(RoomMusic::from_word(0xC200), 0);
+            assert_eq!(music.sequences[1].state, state);
+            assert_eq!(music.sequences[1].fade, FADE_TICKS - 1);
         }
         let mut music = Music::default();
         music.enter_room(word(0, 0xff), street());
