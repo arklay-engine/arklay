@@ -304,11 +304,13 @@ pub enum Call {
     },
     Sound(u32, [i32; 3]),
     Blast(crate::weapon2::BlastEffect),
-    /// The body's `+0x200` now holds the bolt, stuck in `part`.
+    /// The body's `+0x200` now holds the bolt, stuck in `part`. `step` is the
+    /// bolt's of that tick, which becomes a crow's speed.
     Stuck {
         slot: usize,
         part: u8,
         yaw: i16,
+        step: [i16; 3],
     },
 }
 
@@ -632,6 +634,7 @@ fn fly(bolt: &mut Bolt, world: &mut World<'_>, reach: &mut [i16; 4], moving: boo
             slot,
             part,
             yaw: bolt.yaw,
+            step,
         });
     }
 }
