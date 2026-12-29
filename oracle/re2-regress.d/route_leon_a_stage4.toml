@@ -83,7 +83,8 @@ record = "--warp 40A:-9093:-1800:-857:2064:8 --flag 3:33 --flag 3:64 --flag 3:65
 
 # Leon A's whole game from the new game to his results with no warp (#724, #255): route_200_club's first 91114 ticks,
 # then the way on to 40E, stages 5 and 6, G's fourth form in 617 and the train. The frames are compared from where
-# route_200_club's end, on every 32nd tick. It replays in about three and a half minutes.
+# route_200_club's end, on every 32nd tick: a reference that keeps the pictures round each event too (39,787 of them)
+# is within the same limits. It replays in about three and a half minutes.
 [[run]]
 name = "route_leon_a"
 room = "new"
