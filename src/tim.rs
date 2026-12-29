@@ -682,7 +682,7 @@ mod tests {
     fn a_mask_pages_levels_are_its_backgrounds() {
         let palette: Vec<u16> = (0..32).map(|level| pixel(level, 31 - level, 0)).collect();
         let indices: Vec<u8> = (0..32).collect();
-        let data = tim_8bpp(32, 1, &palette, 32, 1, &indices);
+        let data = tim_8bpp(32, 1, &palette, 16, 1, &indices);
 
         let page = decode_8bpp_widened(&data, Widen::Repeated).unwrap();
 
