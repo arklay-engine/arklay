@@ -3626,9 +3626,10 @@ pub(crate) fn on_player_parts(game: &mut GameState) {
 
 /// The parts of a character that this draw sends to `MarniSortEmdGallery`, by
 /// bit (`Joint_trans2`, `ko_joint_trans2`): where cut `cut` has its place in
-/// view and `Be_flg`'s `0x80000` is down, all of them, else those that go by
-/// their own place, which has to be in view itself; but none out of play or
-/// with `0x4000`. `places` is each part's, `None` for one no draw has placed.
+/// view and `Be_flg`'s `0x80000` is down, all of them, else those with `0x1000`
+/// or `0x8000`; one with `0x8000` goes by its own place, which has to be in view
+/// itself. None out of play or with `0x4000`. `places` is each part's, `None`
+/// for one no draw has placed.
 fn parts_sent(
     character: &Character,
     room: &RoomState,
@@ -3644,7 +3645,7 @@ fn parts_sent(
             if own {
                 place.is_some_and(in_view)
             } else {
-                whole
+                whole || work.own_light_parts & 1 << part != 0
             }
         })
         .fold(0, |sent, (part, _)| sent | 1 << part)
@@ -3666,7 +3667,11 @@ fn part_places(
         for (part, place) in places.iter_mut().enumerate() {
             if let Some(&(_, at)) = off.iter().find(|&&(other, _)| other == part) {
                 *place = Some(at);
-            } else if part >= joints.len() {
+            } else if part >= joints.len()
+                || zombie
+                    .hung
+                    .is_some_and(|hung| usize::from(hung.part) == part)
+            {
                 *place = zombie.drawn_part(part).map(|matrix| matrix.drawn().t);
             }
         }
@@ -6515,6 +6520,18 @@ pub(crate) mod tests {
         assert_eq!(parts_sent(&body, &room, 0, &places), 0b011_1111);
         // Through the other cut only the part there is in view.
         assert_eq!(parts_sent(&body, &room, 1, &places), 0b100_0000);
+        // One lit from where it is goes whatever its place.
+        body.work.own_light_parts = 1 << 2;
+        assert_eq!(parts_sent(&body, &room, 1, &places), 0b100_0100);
+        // One of the skeleton's hung on another body is where that has it.
+        body.zombie.as_mut().unwrap().hung = Some(crate::zombie2::Hung {
+            part: 1,
+            on_slot: 1,
+            on_part: 0,
+            at: [0; 3],
+            in_play: true,
+        });
+        assert_eq!(part_places(&body, &joints, 7)[1], None);
     }
 
     #[test]
