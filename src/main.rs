@@ -1342,6 +1342,7 @@ fn main() -> Result<()> {
                 title_special: None,
                 title_gallery: None,
                 title_extreme: None,
+                re2_extra_opened: false,
                 title_seed: None,
                 title_keys: None,
             };

@@ -253,25 +253,45 @@ const SYS_TEX_OFFSETS: usize = 0x3B8;
 /// The `sys.tex` string of save place 0, "Waiting Room"; place `n` is
 /// `SYS_TEX_PLACES + n`.
 const SYS_TEX_PLACES: usize = 0x2B;
-/// The save places `sys.tex` names.
+/// The save places that are a typewriter's.
 const PLACE_COUNT: usize = 15;
+/// The places of a scenario's start, "Scenario A" and "Scenario B", which the
+/// save between two scenarios has (`FUN_004b73c0`).
+const START_PLACES: [usize; 2] = [0xF, 0x10];
 
-/// The save screen's place names by room: Classic REbirth's save list
-/// (`ddraw.dll`'s `0x10080FC0`) names a save by `sys.tex` string
-/// `0x2B + place`, where the place is the first data byte of the room's
-/// typewriter (`aot_set`, kind `Sce_Save`) as the save records it. `rooms`
-/// lists each room's id and RDT; rooms with no typewriter are left out.
+/// The name `sys.tex` gives save place `index`, in Classic REbirth's save list
+/// (`ddraw.dll`'s `0x10080FC0`): string `0x2B + place`.
+fn place_name(sys_tex: &[u8], index: usize) -> Option<String> {
+    let at = SYS_TEX_OFFSETS + 2 * (SYS_TEX_PLACES + index);
+    let offset = usize::from(u16::from_le_bytes(
+        sys_tex.get(at..at + 2)?.try_into().ok()?,
+    ));
+    let tail = sys_tex.get(offset..SYS_TEX_OFFSETS)?;
+    let end = tail.iter().position(|&byte| byte == 0xFE)?;
+    Some(decode_message(&tail[..end]))
+}
+
+/// The language lines of the scenarios' starts, `UI_SAVE_PLACE_0F` and
+/// `UI_SAVE_PLACE_10`, for a `sys.tex` whose table is where it should be.
+pub(super) fn start_place_lines(sys_tex: &[u8]) -> String {
+    if place_name(sys_tex, 0).as_deref() != Some("Waiting Room") {
+        return String::new();
+    }
+    START_PLACES
+        .into_iter()
+        .filter_map(|index| Some((index, place_name(sys_tex, index)?)))
+        .map(|(index, name)| format!("UI_SAVE_PLACE_{index:02X} = \"{name}\"\n"))
+        .collect()
+}
+
+/// The save screen's place names by room ([`place_name`]), where the place is
+/// the first data byte of the room's typewriter (`aot_set`, kind `Sce_Save`)
+/// as the save records it. `rooms` lists each room's id and RDT; rooms with no
+/// typewriter are left out.
 pub(super) fn save_places(sys_tex: &[u8], rooms: &[(RoomId, &[u8])]) -> HashMap<RoomId, String> {
-    let place = |index: usize| {
-        let at = SYS_TEX_OFFSETS + 2 * (SYS_TEX_PLACES + index);
-        let offset = usize::from(u16::from_le_bytes(
-            sys_tex.get(at..at + 2)?.try_into().ok()?,
-        ));
-        let tail = sys_tex.get(offset..SYS_TEX_OFFSETS)?;
-        let end = tail.iter().position(|&byte| byte == 0xFE)?;
-        Some(decode_message(&tail[..end]))
-    };
-    let names: Vec<String> = (0..PLACE_COUNT).map_while(place).collect();
+    let names: Vec<String> = (0..PLACE_COUNT)
+        .map_while(|index| place_name(sys_tex, index))
+        .collect();
     if names.first().map(String::as_str) != Some("Waiting Room") {
         return HashMap::new();
     }
@@ -634,6 +654,10 @@ mod tests {
         assert_eq!(places.get(&id("1060")).map(String::as_str), Some("Cabin"));
         // The street has no typewriter.
         assert_eq!(places.get(&id("1000")), None);
+        assert_eq!(
+            start_place_lines(&sys_tex),
+            "UI_SAVE_PLACE_0F = \"Scenario A\"\nUI_SAVE_PLACE_10 = \"Scenario B\"\n"
+        );
     }
 
     #[test]

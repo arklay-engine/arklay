@@ -37,6 +37,26 @@ frame_max_mean = 0.15
 expect = "match"
 record = "--warp 605:-24500:0:-24000:0 --life 0"
 
+# The slash's kill in ARRANGE MODE, whose game over shows the room's models: once the fall has ended (`Routine_0` 7)
+# `Pl_dead` turns the shadow red and grows it for 61 ticks, a pool of blood round the body.
+[[run]]
+name = "licker24_slash_kill_arrange"
+arrange = true
+room = "605"
+sound = false
+# recorded for 1360 ticks; the slash kills him on 714, he lies still from 860, and the game over ends on 1096
+ticks = 1096
+setup = { pos = [-24500, 0, -24000], angle = 0, health = 0, rnd = 52295, camera = 0 }
+input = "licker24_kill_605.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,zp,fgstat,esp,die,dieview"
+requires = ["p.beh == 3", "p.beh == 7", "die"]
+frames = [760, 1095]
+frame_stride = 8
+frame_max_mean = 0.7
+expect = "match"
+record = "--warp 605:-24500:0:-24000:0 --life 0"
+
 # At 12 life the slash leaves him at 0, and the tongue (`Routine_1` 8) kills him where he stands, on tick 1093.
 [[run]]
 name = "licker24_tongue_kill_605"

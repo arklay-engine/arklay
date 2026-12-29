@@ -3687,6 +3687,12 @@ impl GameSession {
         let lua = load_lua(pack);
         let mut game = game;
         apply_pack_session(pack, &mut game);
+        if loaded.re2_vm.is_some() {
+            // The process's, whatever the save it came from had.
+            let opened = u8::from(options.re2_extra_opened);
+            game.re2
+                .set_flag(0, crate::scd2::host::FG_SYSTEM_EXTRA_OPENED, opened);
+        }
         // The run options land before `on_init`, so the hooks read them on the
         // first room as well as after a door.
         game.player_options = options;
@@ -15934,6 +15940,7 @@ impl App {
                 bindings,
                 bindings_are_settings,
                 screen_sound,
+                player_options,
                 ..
             } = self;
             let Mode::Play(session) = mode else {
@@ -15980,6 +15987,8 @@ impl App {
                 if session.game.is_re2_room {
                     re2_stage = Some(session.loaded.id.stage);
                     re2_frame_count = Some(session.game.re2_play_clock().1);
+                    player_options.re2_extra_opened |=
+                        (session.game.re2).flag(0, crate::scd2::host::FG_SYSTEM_EXTRA_OPENED);
                 }
                 load_request = session.take_load_request();
                 saved_slot = session.saved_slot.take();
@@ -21903,13 +21912,19 @@ fn re2_player_shadow<'a>(
     if !debug_view::unculled() && !room.in_cut_view(at[0], at[2]).unwrap_or(true) {
         return None;
     }
+    // `Pl_init`'s, as the option page's, or the pool `Pl_dead` makes of it,
+    // which only ARRANGE MODE's game over shows (`Die_vcut_set`).
+    let half = crate::player2::keyconfig::shadow_half(game.re2.pl_id);
+    let (grown, color) = match work.pool {
+        Some(grown) => (grown, crate::zombie2::POOL_COLOR),
+        None => (0, shadow::PLAYER_COLOR),
+    };
     let shadow = re2_shadow(
         room,
         [at[0], i32::from(work.ground), at[2]],
         player_state.angle,
-        // `Pl_init`'s, as the option page's.
-        crate::player2::keyconfig::shadow_half(game.re2.pl_id),
-        shadow::PLAYER_COLOR,
+        (half.0 + grown, half.1 + grown),
+        color,
         tween::Key::Player,
         tween,
         texture,
@@ -53455,6 +53470,61 @@ off_0010:
         ("room/F120/room.rdt", rdt)
     }
 
+    /// `fg_system`'s `0x10`, which room 304's opening raises, lasts as long as
+    /// the process: every game after it has it up, an extra mode's as its
+    /// room's init runs and a load too, whatever the save had. Until one has
+    /// played, no game has it, a save's that had it included.
+    #[test]
+    fn an_extra_modes_opening_plays_in_full_once_a_run() {
+        use crate::scd2::host::FG_SYSTEM_EXTRA_OPENED;
+        let cameras = RE2_EXTRA_CUT + 1;
+        let room = crate::rdt2::tests::sample_with_cameras(cameras);
+        let dir = TempDir::new();
+        let pack = re2_title_pack_with(
+            "return { draw = function() end }",
+            &[],
+            &[("room/3040/room.rdt", room)],
+        );
+        let mut app = App::new(pack, dir.0.clone(), false);
+        let opened = |app: &App| match &app.mode {
+            Mode::Play(session) => session.game.re2.flag(0, FG_SYSTEM_EXTRA_OPENED),
+            _ => panic!("the game started"),
+        };
+        let survivor = crate::ui::NewGameChoice {
+            extra_player: game::pl_change2::HUNK,
+            ..Default::default()
+        };
+        app.start_new_game(0, survivor).unwrap();
+        assert!(!opened(&app));
+        idle(&mut app);
+        app.start_new_game(0, survivor).unwrap();
+        assert!(!opened(&app), "the opening hasn't played");
+        let Mode::Play(session) = &mut app.mode else {
+            unreachable!()
+        };
+        session.game.re2.set_flag(0, FG_SYSTEM_EXTRA_OPENED, 1);
+        let save = save::SaveFile::from_state(&session.game);
+        idle(&mut app);
+        let tofu = crate::ui::NewGameChoice {
+            extra_player: game::pl_change2::TOFU,
+            ..Default::default()
+        };
+        for choice in [Default::default(), tofu, survivor] {
+            app.start_new_game(0, choice).unwrap();
+            assert!(opened(&app));
+        }
+        // Another run's first game is a load of a save that has it.
+        let loaded = |opened| {
+            let options = player::Options {
+                re2_extra_opened: opened,
+                ..Default::default()
+            };
+            let session = GameSession::from_save_with(&app.pack, &save, &dir.0, options).unwrap();
+            session.game.re2.flag(0, FG_SYSTEM_EXTRA_OPENED)
+        };
+        assert_eq!([false, true].map(loaded), [false, true]);
+    }
+
     /// The ticks left of the title's hand-over.
     fn started(app: &App) -> u32 {
         match &app.mode {
@@ -61292,6 +61362,16 @@ end
         });
         let (tall, small) = (Some((500, 600)), Some((420, 520)));
         assert_eq!(sizes, [tall, small, tall, small, Some((370, 460))]);
+
+        // `Pl_dead`'s pool: Leon's, grown, and as red as a zombie's.
+        let mut game = session.game.clone();
+        game.re2.player.be_flg = 1;
+        game.re2.player.pool = Some(488);
+        let mut tween = tween::Tween::default();
+        let room = &session.loaded.room;
+        let pool = re2_player_shadow(&game, room, &session.player, &mut tween, &texture).unwrap();
+        assert_eq!((pool.half_x, pool.half_z), (988, 1088));
+        assert_eq!(pool.tint, shadow::kage_tint(crate::zombie2::POOL_COLOR));
     }
 
     /// A shoved zombie's shadow is under its feet as this frame draws them,

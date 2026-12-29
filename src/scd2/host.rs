@@ -823,6 +823,16 @@ pub fn start_in(bytes: &[u8]) -> Option<(u8, u32)> {
     Some((state.save_place, state.banks[usize::from(STATUS_BANK)][0]))
 }
 
+/// The player's id and the level of the Extreme Battle game
+/// [`Re2State::to_save_bytes`]'s `bytes` load; `None` for any other game's.
+pub fn extreme_in(bytes: &[u8]) -> Option<(u8, u16)> {
+    let mut state = Re2State::default();
+    state.load_save_bytes(bytes)?;
+    state
+        .flag(0, FG_SYSTEM_EXTREME)
+        .then_some((state.pl_id, state.vars[VAR_EX_LEVEL]))
+}
+
 /// The bytes of [`Re2State::to_save_bytes`].
 const SAVE_LEN: usize = SAVE_LEN_NO_POISON + 2;
 /// A save from before the player's poison.
@@ -876,6 +886,11 @@ pub const FG_SYSTEM_DEMO: u8 = 18;
 pub const FG_SYSTEM_EXTRA: u8 = 28;
 /// `fg_system`'s `0x1`: To-fu's, with [`FG_SYSTEM_EXTRA`].
 pub const FG_SYSTEM_TOFU: u8 = 31;
+/// `fg_system`'s `0x10`: room 304's opening of an extra mode's game has
+/// played in full, which its script raises as it starts it. `Init_global`
+/// keeps it and nothing lowers it, so it lasts as long as the process: the
+/// next extra mode's game starts at the opening's second half.
+pub const FG_SYSTEM_EXTRA_OPENED: u8 = 27;
 /// `fg_status`'s `0x2000000`: an extra mode's game (`Title_game_init`'s
 /// step 1 raises it with [`FG_SYSTEM_EXTRA`]).
 pub const FG_STATUS_EXTRA: u8 = 6;

@@ -185,7 +185,8 @@ fn put_words(image: &mut [u8], offset: usize, words: &[u32]) {
 }
 
 /// `fg_system`'s bits that `Save_push` copies into the saved `fg_status`:
-/// 0x20 as 0x4000000 and 0x80000 as 0x20000000. `Load_pop` gives them back.
+/// 0x20 as 0x4000000, 0x80000 as 0x20000000 and Extreme Battle's 0x1000000 as
+/// 0x4000. `Load_pop` gives the first two back.
 fn saved_status(fg_system: u32, fg_status: u32) -> u32 {
     let mut status = fg_status;
     if fg_system & 0x20 != 0 {
@@ -193,6 +194,9 @@ fn saved_status(fg_system: u32, fg_status: u32) -> u32 {
     }
     if fg_system & 0x8_0000 != 0 {
         status |= 0x2000_0000;
+    }
+    if fg_system & 0x100_0000 != 0 {
+        status |= 0x4000;
     }
     status
 }
@@ -228,9 +232,14 @@ pub fn build(game: &GameState, record: Option<&[u8]>) -> [u8; IMAGE_LEN] {
         0
     };
     put(&mut image, 0x210, &poison.to_le_bytes());
-    // `nExtremeLv`: the cleared game's save count in the next scenario's
-    // game (`FUN_004b73c0`), else 0.
-    put(&mut image, 0x212, &re2.extreme_level.to_le_bytes());
+    // `nExtremeLv`: Extreme Battle's level, the cleared game's save count in
+    // the next scenario's game (`FUN_004b73c0`), else 0.
+    let level = if re2.flag(0, crate::scd2::host::FG_SYSTEM_EXTREME) {
+        re2.vars[crate::scd2::host::VAR_EX_LEVEL]
+    } else {
+        re2.extreme_level
+    };
+    put(&mut image, 0x212, &level.to_le_bytes());
     let status = saved_status(
         re2.banks[0][0],
         re2.banks[usize::from(crate::scd2::host::STATUS_BANK)][0],
@@ -322,8 +331,8 @@ pub fn build(game: &GameState, record: Option<&[u8]>) -> [u8; IMAGE_LEN] {
     }
     image[0x790] = u8::from(re2.hard_mode);
     image[0x791] = u8::from(re2.censorship_off);
-    // `Card_access`'s Extreme Battle byte: 0 outside it.
-    image[0x792] = 0;
+    // `Card_access`'s Extreme Battle byte.
+    image[0x792] = u8::from(re2.flag(0, crate::scd2::host::FG_SYSTEM_EXTREME));
     image
 }
 
@@ -575,6 +584,21 @@ mod tests {
         game.re2.start_new_game(false, false, true);
         game.re2_map_start();
         assert_eq!(u32_at(&build(&game, None), 0x228), 0x2001);
+    }
+
+    /// `Save_push` writes Extreme Battle's level (`WORD_0098eb22`) there.
+    #[test]
+    fn an_extreme_battle_image_has_the_level() {
+        let mut game = game();
+        game.re2.extreme_level = 7;
+        game.re2.vars[crate::scd2::host::VAR_EX_LEVEL] = 2;
+        let image = build(&game, None);
+        assert_eq!((u16_at(&image, 0x212), image[0x792]), (7, 0));
+        let extreme = crate::scd2::host::FG_SYSTEM_EXTREME;
+        game.re2.set_flag(0, extreme, 1);
+        let image = build(&game, None);
+        assert_eq!((u16_at(&image, 0x212), image[0x792]), (2, 1));
+        assert_eq!(u32_at(&image, 0x214) & 0x4000, 0x4000);
     }
 
     #[test]

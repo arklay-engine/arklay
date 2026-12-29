@@ -152,6 +152,28 @@ fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ib,fgst
 ignore = [[3119, 3321, "zd"]]
 expect = "match"
 
+# The 4th Survivor's a second time in one process, from the title its first game's death goes back to: room 304's
+# script finds `fg_system`'s 0x10 up (0:27), which `Init_global` keeps, and starts at the radio.
+[[run]]
+name = "special_4th_again"
+ui = "title"
+boot = true
+seed = 0x80000000
+offset = 0
+sound = false
+# recorded for 7100 ticks
+ticks = 6700
+compare_from = 6054
+input = "special_4th_again.txt"
+fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ib,fgstat,fgroom,esp,pl"
+# The item box's START gate (`0x691F76`) is still 1 from the first game's status screen in the original, until the second's
+# sets it again (6250); only the open screen reads it.
+ignore = [[6054, 6249, "ib[8]"]]
+frames = [6052, 6699]
+frame_stride = 8
+expect = "match"
+record = ""
+
 # The same for TO-FU: TOFU's 400 life last longer, and `fg_system`'s 9 brings back To-fu's title.
 [[run]]
 name = "special_tofu_die"

@@ -1096,22 +1096,27 @@ fn left_and_right_step_the_name_scroll_between_0_and_21() {
 
 /// A save's row is blue for Leon and red for Claire, white for either on
 /// EASY (`0x4315D0`), and the footer's name blue or red on any difficulty.
+/// Extreme Battle's are green.
 #[test]
 fn a_saves_row_and_footer_have_its_players_colour() {
     const BLUE: [u8; 3] = [0x1E, 0x64, 0xFF];
     const RED: [u8; 3] = [0xBA, 0x00, 0x40];
+    const GREEN: [u8; 3] = [0x00, 0xC8, 0x0A];
     const WHITE: [u8; 3] = [0xFF; 3];
     let font = solid_font();
-    for (character, easy, row, name) in [
-        (0, false, BLUE, BLUE),
-        (1, false, RED, RED),
-        (0, true, WHITE, BLUE),
-        (1, true, WHITE, RED),
+    for (character, easy, extreme, row, name) in [
+        (0, false, false, BLUE, BLUE),
+        (1, false, false, RED, RED),
+        (0, true, false, WHITE, BLUE),
+        (1, true, false, WHITE, RED),
+        (1, false, true, GREEN, GREEN),
     ] {
-        let dir = folder(&format!("colours-{character}-{easy}"));
+        let dir = folder(&format!("colours-{character}-{easy}-{extreme}"));
         let mut game = GameState::new(RoomId::parse("2000").unwrap(), &RoomState::default());
         game.is_re2_room = true;
         game.re2.start_new_game(easy, false, false);
+        let flag = crate::scd2::host::FG_SYSTEM_EXTREME;
+        game.re2.set_flag(0, flag, u8::from(extreme));
         let mut file = SaveFile::from_state(&game);
         file.character = character;
         write_at(&dir, "Save.dat", &file, 0);
@@ -1124,7 +1129,7 @@ fn a_saves_row_and_footer_have_its_players_colour() {
             let mut framebuffer = Framebuffer::new();
             screen.draw(&cx, &mut framebuffer);
             assert!(!screen.failed(), "the draw ran");
-            [BLUE, RED, WHITE].map(|colour| {
+            [BLUE, RED, GREEN, WHITE].map(|colour| {
                 (y..y + 14).any(|y| {
                     (20..300usize).any(|x| {
                         let at = (y * framebuffer.width as usize + x) * 4;
@@ -1134,12 +1139,15 @@ fn a_saves_row_and_footer_have_its_players_colour() {
             })
         };
         let listed = colours(&mut screen, 0x31 + 15);
-        assert_eq!(listed, [BLUE, RED, WHITE].map(|colour| colour == row));
+        assert_eq!(
+            listed,
+            [BLUE, RED, GREEN, WHITE].map(|colour| colour == row)
+        );
         tick(&mut screen, &dir, held_down());
         assert_eq!(sv(&screen)[4], 1, "on the save's row");
         // The count and place after the name are white.
         let footer = colours(&mut screen, 216);
-        assert_eq!(footer, [name == BLUE, name == RED, true]);
+        assert_eq!(footer, [name == BLUE, name == RED, name == GREEN, true]);
     }
 }
 
@@ -1440,6 +1448,55 @@ fn only_re2_saves_are_listed_and_load_mode_adds_the_autosaves() {
     );
 }
 
+/// The footer names the save between two scenarios by its place, the next
+/// one's start (`FUN_004b73c0`'s 0x10), and not by its room, which has no
+/// typewriter. A typewriter's save and an autosave are named by their room.
+#[test]
+fn the_save_between_scenarios_is_named_by_its_start() {
+    let mut writer = crate::pack::PackWriter::new();
+    writer
+        .add(
+            "language/en-US.txt",
+            b"UI_SAVE_PLACE_10 = \"Scenario B\"\nROOM_104_NAME_SAVE = \"Room 104\"\n\
+              ROOM_105_NAME_SAVE = \"Scenario B\"\n"
+                .to_vec(),
+        )
+        .unwrap();
+    let language = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+    let text = crate::text::Text::load(&language, Some("en-US"));
+    let font = solid_font();
+    let footer = |room: &str, place: u8, autosave: bool| {
+        let dir = folder(&format!("place-{room}-{place}-{autosave}"));
+        let mut game = GameState::new(RoomId::parse(room).unwrap(), &RoomState::default());
+        game.is_re2_room = true;
+        game.re2.save_place = place;
+        let file = SaveFile::from_state(&game);
+        assert_eq!(
+            crate::save::SaveSlotInfo::from_file(&file).place,
+            Some(place)
+        );
+        let name = if autosave { "autosave1" } else { "save00" };
+        write_at(&dir, &format!("{name}.dat"), &file, 0);
+        let mut screen = open_load(&dir);
+        to_the_list(&mut screen, &dir);
+        let mut cx = context(&dir);
+        cx.font = Some(&font);
+        cx.text = Some(&text);
+        let mut framebuffer = Framebuffer::new();
+        screen.draw(&cx, &mut framebuffer);
+        assert!(!screen.failed(), "the draw ran");
+        let row = framebuffer.width as usize * 4;
+        framebuffer.rgba[216 * row..230 * row].to_vec()
+    };
+    let start = footer("1050", 1, false);
+    let room = footer("1040", 1, false);
+    assert_ne!(start, room);
+    assert!(footer("1040", 0x10, false) == start, "the scenario's start");
+    assert!(footer("1040", 0x10, true) == room, "an autosave");
+    // A place the language has no name for has the room's.
+    assert!(footer("1040", 0xF, false) == room);
+}
+
 /// The save count is `0x98E9BC`'s whole low word: past the 255th save the
 /// name (Classic REbirth's last two digits), the footer's new save and the
 /// written file go on from 256, not from the low byte's 0.
@@ -1485,6 +1542,56 @@ fn two_saves_across_the_256th_count_on() {
         assert!(screen.take_outcome().is_some());
         game.re2_typewriter_write(true);
         assert_eq!(i64::from(game.re2_save_count()), count);
+    }
+}
+
+/// Extreme Battle's save is named by its player, alone, and its level, as
+/// the footer is (Classic REbirth's `0x10081210` and `0x10080FC0`).
+#[test]
+fn an_extreme_battle_save_is_named_by_its_player_and_level() {
+    use crate::scd2::host::{FG_SYSTEM_EXTREME, VAR_EX_LEVEL};
+    let confirm = UiInput {
+        confirm: true,
+        ..UiInput::default()
+    };
+    for (id, level, start, footer) in [
+        (0, 1, "Leon 1_01_", "Leon EX1"),
+        (1, 2, "Claire 2_01_", "Claire EX2"),
+        (0xB, 3, "Chris 3_01_", "Chris EX3"),
+        (0xE, 1, "Ada 1_01_", "Ada EX1"),
+    ] {
+        let dir = folder(&format!("extreme-{id}"));
+        let mut game = GameState::new(RoomId::parse("F120").unwrap(), &RoomState::default());
+        game.is_re2_room = true;
+        game.state_bytes[usize::from(crate::game::STATE_BYTE_SAVES)] = 0;
+        game.re2.set_flag(0, FG_SYSTEM_EXTREME, 1);
+        game.re2.pl_id = id;
+        game.re2.vars[VAR_EX_LEVEL] = level;
+        let context = || UiContext {
+            game: Some(&game),
+            ..context(&dir)
+        };
+        let mut cx = context();
+        let file = SaveFile::from_state(&game);
+        let mut screen =
+            LuaScreen::open_save("ui/save_load.lua", &mut cx, file.clone(), true).unwrap();
+        for input in std::iter::repeat_n(UiInput::default(), 8).chain([confirm, UiInput::default()])
+        {
+            screen.update(&context(), input);
+        }
+        assert!(!screen.failed());
+        let name: String = screen.test_eval("return M.state.name");
+        assert!(name.starts_with(start), "{name}");
+        let written = crate::save::load_file(&dir.join(format!("{name}.dat"))).unwrap();
+        let extreme = crate::save::SaveSlotInfo::from_file(&written).extreme;
+        assert_eq!(extreme, Some((id, level)));
+        let named: String = screen.test_eval("return M.footer_name(M.state.new)");
+        assert_eq!(named, footer);
+        assert_eq!(
+            screen.test_eval::<Option<i64>>("return M.state.new.place"),
+            Some(i64::from(game.re2.save_place)),
+            "the footer's place"
+        );
     }
 }
 

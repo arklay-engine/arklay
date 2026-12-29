@@ -972,6 +972,12 @@ pub struct SaveSlotInfo {
     pub re2: bool,
     /// Whether an RE 2 save's game is on EASY (`fg_status`'s `0x4000000`).
     pub easy: bool,
+    /// RE 2's save place (`0x98E9A7`): the typewriter's, or
+    /// [`new_game_place`](crate::game::save2::new_game_place)'s from a
+    /// scenario's start to its first one.
+    pub place: Option<u8>,
+    /// An Extreme Battle save's player id and level.
+    pub extreme: Option<(u8, u16)>,
 }
 
 impl SaveSlotInfo {
@@ -993,6 +999,10 @@ impl SaveSlotInfo {
             mansion2: id.mansion2,
             re2: file.re2.is_some(),
             easy: file.re2.as_deref().is_some_and(crate::scd2::host::easy_in),
+            place: (file.re2.as_deref())
+                .and_then(crate::scd2::host::start_in)
+                .map(|(place, _)| place),
+            extreme: (file.re2.as_deref()).and_then(crate::scd2::host::extreme_in),
         }
     }
 }
