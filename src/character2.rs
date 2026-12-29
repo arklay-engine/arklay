@@ -6397,7 +6397,7 @@ pub(crate) mod tests {
     }
 
     /// The head G4's arm takes hangs on G4's part 0x12 as its last draw left
-    /// that. Where there is no G4 any more it stays where it was.
+    /// that. Without a G4 the draw hangs nothing.
     #[test]
     fn a_head_an_enemy_took_hangs_on_it() {
         let at = |t: [i32; 3]| player2::Matrix {
