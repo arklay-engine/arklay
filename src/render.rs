@@ -3808,7 +3808,7 @@ impl DoorScene {
     /// not at all on its first frame, when that is still zero. The light's
     /// rows are turned to what this frame's matrix takes to the same.
     ///
-    /// They come as Marni's ordering table hands them out
+    /// The lit parts come as Marni's ordering table hands them out
     /// ([`Self::table_slot`]): the furthest slot first, and in a slot the last
     /// part put there. It shows where see-through parts tie in depth, as the
     /// bars of a folding gate do.
@@ -13737,7 +13737,8 @@ mod tests {
         frame.camera.from = crate::door2::vm::CAMERA_FROM;
         frame.camera.to = [0; 3];
         frame.orders.clear();
-        // Each part's distance from the camera, whose slots are 2048 deep.
+        // Each part's distance from the camera: the table's slots are 2048
+        // deep.
         for (ahead, shading) in [
             (9000, DoorShading::Lit),
             (9000, DoorShading::Lit),
