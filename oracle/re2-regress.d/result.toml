@@ -173,7 +173,7 @@ input = "result_leon_a_save.txt"
 fields = "res,rest,rfade,rmus,bgm,snd,sv"
 ignore = [[0, "rfade"]]
 frames = [4060, 4230]
-boxes = [[0, 0, 320, 37], [62, 37, 320, 50], [0, 50, 320, 240]]
+boxes = [[0, 0, 320, 47], [90, 47, 320, 62], [0, 62, 320, 240]]
 expect = "match"
 record = "--flag 0:10"
 

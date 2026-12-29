@@ -48,7 +48,7 @@ record = "--no-enemies --warp 201:-14471:0:-24100:1024 --life 200 --flag 33:2 --
 name = "map_20e_cut3"
 room = "20E"
 sound = false
-setup = { pos = [-17300, 0, -13000], angle = 2048, health = 200, rnd = 6114, camera = 3 }
+setup = { pos = [-17300, 0, -13000], angle = 2048, health = 200, rnd = 6114, camera = 3, flags = [[9, 0], [35, 0]] }
 input = "map_key_once.txt"
 input_shift = 344
 ticks = 560
@@ -65,7 +65,7 @@ record = "--no-enemies --warp 20E:-17300:0:-13000:2048:3 --life 200"
 name = "map_60e_cut1"
 room = "60E"
 sound = false
-setup = { pos = [-24335, -18000, -6706], angle = 0, health = 200, rnd = 6114, camera = 1 }
+setup = { pos = [-24335, -18000, -6706], angle = 0, health = 200, rnd = 6114, camera = 1, flags = [[9, 0], [35, 0]] }
 input = "map_key_once.txt"
 input_shift = 344
 ticks = 560

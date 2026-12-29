@@ -129,7 +129,7 @@ frames = [540, 1299]
 frame_stride = 8
 saves = true
 # Everything but the row's "Claire A/" and the footer: the label goes on with the wall clock's time
-boxes = [[0, 0, 320, 47], [62, 47, 320, 62], [0, 62, 320, 212]]
+boxes = [[0, 0, 320, 47], [90, 47, 320, 62], [0, 62, 320, 212]]
 requires = ["inv has 1e:2", "inv has 14:120"]
 expect = "match"
 record = "--start claire --difficulty easy --no-enemies --warp 200:-12200:-1800:-1900:1024 --flag 4:6 --life 200 --give 2:0x1E:3"

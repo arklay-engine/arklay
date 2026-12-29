@@ -10,7 +10,7 @@ sound = false
 ticks = 850
 input = "easy_pickup_20e.txt"
 input_shift = 344
-setup = { pos = [-21050, 0, -16300], angle = 3072, health = 200, rnd = 52295, camera = 3 }
+setup = { pos = [-21050, 0, -16300], angle = 3072, health = 200, rnd = 52295, camera = 3, flags = [[9, 0], [35, 0]] }
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,msg,hk,fgstat,fgitem,mapfg,map"
 frames = [352, 849]
 frame_stride = 8
