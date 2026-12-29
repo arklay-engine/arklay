@@ -2961,6 +2961,7 @@ mod tests {
         )
     }
 
+    /// `script` with `lib/spurt.lua`.
     fn with_spurt(script: &str) -> String {
         let library = include_str!("../../games/re2/lib/spurt.lua");
         with_library(script, "/lib/spurt", library)
@@ -5342,7 +5343,6 @@ mod tests {
         function e:old_pos() return w.old[1], w.old[2], w.old[3] end
         function e:set_pos(x, y, z) w.pos = { x, y, z } end
         function e:set_kind(v) w.kind = v end
-        function e:set_shadow_color() end
         function e:damage_cnt() return w.dc end
         function e:set_damage_cnt(v) w.dc = v end
         function e:player_at_w() return 450 end
@@ -6391,6 +6391,36 @@ mod tests {
             .unwrap();
         assert_eq!(splashes, [0x20E_0001]);
         assert_eq!((boxed, gone), (1, 6));
+    }
+
+    /// `FUN_00469d40`: hurt at the corridor's end in cut 8, it goes under for
+    /// good in scenario B (`fg_status`'s 0x40000000), whatever `fg_zapping`
+    /// has, and comes back in scenario A.
+    #[test]
+    fn an_alligator_hurt_at_the_corridors_end_dies_in_scenario_b() {
+        let pick = |status: u32| -> i64 {
+            let (lua, budget) = crate::lua::new_sandboxed_state().unwrap();
+            let script = include_str!("../../games/re2/enemy/23/enemy.lua");
+            budget.begin();
+            lua.load(format!(
+                "SCE = 0 DIST = 20000 CLIP_LEN = 3 TOUCH = false
+                 {ALLIGATOR_STUB}
+                 {script}
+                 function e:cut() return 8 end
+                 function e:life() return 20000 end
+                 function e:player_life() return 100 end
+                 function e:damage_cnt() return 0 end
+                 function e:rot_neck_point() end
+                 w.status = {status}
+                 w.vars = {{ [0] = 0x10 }}
+                 w.r = {{ [0] = 2, 5, 0, 0 }}
+                 update(e)
+                 return w.vars[28]"
+            ))
+            .eval()
+            .unwrap()
+        };
+        assert_eq!([pick(0), pick(0x4000_0000)], [2, 3]);
     }
 
     /// `FUN_004697f0`: once its swim reaches the gas tank, it raises

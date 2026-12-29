@@ -40,7 +40,7 @@ local NECK_Z <const> = 20
 local TIMER0 <const> = 21 -- `Timer0` (`+0x158`): the snap's count.
 local BLOOD <const> = 22 -- `+0x234`: what runs each tick: 1 `FUN_0046b1c0`, 2 `FUN_0046b670`, 3 `FUN_0046b2b0`, 4 `FUN_0046b750`.
 local TANK_T <const> = 23 -- `+0x15a`: the count of `FUN_004697f0`'s steps.
-local AT_END <const> = 24 -- `Atd[1]` is the box the zapping dive leaves at the corridor's end (the engine reads it).
+local AT_END <const> = 24 -- `Atd[1]` is the box scenario B's dive leaves at the corridor's end (the engine reads it).
 local HIT_BY <const> = 27 -- `+0x230`: the weapon (`Routine_1`) of the last hit.
 local HURT <const> = 28 -- `+0x1d2`: `FUN_00469d40`'s pick of `funcs_469D34`.
 local BLOOD_END <const> = 29 -- `DWORD_0068950c`: the shotguns' blood's last tick.
@@ -873,9 +873,9 @@ end
 
 -- `FUN_00469d40`: what a hit does. While the player lives: with the tank in
 -- its jaws, anything but the knife sets it off (1); at the corridor's end in
--- cut 8, hurt below 25000, it goes under (2, or 3 while zapping); otherwise a
--- quarter of hits, not while it turns or soon after the last, make it flinch
--- (4). The rest it shrugs off (0).
+-- cut 8, hurt below 25000, it goes under (2, or in scenario B 3, for good);
+-- otherwise a quarter of hits, not while it turns or soon after the last, make
+-- it flinch (4). The rest it shrugs off (0).
 local function hurt_kind(e)
     if e:life() < 25000 then
         e:set_var(FLAGS, e:var(FLAGS) | 0x20)
@@ -889,7 +889,7 @@ local function hurt_kind(e)
             e:set_var(SNAP, 0)
             e:set_var(JAW_B, 0)
             e:set_var(JAW_A, 0)
-            return zapping(e) and 3 or 2
+            return e:status(0x40000000) and 3 or 2
         elseif e:var(TURNING) == 0 and e:var(HIT_WAIT) == 0 and e:rnd() & 3 == 0 then
             e:set_var(HIT_WAIT, (e:rnd() & 0x3F) + 0x78)
             return 4
@@ -1163,14 +1163,14 @@ local function dive(e)
     end
 end
 
--- `FUN_0046a430`: the dive while zapping. It dies (`Em_dead_flg_on`) and
+-- `FUN_0046a430`: the dive in scenario B. It dies (`Em_dead_flg_on`) and
 -- turns its head toward the corridor's end, holds the player's input, waits
 -- while the player aims, is put at the end if it was turning, and plays clip
--- 8 in cut 0xE while it eases to `z` 0. Then it is back in cut 8, gone
--- (`Type`'s 0x4000), and stays in routine 1,6, which does nothing but for a
+-- 8 in cut 7 (0xE while zapping) while it eases to `z` 0. Then it is back in
+-- cut 8, gone (`Type`'s 0x4000), and stays in routine 1,6, which does nothing but for a
 -- wider box (`Atd[1]`) that keeps the player from the corridor's end. It
 -- sets `Atd[3]` too, which its three boxes (`nOba`) leave unread.
-local function zap_dive(e)
+local function last_dive(e)
     local sub = e:routine(2)
     if sub == 0 then
         e:set_died()
@@ -1225,7 +1225,7 @@ local function zap_dive(e)
 end
 
 -- `funcs_469D34`, by `FUN_00469d40`'s pick.
-local HURTS <const> = { [0] = shrug, explode, dive, zap_dive, flinch }
+local HURTS <const> = { [0] = shrug, explode, dive, last_dive, flinch }
 
 -- `FUN_00469cf0`: `Routine_0` 2.
 local function hurt(e)

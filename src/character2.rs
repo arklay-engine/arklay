@@ -1208,12 +1208,16 @@ fn run_zombie(
     };
     let re2 = &mut game.re2;
     // The alligator's scene flags, an ivy shut in until flag 4:95 lets it
-    // out (state 11, `0x486ee0`), and the Super Tyrant's test of the rocket
-    // launcher held up (`fg_status`'s `0x40000`).
+    // out (state 11, `0x486ee0`), the Super Tyrant's test of the rocket
+    // launcher held up (`fg_status`'s `0x40000`), and a giant spider's of
+    // Extreme Battle (`fg_system`'s `0x1000000`).
     let reads_flags = alligator
         || matches!(
             character.id,
-            crate::zombie2::IVY_ID | crate::zombie2::POISON_IVY_ID | crate::zombie2::TYRANT_ID
+            crate::zombie2::IVY_ID
+                | crate::zombie2::POISON_IVY_ID
+                | crate::zombie2::TYRANT_ID
+                | crate::zombie2::SPIDER_ID
         );
     let banks = if reads_flags {
         re2.banks.to_vec()
@@ -8905,6 +8909,23 @@ pub(crate) mod tests {
             false,
         );
         body.work
+    }
+
+    /// A giant spider's script sees Extreme Battle's flag (`fg_system`'s
+    /// 0x1000000), by which its hits and deaths send fewer young.
+    #[test]
+    fn a_giant_spider_reads_extreme_battles_flag() {
+        let sees = |raised: u8| {
+            let mut game = GameState::default();
+            game.re2.set_flag(0, 7, raised);
+            let mut zombie = crate::zombie2::Zombie::default();
+            let script = "function update(e)
+                e:set_var(40, e:flag(0, 7) and 1 or 0)
+            end";
+            tick_in(&mut game, 0x25, script, &mut zombie);
+            zombie.vars()[40]
+        };
+        assert_eq!([sees(0), sees(1)], [0, 1]);
     }
 
     /// `Em_25` puts a floating spider under the water's level while `fg_stop`

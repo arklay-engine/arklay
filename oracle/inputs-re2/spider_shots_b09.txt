@@ -1,0 +1,68 @@
+# room B09: spider_shots.txt 21 ticks later, whose first death draws a send of young (oracle/re2-regress.d/exbattle_spider.toml)
+367 aim
+381 aim fire
+386 aim
+411 aim fire
+416 aim
+441 aim fire
+446 aim
+471 aim fire
+476 aim
+501 aim fire
+506 aim
+531 aim fire
+536 aim
+561 aim fire
+566 aim
+591 aim fire
+596 aim
+621 aim fire
+626 aim
+651 aim fire
+656 aim
+681 aim fire
+686 aim
+711 aim fire
+716 aim
+741 aim fire
+746 aim
+771 aim fire
+776 aim
+801 aim fire
+806 aim
+831 aim fire
+836 aim
+861 aim fire
+866 aim
+891 aim fire
+896 aim
+921 aim fire
+926 aim
+951 aim fire
+956 aim
+981 aim fire
+986 aim
+1011 aim fire
+1016 aim
+1041 aim fire
+1046 aim
+1071 aim fire
+1076 aim
+1101 aim fire
+1106 aim
+1131 aim fire
+1136 aim
+1161 aim fire
+1166 aim
+1191 aim fire
+1196 aim
+1221 aim fire
+1226 aim
+1251 aim fire
+1256 aim
+1281 aim fire
+1286 aim
+1311 aim fire
+1316 aim
+1341 aim fire
+1346 aim

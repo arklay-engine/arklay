@@ -2740,8 +2740,8 @@ pub struct World<'a> {
     pub kills: u16,
     /// The room's water areas, for `Water_ck`. Only a spider's world has them.
     pub water: Vec<WaterArea>,
-    /// The flag banks as the tick began. Only the alligator's and the ivies'
-    /// worlds have them.
+    /// The flag banks as the tick began. Only the worlds of the alligator, the
+    /// ivies, the Super Tyrant and the giant spider have them.
     pub banks: Vec<[u32; 8]>,
     /// Flags a script set or cleared: bank, index and `set`'s operation.
     pub flag_ops: Vec<(u8, u8, u8)>,
@@ -7004,6 +7004,19 @@ mod tests {
         draw(&mut zombie, &mut work);
         assert!(zombie.thrown.is_empty(), "gone at its first landing");
         assert_eq!(work.hidden_parts, 1 << 10 | 1 << 11);
+        // The mirror's pass moves it, but the room's view has it on the body.
+        work.hidden_parts = 0;
+        zombie.melting.push(MeltingPart {
+            part: 10,
+            left: 1,
+            stays: false,
+            below: vec![11],
+        });
+        draw(&mut zombie, &mut work);
+        zombie.thrown[0].matrix.t[1] = -100;
+        zombie.reflected_parts_down(&mut work, &turned, &mut rnd, &mut effects, None);
+        assert_eq!(zombie.thrown[0].velocity[1], 0x1E);
+        assert!(!zombie.flung(10));
     }
 
     /// `Ryu_Parts_SortGT` draws a melting part by its `+0x98` before

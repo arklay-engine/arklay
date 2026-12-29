@@ -1,4 +1,4 @@
--- arklay's start for exbattle_spider_b09: the state of the original's tick 344 after its record's warp into room B09 of
+-- arklay's start for exbattle_spider_young_b09: the state of the original's tick 344 after its record's warp into room B09 of
 -- an Extreme Battle game: the mode's two flags (`fg_system`'s 0x1000000, `fg_status`'s 0x4000), Leon as its character
 -- and level 1 (variables 30 and 31), with the magnum (8).
 local api = ...
