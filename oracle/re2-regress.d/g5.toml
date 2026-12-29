@@ -62,7 +62,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "p.x == 14934", "p.z == -23726", "p.hp == 140", "zm0.r1 == 0", "zm1.r2 == 10"]
 frames = [344, 2262]
 frame_stride = 8
-frame_max_mean = 0.35
+frame_max_mean = 0.14
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
 
 # As g5_push_704 and on the same recording, through the idle's strikes. From 2263 the idling body sends its free
@@ -87,7 +87,7 @@ expect = "match"
 requires = ["zm3.r1 == 3", "zm1.r1 == 3", "zm3.r2 == 4", "p.hp == 25", "p.beh == 5", "p.hp == 0"]
 frames = [344, 2492]
 frame_stride = 8
-frame_max_mean = 0.40
+frame_max_mean = 0.18
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
 
 # G5's stab, landing, under HARD (whose `Rnd` gives the idle a mood with a stab in it). As g5_stand_704 through the

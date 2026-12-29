@@ -20,8 +20,8 @@ expect = "match"
 requires = ["zm0.r1 == 9", "zm0.r1 == 5", "p.hp < 0"]
 frames = [344, 1399]
 frame_stride = 8
-# 0.12 measured (#1078)
-frame_max_mean = 0.2
+# 0.01 measured (#1078)
+frame_max_mean = 0.05
 record = "--start claire --warp 117:-26500:-14400:-692:2048 --flag 1:1 --flag 4:55 --life 200"
 
 # Room 507 in scenario B: the room places him out of sight (`Type` 0x4103, `Routine_1` 0xC). Yes at the power switch
@@ -40,8 +40,8 @@ expect = "match"
 requires = ["zm0.r1 == 12", "zm0.r2 == 5", "zm0.r1 == 5", "p.hp < 0"]
 frames = [344, 1999]
 frame_stride = 8
-# 0.24 measured
-frame_max_mean = 0.35
+# 0.00 measured
+frame_max_mean = 0.05
 record = "--warp 507:-18500:-14400:-24024:0 --flag 1:1 --life 200"
 
 # Room 604 as Leon in scenario B, with 4:92 clear (`Type` 0x4004, `Routine_1` 0xD): walking into cut 6 starts the
@@ -61,8 +61,8 @@ expect = "match"
 requires = ["zm0.r1 == 13", "zm0.r2 == 18"]
 frames = [344, 2799]
 frame_stride = 8
-# 0.09 measured
-frame_max_mean = 0.2
+# 0.08 measured
+frame_max_mean = 0.13
 record = "--warp 604:-14000:-18000:-11500:1024:3 --flag 1:1 --life 200"
 
 # The same room as Claire (`Type` 0x4005, `Routine_1` 0xE): walking into cut 3 starts her scene with Sherry
@@ -83,8 +83,8 @@ expect = "match"
 requires = ["zm0.r1 == 14", "zm0.r2 == 12"]
 frames = [344, 2799]
 frame_stride = 8
-# 0.19 measured
-frame_max_mean = 0.25
+# 0.02 measured
+frame_max_mean = 0.06
 record = "--start claire --warp 604:-14000:-18000:-15500:3072:6 --flag 1:1 --life 200"
 
 # Room 602 as Leon in scenario B, with 34:43 set and 3:106 clear (`Type` 0x4002, `Routine_1` 0xB, slot 1): walking
@@ -104,8 +104,8 @@ expect = "match"
 requires = ["zm1.r1 == 11", "zm1.r2 == 4", "zm1.r1 == 1", "zm1.r1 == 16", "p.hp < 0"]
 frames = [344, 3564]
 frame_stride = 8
-# 0.34 measured (#1078)
-frame_max_mean = 0.44
+# 0.03 measured (#1078)
+frame_max_mean = 0.07
 record = "--warp 602:-10500:0:-18500:3072:0 --flag 1:1 --flag 34:43 --life 200"
 
 # Room 612 as Claire in scenario B, with 34:43 set and 3:133 clear (`Type` 0x4007, `Routine_1` 0x11, slot 1): he
@@ -125,6 +125,6 @@ expect = "match"
 requires = ["zm1.r1 == 17", "zm1.r2 == 3"]
 frames = [344, 3399]
 frame_stride = 8
-# 0.52 measured
-frame_max_mean = 0.62
+# 0.01 measured
+frame_max_mean = 0.05
 record = "--start claire --warp 612:-21500:0:-9500:3720:1 --flag 1:1 --flag 34:43 --life 200"

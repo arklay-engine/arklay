@@ -14,7 +14,7 @@ ticks = 1300
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,neck,pneck,inv,msg,zm*,zd,espn,espk,esp"
 frames = [360, 1299]
 frame_stride = 8
-frame_max_mean = 0.3
+frame_max_mean = 0.06
 requires = ["zm1.r0 == 7", "zm0.r0 == 7", "neck[2] == 1"]
 expect = "match"
 record = "--start claire --rush 328 --warp 11A:-2640:0:-480:1024:1 --life 200 --give 0:3:200 --give 2:0x14:60"

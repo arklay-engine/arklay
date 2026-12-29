@@ -36,7 +36,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 106"]
 frames = [344, 1043]
 frame_stride = 8
-frame_max_mean = 0.15
+frame_max_mean = 0.06
 expect = "match"
 record = "--warp 608:-9000:0:6500:1024:0 --warp-from 607 --flag 4:130 --life 200 --give 2:76:1"
 
@@ -113,7 +113,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["room == 6:4"]
 frames = [344, 943]
 frame_stride = 8
-frame_max_mean = 0.1
+frame_max_mean = 0.05
 expect = "match"
 record = "--warp 603:-6000:-5400:-4440:0:6 --warp-from 602 --flag 1:1 --life 200 --give 2:95:1"
 
@@ -174,7 +174,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 106"]
 frames = [344, 1043]
 frame_stride = 8
-frame_max_mean = 0.15
+frame_max_mean = 0.06
 expect = "match"
 record = "--start claire --warp 608:-9000:0:6500:1024:0 --warp-from 607 --flag 4:130 --life 200 --give 2:76:1"
 
@@ -255,7 +255,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["room == 6:4"]
 frames = [344, 943]
 frame_stride = 8
-frame_max_mean = 0.1
+frame_max_mean = 0.05
 expect = "match"
 record = "--start claire --warp 603:-6000:-5400:-4440:0:6 --warp-from 602 --flag 1:1 --life 200 --give 2:95:1"
 
@@ -295,7 +295,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 133", "fgscn bit 162"]
 frames = [344, 4243]
 frame_stride = 8
-frame_max_mean = 0.3
+frame_max_mean = 0.06
 expect = "match"
 record = "--warp 611:3801:0:-21601:2703:11 --warp-from 60C --flag 3:36 --flag 3:161 --flag 34:14 --flag 4:106 --flag 4:130 --life 200"
 
@@ -356,7 +356,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["room == 6:22"]
 frames = [344, 643]
 frame_stride = 8
-frame_max_mean = 0.2
+frame_max_mean = 0.07
 expect = "match"
 record = "--warp 60C:15109:0:-18578:722:5 --warp-from 608 --flag 4:106 --life 200 --give 2:97:2"
 

@@ -54,8 +54,8 @@ fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,zm2,zm3,z
 expect = "match"
 frames = [344, 1399]
 frame_stride = 8
-# Measured: 0.06, 0.24 at worst.
-frame_max_mean = 0.12
+# Measured: 0.01.
+frame_max_mean = 0.05
 record = "--warp 205:-16798:0:-10671:3136:4 --flag 4:48 --life 200"
 
 [[run]]
@@ -73,8 +73,8 @@ fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,zm2,zm3,z
 expect = "match"
 frames = [344, 1399]
 frame_stride = 8
-# Measured: 0.06, 0.24 at worst.
-frame_max_mean = 0.12
+# Measured: 0.01.
+frame_max_mean = 0.05
 record = "--start claire --warp 205:-16798:0:-10671:3136:4 --flag 4:48 --life 200"
 
 [[run]]

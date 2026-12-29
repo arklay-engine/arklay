@@ -40,7 +40,7 @@ expect = "match"
 requires = ["zm1.id == 42", "zm1.type == 768", "zm1.r1 == 8", "p.hp == 110", "zm1.r1 == 5", "p.hp == 10", "p.hp < 0"]
 frames = [344, 1079]
 frame_stride = 8
-frame_max_mean = 0.8
+frame_max_mean = 0.06
 record = "--flag 0:7 --flag 1:17 --var 30:0 --var 31:3 --warp F11:-8895:0:7625:1024:0 --life 200"
 
 # Room A10, at its door from room A0F: two of him, each at a chance of 100 at every level. The nearer charges
