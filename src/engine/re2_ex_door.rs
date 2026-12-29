@@ -98,7 +98,7 @@ fn task_light(light: &mut crate::state::CameraLight, at: [i16; 3]) {
     let [first, others @ ..] = &mut light.lights;
     first.kind = 0;
     first.pos = at.map(i32::from);
-    first.color = [crate::rdt2::light_colour(LIGHT_COLOUR); 3];
+    first.color = [LIGHT_COLOUR; 3];
     first.radius = LIGHT_REACH;
     for other in others {
         other.color = [0; 3];
@@ -576,7 +576,7 @@ mod tests {
         };
         let first = crate::state::Light {
             pos: [12860, -4800, 12860],
-            color: [0x3D; 3],
+            color: [0x78; 3],
             kind: 0,
             radius: 4000,
             ..own

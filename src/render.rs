@@ -3660,6 +3660,7 @@ pub fn re2_door_light(camera: &Camera, ambient: [u8; 3]) -> EntityLight {
                 color: [0x80; 3],
             }
         }),
+        full: 0x80,
     }
 }
 
@@ -3685,6 +3686,7 @@ pub(crate) const FULL_BRIGHT_LIGHT: EntityLight = EntityLight {
         dir: [0; 3],
         color: [0; 3],
     }; 3],
+    full: 0xFF,
 };
 
 fn door_camera(frame: &crate::door::vm::Frame<'_>) -> Camera {
@@ -5474,6 +5476,12 @@ impl MirrorPass<'_> {
         EntityMesh {
             joints: moved.map_or(mesh.joints, |moved| &moved.joints),
             hidden_joints: moved.map_or(mesh.hidden_joints, |moved| moved.hidden),
+            // `Mirror_trans` runs `Joint_trans2` again, whose `Set_light`
+            // finds part 0 where the first run has just put it.
+            light_pos: match &self.shows {
+                MirrorShows::Joints(_) => mesh.light_pos,
+                MirrorShows::Parts { .. } => Some(root_position(mesh.joints)),
+            },
             ..*mesh
         }
     }
@@ -5543,6 +5551,7 @@ impl Lighting {
     /// towards the light, so a normal `N` gets `max(0, dot(N, direction))`.
     /// The per-channel colour caps at `0x80` before the `0..255` conversion.
     /// The 12-bit ambient truncates to eight bits with `(value * 255) / 4096`.
+    /// An RE2 light goes by `re2_light_source` instead.
     pub fn latched(&self, entity_pos: [i32; 3]) -> EntityLight {
         let ambient = self.ambient.map(|channel| {
             let channel = i32::from(channel).clamp(0, 0x1000);
@@ -5550,6 +5559,9 @@ impl Lighting {
         });
         let sources = std::array::from_fn(|index| {
             let light = &self.lights[index];
+            if let Some(gain) = light.re2_gain {
+                return re2_light_source(light, gain, entity_pos);
+            }
             let (offset, color) = if light.kind == 0 {
                 let offset = [
                     entity_pos[0] - light.pos[0],
@@ -5559,19 +5571,14 @@ impl Lighting {
                 // The original reads the radius as unsigned: 0xFFFF is the
                 // widest falloff, and only an exact zero disables the light.
                 let radius = i64::from(light.radius);
-                let shift = if light.re2_gain.is_some() { 4 } else { 0 };
-                let attenuation = if radius == 0 {
-                    0
-                } else {
-                    let dx = i64::from(offset[0] >> shift);
-                    let dz = i64::from(offset[2] >> shift);
-                    ((radius >> shift) - integer_sqrt(dx * dx + dz * dz)).max(0)
-                };
-                let color = if radius >> shift == 0 {
+                let color = if radius == 0 {
                     [0; 3]
                 } else {
+                    let dx = i64::from(offset[0]);
+                    let dz = i64::from(offset[2]);
+                    let attenuation = (radius - integer_sqrt(dx * dx + dz * dz)).max(0);
                     light.color.map(|channel| {
-                        ((u64::from(channel) * attenuation as u64) / (radius >> shift) as u64) as u8
+                        ((u64::from(channel) * attenuation as u64) / radius as u64) as u8
                     })
                 };
                 (offset, color)
@@ -5586,20 +5593,56 @@ impl Lighting {
                 + f64::from(offset[2]).powi(2))
             .sqrt()
             .max(1.0);
-            // RE2's `Set_Light_data` stores `-gain * normalize(offset)`, and
-            // the PC port negates the light matrix's Y column for Direct3D
-            // (`0x4463f3`), so the same row as RE1's lights the same side.
-            let gain = light.re2_gain.map_or(1.0, f64::from);
             EntityLightSource {
                 dir: [
-                    (f64::from(offset[0]) / length * 4096.0 * gain) as i32,
-                    (-f64::from(offset[1]) / length * 4096.0 * gain) as i32,
-                    (f64::from(offset[2]) / length * 4096.0 * gain) as i32,
+                    (f64::from(offset[0]) / length * 4096.0) as i32,
+                    (-f64::from(offset[1]) / length * 4096.0) as i32,
+                    (f64::from(offset[2]) / length * 4096.0) as i32,
                 ],
                 color: color.map(|channel| channel.min(0x80)),
             }
         });
-        EntityLight { ambient, sources }
+        EntityLight {
+            ambient,
+            sources,
+            full: if self.is_re2() { 0xFF } else { 0x80 },
+        }
+    }
+}
+
+/// `Set_light` (`0x502F00`) and `Set_Light_data` (`0x503070`) for one of a
+/// camera's lights, at a body whose part 0 is at `at`: the direction is worked
+/// out from the offset in sixteenths of the units, and only then takes the
+/// record's gain, and the falloff from [`crate::sca::square_root0`]'s table.
+///
+/// The original stores `-gain * normal`, and the PC port negates the light
+/// matrix's Y column for Direct3D (`0x4463f3`), so the row here is signed as
+/// RE1's is, whose negation lights the same side.
+fn re2_light_source(light: &Light, gain: u8, at: [i32; 3]) -> EntityLightSource {
+    let (offset, color) = if light.kind == 0 {
+        let offset: [i32; 3] =
+            std::array::from_fn(|axis| at[axis].wrapping_sub(light.pos[axis]) >> 4);
+        let square = offset[2]
+            .wrapping_mul(offset[2])
+            .wrapping_add(offset[0].wrapping_mul(offset[0]));
+        let radius = i32::from(light.radius >> 4);
+        let reach = radius.wrapping_sub(crate::sca::square_root0(square)).max(0);
+        // The original divides by zero for a radius under 16, which no room's
+        // light has while it is in use.
+        let color = (light.color).map(|channel| {
+            (i32::from(channel) * reach)
+                .checked_div(radius)
+                .unwrap_or(0) as u8
+        });
+        (offset, color)
+    } else {
+        (light.pos, light.color)
+    };
+    let stored = crate::weapon2::vector_normal(offset)
+        .map(|axis| i32::from((-(i32::from(gain).wrapping_mul(axis))) as i16));
+    EntityLightSource {
+        dir: [-stored[0], stored[1], -stored[2]],
+        color,
     }
 }
 
@@ -5611,9 +5654,17 @@ pub struct EntityLight {
     pub ambient: [f64; 3],
     /// The room's three lights, latched at the entity's position.
     pub sources: [EntityLightSource; 3],
+    /// What a source's colour byte is at full: `0x80` in RE1, `0xFF` in RE2,
+    /// whose light matrix Marni takes as it is (`0x4462E0`).
+    pub full: u8,
 }
 
 impl EntityLight {
+    /// The lit colour a unit of a source's colour byte is worth.
+    pub(crate) fn unit(&self) -> f32 {
+        255.0 / f32::from(self.full)
+    }
+
     /// The light rows after `MulMatrix0(g_lightMatrix, rotation, &out)` into
     /// a separate output: each light row times `rotation`, the same product
     /// the room-object pass applies per vertex.
@@ -6176,9 +6227,6 @@ fn collect_triangles_with(
                     // light, then folds in the vertex colour and the mesh tint.
                     (Some(lighting), Some(light)) if !full_bright => {
                         let mut shade = match normal {
-                            Some(normal) if gallery.is_some() => {
-                                re2_vertex_light(&joint.r, normal, &light, 1.0)
-                            }
                             Some(normal) if lighting.is_re2() => {
                                 re2_vertex_shade(&joint.r, normal, &light)
                             }
@@ -6192,7 +6240,14 @@ fn collect_triangles_with(
                             None => light.ambient,
                         };
                         for (channel, &scale) in shade.iter_mut().zip(&tint) {
-                            *channel = channel.min(CHANNEL_MAX) * f64::from(scale) / CHANNEL_MAX;
+                            // Marni keeps the lit channel as a byte, and
+                            // its product with the part's colour as another.
+                            *channel = if re2_near.is_some() {
+                                let lit = channel.clamp(0.0, CHANNEL_MAX) as u32;
+                                f64::from(lit * u32::from(scale) / 255)
+                            } else {
+                                channel.min(CHANNEL_MAX) * f64::from(scale) / CHANNEL_MAX
+                            };
                         }
                         if let Some(scale) = vertex_scale {
                             for (channel, &scale) in shade.iter_mut().zip(&scale) {
@@ -6816,7 +6871,7 @@ pub(crate) fn reference_vertex_shade(
             -(n_view[0] * l[0] as f32 + n_view[1] * l[1] as f32 + n_view[2] * l[2] as f32) / 4096.0;
         if d > 0.0 {
             for (channel, &value) in shade.iter_mut().zip(&source.color) {
-                *channel += d * value as f32 * 255.0 / 128.0;
+                *channel += d * value as f32 * light.unit();
             }
         }
     }
@@ -6840,17 +6895,6 @@ pub(crate) fn re2_vertex_shade(
     normal: [i16; 3],
     light: &EntityLight,
 ) -> [f64; 3] {
-    re2_vertex_light(rotation, normal, light, 255.0 / 128.0)
-}
-
-/// [`re2_vertex_shade`] with each light's channel worth `scale` of the
-/// colour: play's lights `255 / 128`, the gallery's light matrix 1.
-fn re2_vertex_light(
-    rotation: &[[i32; 3]; 3],
-    normal: [i16; 3],
-    light: &EntityLight,
-    scale: f32,
-) -> [f64; 3] {
     let normal = [
         f32::from(normal[0]) / 4096.0,
         -f32::from(normal[1]) / 4096.0,
@@ -6864,7 +6908,7 @@ fn re2_vertex_light(
                 / 4096.0;
         if d > 0.0 {
             for (channel, &value) in shade.iter_mut().zip(&source.color) {
-                *channel += d * value as f32 * scale;
+                *channel += d * value as f32 * light.unit();
             }
         }
     }
@@ -6894,10 +6938,21 @@ impl LightSpace {
     }
 }
 
-/// `MulMatrix0(llMatrix, Workm)` for one latched light row: the row RE2 dots
-/// with a part's normals ([`re2_vertex_shade`]), stored as shorts.
+/// `MulMatrix0(llMatrix, Workm)` (`0x450C20`) for one latched light row: the
+/// row RE2 dots with a part's normals ([`re2_vertex_shade`]). The three
+/// products are summed whole and floored once, on the original's signs: the
+/// row here is its negated but for Y, and a rotation has Y up.
 pub(crate) fn re2_light_row(dir: [i32; 3], rotation: &[[i32; 3]; 3]) -> [i32; 3] {
-    mul_matrix0(&[dir, [0; 3], [0; 3]], rotation)[0].map(|value| i32::from(value as i16))
+    let stored = [-dir[0], dir[1], -dir[2]];
+    let down = |axis: usize| if axis == 1 { -1 } else { 1 };
+    let row: [i32; 3] = std::array::from_fn(|column| {
+        let sum = (0..3).fold(0i32, |sum, k| {
+            let turn = rotation[k][column] * down(k) * down(column);
+            sum.wrapping_add(stored[k].wrapping_mul(turn))
+        });
+        i32::from((sum >> FIXED_BITS) as i16)
+    });
+    [-row[0], row[1], -row[2]]
 }
 
 /// Project and shade one `.ivm` object into `triangles`.
@@ -7914,6 +7969,7 @@ mod tests {
                 dir: [0; 3],
                 color: [0; 3],
             }),
+            full: 0xFF,
         }
     }
 
@@ -13425,7 +13481,7 @@ mod tests {
             lights: [
                 Light {
                     pos: [0, -4000, 0],
-                    color: [0x80; 3],
+                    color: [0xFF; 3],
                     kind: 0,
                     radius: 0xFFFF,
                     re2_gain: Some(1),
@@ -13474,6 +13530,162 @@ mod tests {
             }
         }
         assert!(pitch_differs);
+    }
+
+    fn re2_light(kind: u16, pos: [i32; 3], color: [u8; 3], radius: u16, gain: u8) -> Light {
+        Light {
+            pos,
+            color,
+            kind,
+            radius,
+            re2_gain: Some(gain),
+        }
+    }
+
+    /// `Set_light`'s matrices as the original left them, their rows signed as
+    /// arklay has them: room 500's first camera as Claire comes in, whose
+    /// colours only the table's coarse root gives (an exact one has 68 and 27),
+    /// and a directional light under a gain of 2.
+    #[test]
+    fn an_re2_light_is_latched_in_the_originals_steps() {
+        let room = Lighting {
+            ambient: [0; 3],
+            lights: [
+                re2_light(0, [-21100, -4500, -24400], [168; 3], 21800, 1),
+                re2_light(0, [-22750, -4500, -26600], [158; 3], 17500, 1),
+                re2_light(0, [0; 3], [0; 3], 0, 1),
+            ],
+        };
+        let lit = room.latched([-8362, -8923, -25842]);
+        let source = |dir, colour| EntityLightSource {
+            dir,
+            color: [colour; 3],
+        };
+        assert_eq!(
+            lit.sources,
+            [
+                source([3846, 1338, -439], 69),
+                source([3909, 1204, 204], 28),
+                source([-1198, 1278, -3702], 0),
+            ]
+        );
+        assert_eq!(lit.unit(), 1.0);
+
+        let sun = Lighting {
+            ambient: [0; 3],
+            lights: [re2_light(1, [1000, 2000, -3000], [200, 90, 255], 0, 2); 3],
+        };
+        let [first, ..] = sun.latched([5, 6, 7]).sources;
+        // 4096 / sqrt(14) is 1094.7: the gain doubles what is left of it.
+        assert_eq!(first.dir, [2188, -4378, -6568]);
+        assert_eq!(first.color, [200, 90, 255]);
+    }
+
+    /// `MulMatrix0(llMatrix, Workm)` for room 200's object 5, turned 576, as
+    /// the original left `Marni`'s light matrix: its nine sums are floored on
+    /// its own signs.
+    #[test]
+    fn an_re2_light_row_is_floored_once_on_the_originals_signs() {
+        let turn = crate::player2::Matrix {
+            m: crate::player2::rot_matrix([0, 576, 0]),
+            t: [0; 3],
+        }
+        .drawn();
+        let of = |[x, y, z]: [i32; 3]| [-x, y, -z];
+        for (stored, row) in [
+            ([-1308, -184, -3877], [2167, -184, -3471]),
+            ([-2383, -334, 3314], [-4074, -334, 260]),
+            ([3835, 1425, -195], [2583, 1425, 2840]),
+            ([-888, -125, -3996], [2525, -125, -3221]),
+            ([-2636, -126, -3132], [748, -126, -4025]),
+        ] {
+            assert_eq!(re2_light_row(of(stored), &turn.r), of(row));
+        }
+    }
+
+    /// Marni keeps a corner's lit channel as a byte, and its product with the
+    /// part's colour as another; an RE1 room's stays whole.
+    #[test]
+    fn an_re2_corners_shade_is_truncated_twice() {
+        let mesh = mesh_at(1000, false);
+        let shade = |re2: bool| {
+            let lighting = Lighting {
+                ambient: [1000, 1000, 1000],
+                lights: [Light {
+                    re2_gain: re2.then_some(1),
+                    ..Light::default()
+                }; 3],
+            };
+            let mut triangles = Vec::new();
+            let mut light = lighting.latched([0; 3]);
+            light.ambient = [100.7; 3];
+            collect_triangles(
+                &mesh.objects[0],
+                &identity(),
+                &straight_camera(),
+                Some(&lighting),
+                Some(light),
+                false,
+                0,
+                [200; 3],
+                None,
+                None,
+                false,
+                &mut triangles,
+            );
+            triangles[0].raster[0].shade[0]
+        };
+        assert_eq!(shade(true), 78.0 / 255.0);
+        assert_eq!(shade(false), (100.7 * 200.0 / 255.0 / 255.0) as f32);
+    }
+
+    /// `Mirror_trans` lights the reflection from where the first draw has just
+    /// put part 0, not from where the draw before left it.
+    #[test]
+    fn an_re2_reflection_is_lit_from_this_draws_part_0() {
+        let mesh = mesh_at(1000, false);
+        let texture = solid_texture([0; 4]);
+        let mut joint = identity();
+        joint.t = [7, 8, 9];
+        let joints = [joint];
+        let mesh = EntityMesh {
+            mesh: &mesh,
+            texture: &texture,
+            joints: &joints,
+            tint: [255; 3],
+            blend_weight: None,
+            joint_blend: false,
+            hidden_joints: 0,
+            light_pos: Some([1, 2, 3]),
+            per_joint_light: false,
+            complex_object: None,
+            view_z_shift: 0,
+            light_rotation: None,
+            fixed_light: None,
+            joint_colours: NO_JOINT_COLOURS,
+            hd_name: None,
+            marni: None,
+            nearest: false,
+        };
+        let shown = [1];
+        let moved = Default::default();
+        let of = |shows| MirrorPass {
+            camera: straight_camera(),
+            shows,
+        };
+        let parts = of(MirrorShows::Parts {
+            shown: &shown,
+            moved: &moved,
+        });
+        assert_eq!(parts.seen(0, &mesh).light_pos, Some([7, 8, 9]));
+        let joints = of(MirrorShows::Joints(MirrorSpan {
+            axis_x: true,
+            plane: 0,
+            extent_min: 0,
+            extent_max: 0,
+            camera_pos: [0; 3],
+        }));
+        assert_eq!(joints.seen(0, &mesh).light_pos, Some([1, 2, 3]));
     }
 
     #[test]

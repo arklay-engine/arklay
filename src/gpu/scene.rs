@@ -429,9 +429,7 @@ pub fn draw_uniforms(
         projection,
         ambient: [ambient[0], ambient[1], ambient[2], complex],
         light_colour: light.sources.map(|source| {
-            let colour = source
-                .color
-                .map(|channel| f32::from(channel) * 255.0 / 128.0);
+            let colour = (source.color).map(|channel| f32::from(channel) * light.unit());
             [colour[0], colour[1], colour[2], 0.0]
         }),
         tint: [

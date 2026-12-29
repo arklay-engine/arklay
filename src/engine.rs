@@ -24764,9 +24764,7 @@ fn apply_re2_cut_edit(
                     }
                     LightChange::Radius(radius) => light.radius = radius,
                     LightChange::Point => light.kind = 0,
-                    LightChange::Color(color) => {
-                        light.color = color.map(crate::rdt2::light_colour);
-                    }
+                    LightChange::Color(color) => light.color = color,
                 }
             }
         }
@@ -28109,9 +28107,12 @@ fn render_frame_on(
         if let Some(mirrored) = &mut mirrored {
             tween.joints(tween::Key::Mirrored(tween_slot, character.model), mirrored);
         }
-        // `Joint_trans2` lights from its first part, not its feet.
+        // `Joint_trans2` lights from its first part, not its feet, and as
+        // the draw before left it.
         npc_lights.push((
-            joints.first().map_or(character.body.pos, |root| root.t),
+            (character.work.lit_at)
+                .or(joints.first().map(|root| root.t))
+                .unwrap_or(character.body.pos),
             false,
         ));
         if let Some(tongue) = re2_tongue(character, &model, &joints).filter(|_| in_view) {
@@ -28692,11 +28693,12 @@ fn render_frame_on(
         });
     }
     // RE2's `Joint_trans2` lights the player from its first part (the hips),
-    // as it does every character; RE1 latches at the entity's position.
+    // as it does every character, where the draw before left it; RE1 latches
+    // at the entity's position.
     let player_light_pos = match &player_joints {
-        Some(joints) if game.is_re2_room => {
-            joints.first().map_or(game.entities[0].pos, |root| root.t)
-        }
+        Some(joints) if game.is_re2_room => (game.re2.player.lit_at)
+            .or(joints.first().map(|root| root.t))
+            .unwrap_or(game.entities[0].pos),
         _ => game.entities[0].pos,
     };
     let player_skin = match (assets, &player_joints) {
@@ -59531,7 +59533,7 @@ end
         assert_eq!(room.cuts[0].light, Some(light));
         light.lights[2] = crate::state::Light {
             pos: [0, -5, 0],
-            color: [0x80, 0, 0],
+            color: [0xFF, 0, 0],
             kind: 0,
             radius: 7000,
             ..light.lights[2]

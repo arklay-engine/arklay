@@ -346,6 +346,7 @@ impl ExModel {
         crate::render::EntityLight {
             ambient: [f64::from(AMBIENT); 3],
             sources: [source, dark, dark],
+            full: 0xFF,
         }
     }
 

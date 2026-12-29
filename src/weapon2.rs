@@ -2173,7 +2173,7 @@ fn outer_product0(a: [i32; 3], b: [i32; 3]) -> [i32; 3] {
 }
 
 /// `VectorNormal`, which works in floating point and truncates.
-fn vector_normal(v: [i32; 3]) -> [i32; 3] {
+pub(crate) fn vector_normal(v: [i32; 3]) -> [i32; 3] {
     let square: f64 = v
         .iter()
         .map(|&axis| f64::from(axis) * f64::from(axis))
