@@ -358,7 +358,7 @@ pub fn reorganize(decoded: &[u8]) -> Result<Vec<u16>> {
 
 /// Widen a 15-bit `0BBBBBGGGGGRRRRR` texel to 8-bit channels by bit
 /// replication.
-fn widen(texel: u16) -> [u8; 3] {
+pub(crate) fn widen(texel: u16) -> [u8; 3] {
     let channel = |value: u16| {
         let value = (value & 0x1F) as u8;
         (value << 3) | (value >> 2)

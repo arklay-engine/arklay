@@ -1517,7 +1517,7 @@ fn copy_backgrounds(
             .and_then(|decoded| {
                 let background = bmp::encode_to_vec(&adt::frame_image(&decoded)?)?;
                 let mask = adt::mask_page(&decoded).filter(|_| wants_mask).map(|tim| {
-                    tim::decode_8bpp(tim)
+                    tim::decode_8bpp_widened(tim, tim::Widen::Repeated)
                         .and_then(|page| bmp::encode_texture8_to_vec(&page))
                         .map_err(|error| format!("{error:#}"))
                 });

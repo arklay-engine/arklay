@@ -136,6 +136,9 @@ pub enum Widen {
     /// paletted textures of RE2's PC version, its room objects, doors and
     /// binders.
     Seven,
+    /// `v << 3 | v >> 2`, the high bits again: a room's mask page, as the
+    /// background it is cut from ([`crate::adt::frame_image`]).
+    Repeated,
 }
 
 impl Widen {
@@ -144,6 +147,7 @@ impl Widen {
             Self::Scaled => (level * 255 / 31) as u8,
             Self::Seven if level == 0 => 0,
             Self::Seven => (level * 8 + 7) as u8,
+            Self::Repeated => (level << 3 | level >> 2) as u8,
         }
     }
 }
@@ -670,6 +674,28 @@ mod tests {
         let candidates = crate::hires::page_candidates(&scaled, 0);
         assert!(!candidates.is_empty());
         assert_eq!(crate::hires::page_candidates(&seven, 0), candidates);
+    }
+
+    /// A mask is drawn over the background it is cut from, so its levels are
+    /// the background's to the bit.
+    #[test]
+    fn a_mask_pages_levels_are_its_backgrounds() {
+        let palette: Vec<u16> = (0..32).map(|level| pixel(level, 31 - level, 0)).collect();
+        let indices: Vec<u8> = (0..32).collect();
+        let data = tim_8bpp(32, 1, &palette, 32, 1, &indices);
+
+        let page = decode_8bpp_widened(&data, Widen::Repeated).unwrap();
+
+        let level = |level: u16| crate::adt::widen(level)[0];
+        for (entry, colour) in (0..32).zip(&page.palettes) {
+            assert_eq!(*colour, [level(entry), level(31 - entry), 0, 255]);
+        }
+        assert_eq!(page.palettes[4], [33, 222, 0, 255]);
+        // An HD replacement is found by the five bits, as before.
+        let candidates = crate::hires::page_candidates(&page, 0);
+        assert!(!candidates.is_empty());
+        let scaled = decode_8bpp(&data).unwrap();
+        assert_eq!(crate::hires::page_candidates(&scaled, 0), candidates);
     }
 
     #[test]
