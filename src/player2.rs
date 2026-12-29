@@ -1151,6 +1151,10 @@ pub struct Neck {
     /// `Sce_em_set` leaves there: no room is known to have it looked at so
     /// soon.
     pub workm: Option<[i32; 3]>,
+    /// Where the last frame's draw left the player's [`Self::position`]. A
+    /// part that isn't drawn keeps its `Workm`: a head bitten off stays there
+    /// for whoever looks at it, though the body is dragged on.
+    pub drawn_at: Option<[i32; 3]>,
     /// `+0x1B8`: whose head, in [`Necks`], `Pl_neck` has it look at. `None` is
     /// its own, so it follows its pose.
     pub target: Option<usize>,
@@ -1778,6 +1782,19 @@ impl Work {
         let pose = &self.parts_pose;
         self.parts = pose.compose_drawn(&[], self.hidden_parts, &self.parts);
         self.parts_hidden = self.hidden_parts;
+    }
+
+    /// The player's neck joint as this frame's draw leaves it.
+    pub fn draw_neck(&mut self) {
+        self.keep_hidden_neck();
+        self.neck.drawn_at = self.neck.position;
+    }
+
+    /// The head's part isn't drawn: its joint is where it last was.
+    fn keep_hidden_neck(&mut self) {
+        if self.hidden_parts & (1 << NECK_JOINT) != 0 && self.neck.drawn_at.is_some() {
+            self.neck.position = self.neck.drawn_at;
+        }
     }
 
     /// The root of `Joint_trans2`: `Cdir_y`, on the surface it walks on.
@@ -2888,6 +2905,11 @@ pub fn swing_player_hair(work: &mut Work, angle: u16, hair: Option<Hair>) {
         {
             *world = Some(posed);
             parent = Some(posed);
+            // Her neck joint's place is that part's `Workm`.
+            if part == NECK_JOINT {
+                work.neck.position = Some(posed.t);
+                work.neck.drawn_at = work.neck.position;
+            }
         } else if work.hung.is_some_and(|hung| usize::from(hung.part) == part) {
             // The draw, which comes after, puts the head back on its claw.
             parent = Some(posed);
@@ -4362,6 +4384,7 @@ impl Mover<'_, '_> {
         if let Some(position) = self.drawn_neck() {
             self.work.neck.position = Some(position);
         }
+        self.work.keep_hidden_neck();
         self.work.drawn_turn = Some(self.work.body_rotation(self.player.angle));
     }
 
@@ -11969,6 +11992,25 @@ mod tests {
             mover.work.neck.position,
             Some([before[0] + 18 - 100, before[1], before[2] - 14 - 100])
         );
+
+        // Drawn there, then bitten off: `Joint_trans2` passes the part over,
+        // and the joint stays, wherever the body goes on its next moves.
+        let drawn = mover.work.neck.position;
+        mover.work.draw_neck();
+        mover.player.pos[0] += 50;
+        mover.place_neck();
+        assert_ne!(mover.work.neck.position, drawn);
+        mover.work.hidden_parts |= 1 << NECK_JOINT;
+        mover.work.draw_neck();
+        assert_eq!(mover.work.neck.position, drawn, "hidden after its move");
+        mover.player.pos[0] += 50;
+        mover.rot_neck_em(None, None);
+        mover.place_neck();
+        assert_eq!(mover.work.neck.position, drawn);
+        // Shown again it is with the body.
+        mover.work.hidden_parts = 0;
+        mover.place_neck();
+        assert_ne!(mover.work.neck.position, drawn);
     }
 
     /// `Game_loop`'s `Ground` of the player takes the top of an object under
@@ -18597,11 +18639,17 @@ mod tests {
         work.parts_pose.place(rot_matrix([0; 3]), [0; 3]);
         work.compose_parts();
         work.hidden_parts = 1 << 8;
+        let drawn = Some([0, -1500, 0]);
+        work.neck.drawn_at = drawn;
+        work.neck.position = Some([100, -1500, 0]);
         move_parts(&mut work, [100, 0, 0], 0);
+        work.draw_neck();
         swing_player_hair(&mut work, 0, None);
         assert_eq!(work.parts[8].unwrap().t, [0, -1500, 0], "Leon's");
+        assert_eq!(work.neck.position, drawn);
         swing_player_hair(&mut work, 0, Some(Hair::Ponytail));
         assert_eq!(work.parts[8].unwrap().t, [100, -1500, 0], "Claire's");
+        assert_eq!(work.neck.position, Some([100, -1500, 0]));
         // The next draw leaves it there until the hair swings again.
         move_parts(&mut work, [150, 0, 0], 0);
         assert_eq!(work.parts[8].unwrap().t, [100, -1500, 0]);

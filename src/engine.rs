@@ -27413,6 +27413,7 @@ fn re2_draw_room(context: &mut RoomContext<'_>, screen: bool) {
         context.game.om_trans_blown_up(context.room);
     }
     crate::character2::keep_old_boxes(context.game, context.player.pos);
+    context.game.re2.player.draw_neck();
     swing_player_hair(context.game, context.player, screen);
 }
 
