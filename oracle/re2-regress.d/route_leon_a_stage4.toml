@@ -138,7 +138,7 @@ ignore = [
     [180340, 181233, "zd"], [180340, 180341, "zm3"], [180340, 180341, "zm4"], [180340, 180341, "zm5"],
     [180340, 180341, "zm6"], [180340, 180341, "zm7"], [180340, 180341, "zm8"],
     [180340, 181233, "spe"],
-    # 30B, while the player is Ada: Leon's wall turn, its count and the wait count (`+0x220`, `+0x224`, `+0x22A`), which nothing
+    # 30B, while the player is Ada: Leon's wall turn, its count and the touch count (`+0x220`, `+0x224`, `+0x223`), which nothing
     # sets there: they keep one value from his placing to the end of the visit, where arklay has 0
     [75835, 77688, "spl[5,6,7]"],
     # 611: `se_on` on slot 3, which no enemy of the room has filled ("Sound effects")
