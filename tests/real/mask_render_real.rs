@@ -80,6 +80,7 @@ fn player_triangle(camera: &Camera, corners: [(f64, f64); 3], depth: f64) -> Tmd
         .collect();
     Tmd {
         objects: vec![TmdObject {
+            eighths: Vec::new(),
             vertices,
             normals: vec![[0, 0, 4096]],
             prims: vec![TmdPrim {

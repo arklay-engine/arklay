@@ -1103,11 +1103,12 @@ pub(super) const RE2_OBJECT_SLOTS: u8 = 32;
 /// `0x31`), whose colours `GetPaletteColor` (`0x413730`) widens so. The
 /// characters' `Pl_load_texture` copies the page to a 16-bit surface first.
 ///
-/// `ObjTexture_set_tmd` (`0x43D190`) has rooms 201's object 0 and 30C's
-/// object 1 split as a door's parts are.
+/// `ObjTexture_set_tmd` (`0x43D190`) has room 301's object 0 and 40C's
+/// object 1 split as a door's parts are (its `0x201` and `0x30C` count the
+/// stage from 0).
 pub(super) fn re2_object(id: RoomId, slot: usize, tim: &[u8], md1: &[u8]) -> Result<ObjectAsset> {
     let mut model = crate::emd2::parse_md1(md1)?;
-    if matches!((id.re2_stage(), id.room, slot), (2, 0x01, 0) | (3, 0x0C, 1)) {
+    if matches!((id.re2_stage(), id.room, slot), (3, 0x01, 0) | (4, 0x0C, 1)) {
         for object in &mut model.objects {
             *object = object.split_triangles();
         }
