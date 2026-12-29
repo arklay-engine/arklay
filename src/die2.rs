@@ -9,6 +9,7 @@
 //! (`Die_blood_move_main`, [`DieText::blood`]) under the text.
 
 use crate::player2::{rcos, rsin};
+use crate::render::Camera;
 use crate::scd2::host::FG_SYSTEM_TIME_UP;
 use crate::scd2::host::Re2State;
 use crate::state::Image;
@@ -808,6 +809,7 @@ const CELLS: usize = GRID - 1;
 /// `Die_spr_move`'s view of the mesh: `Set_view` from `DWORD_ARRAY_00525e5c` to
 /// `DWORD_ARRAY_00525e68`, straight down, and `SetGeomScreen`.
 const EYE: [i32; 3] = [240, 1008, 88];
+const LOOK_AT: [i32; 3] = [240, -792, 88];
 const FOCAL: i32 = 0xD0;
 /// The vertex colours `Die_spr_move_init` starts with, of which only the first
 /// channel ever changes.
@@ -1128,12 +1130,16 @@ impl DieText {
 }
 
 /// `Die_spr_move`'s projection of a mesh point `(x, y, z)`, `y` its depth:
-/// a whole pixel of the PlayStation's screen, which Marni doubles onto its
-/// display ([`SCREEN`]).
-fn project([x, y, z]: [i32; 3]) -> [i32; 2] {
-    let depth = EYE[1] - y;
-    let scale = |at: i32| at * FOCAL / depth.max(1);
-    [160 + scale(x - EYE[0]), 120 + scale(z - EYE[2])].map(|at| at * 2)
+/// `RotTransPers`' whole pixel of the PlayStation's screen, which Marni doubles
+/// onto its display ([`SCREEN`]).
+fn project(point: [i32; 3]) -> [i32; 2] {
+    static VIEW: std::sync::LazyLock<(Camera, crate::player2::Matrix)> =
+        std::sync::LazyLock::new(|| {
+            let camera = Camera::from_re2_view(EYE, LOOK_AT, FOCAL);
+            (camera, camera.set_view())
+        });
+    let (camera, view) = &*VIEW;
+    camera.rot_trans_pers(view, point).0.map(|at| at * 2)
 }
 
 /// `Die_blood_move_main`'s count past which it draws nothing more.
@@ -1475,6 +1481,18 @@ mod tests {
         assert_eq!(images[0].rgba[at(1, 1)], 0x80);
         assert_eq!(images[1].rgba[at(1, 1)], 0x40);
         assert_eq!(images[1].rgba[at(4, 4) + 3], 0);
+    }
+
+    /// `RotTransPers` cuts to a whole pixel with the centre added, so what is
+    /// left of it or above it goes down, not towards it.
+    #[test]
+    fn the_texts_points_round_down_on_either_side_of_the_centre() {
+        // 408 away, where a unit is 208 / 408 of a pixel. `Set_view`'s coarse
+        // length (1796 for 1800) puts the eye itself a unit above the centre.
+        let at = |x, z| project([EYE[0] + x, EYE[1] - 408, EYE[2] + z]);
+        assert_eq!(at(0, 0), [320, 238]);
+        assert_eq!(at(3, 3), [322, 242]);
+        assert_eq!(at(-3, -3), [316, 234]);
     }
 
     /// A strip's last column and row are the next one's, or nobody's: its
