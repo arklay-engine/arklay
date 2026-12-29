@@ -393,6 +393,8 @@ pub fn set_room_change(game: &mut GameState) -> bool {
     game.re2.player.part_rgb = [crate::player2::DEFAULT_PART_RGB; 32];
     game.re2.player.tofu_poison = 0;
     game.re2.player.hair = Default::default();
+    let loaded = game.re2_weapon().loaded;
+    game.re2.player.player_set(loaded);
     let life = if matches!(next, ADA | SHERRY) {
         let player = &mut game.re2.player;
         let stash = &mut game.re2.pl_stash;
@@ -605,7 +607,12 @@ mod tests {
         game.re2.player.kage_at = [-24756, -7000, -26045];
         game.re2.player.part_rgb[0] = 0x20_2080;
         game.re2.player.tofu_poison = 0x10;
+        game.re2.player.near_death = true;
+        game.re2.player.status_flg = 0x8002;
         assert!(set_room_change(&mut game));
+        // `Status_flg` starts over, with a magazine in Ada's loaded gun.
+        assert!(!game.re2.player.near_death);
+        assert_eq!(game.re2.player.status_flg, 1);
         // Nor has it the last one's colour.
         assert_eq!(
             game.re2.player.part_rgb[0],

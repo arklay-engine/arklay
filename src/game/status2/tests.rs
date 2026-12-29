@@ -197,6 +197,22 @@ fn a_cure_leaves_the_poisons_timer() {
     }
 }
 
+/// `0x4F8842`: what USE heals or cures gives the near-death reprieve back,
+/// as the panel ends and not before.
+#[test]
+fn a_heal_forgives_the_next_blow_under_0_again() {
+    for item in [0x26, 0x28, 0x23] {
+        let mut start = game(&[(0x02, 18), (0x01, 1), (item, 1), (0x27, 1)]);
+        start.entities[0].health = 0;
+        start.re2.player.near_death = true;
+        let mut run = Run::new(start, 399);
+        run.until(441, &[(400, DOWN), (420, CONFIRM), (440, CONFIRM)]);
+        assert!(run.game.re2.player.near_death, "item {item:#x}");
+        run.until(500, &[]);
+        assert!(!run.game.re2.player.near_death, "item {item:#x}");
+    }
+}
+
 /// USE of a key item reads `fg_use` (bank 10), not `fg_system`, and gives
 /// the scripts the item in variable 2.
 #[test]

@@ -1615,12 +1615,22 @@ impl Work {
         self.status_flg &= !STATUS_ON_OBJECT;
     }
 
-    /// `Player_set`: the magazine is gone, and the next reload drops one if
-    /// there's a round in the gun.
-    pub(crate) fn enter_room(&mut self, loaded: bool) {
-        self.status_flg = if loaded { STATUS_MAGAZINE } else { 0 };
-        self.magazine = None;
-        self.on_object = None;
+    /// `Player_set` (`0x4D93A0`), a start's, a load's and a change of
+    /// character's: `Status_flg` starts over, the near-death reprieve with
+    /// it, and the next reload drops a magazine if there's a round in the
+    /// gun.
+    pub(crate) fn player_set(&mut self, loaded: bool) {
+        self.status_flg = 0;
+        self.near_death = false;
+        if loaded {
+            self.fit_magazine();
+        }
+    }
+
+    /// The gun has a magazine for the next reload to drop: `Player_set` with
+    /// a round in it, and `St_exit` (`0x501FD1`) with a count in the held slot.
+    pub(crate) fn fit_magazine(&mut self) {
+        self.status_flg |= STATUS_MAGAZINE;
     }
 
     /// The move's `Rnd` draws the tick's owner makes after it, in
@@ -1984,6 +1994,12 @@ impl Work {
             atd: self.atd,
             // Nor does it write `Timer0` to `Timer2`.
             timers: self.timers,
+            // `Set_room` clears only `Om_move`'s bits of `Status_flg`
+            // (`0x4DE961`): the magazine, the aim's last tilt, the tick a
+            // hit's end forgives and the near-death reprieve go through the
+            // door ([`Work::player_set`]).
+            status_flg: self.status_flg & !STATUS_ON_OBJECT,
+            near_death: self.near_death,
             // The weapon's barrel stays as it is: only `Pl_weapon_ch` sets it
             // up again ([`Work::weapon_ch`]). A magazine that fell stays too,
             // but has come to rest before the aim that let it go can end.
@@ -17312,14 +17328,23 @@ mod tests {
         assert_eq!(rnd, start);
     }
 
+    /// `Set_room` clears `Status_flg`'s `0x0600` alone; `Player_set` starts
+    /// the word over, by the rounds in the gun.
     #[test]
-    fn a_new_room_takes_the_magazine_and_arms_the_next_by_the_gun() {
+    fn a_door_keeps_the_status_word_and_player_set_starts_it_over() {
         let mut work = dropped(-1000, 1);
-        work.enter_room(true);
+        let kept = TILT_DOWN | STATUS_MAGAZINE | STATUS_RECOVERED;
+        work.status_flg = kept | STATUS_ON_OBJECT;
+        work.near_death = true;
+        let mut work = work.entering_room();
         assert_eq!(work.magazine, None);
-        assert_eq!(work.status_flg, STATUS_MAGAZINE);
-        work.enter_room(false);
+        assert_eq!((work.status_flg, work.near_death), (kept, true));
+        work.player_set(true);
+        assert_eq!((work.status_flg, work.near_death), (STATUS_MAGAZINE, false));
+        work.player_set(false);
         assert_eq!(work.status_flg, 0);
+        work.fit_magazine();
+        assert_eq!(work.status_flg, STATUS_MAGAZINE);
     }
 
     #[test]

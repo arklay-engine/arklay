@@ -1,0 +1,13 @@
+# room 118 with 15 life (oracle/re2-regress.d/status_word.toml): the first bite is forgiven, then the green herb from slot 2,
+# and the zombies again, the pad left alone
+430 start
+434
+466 down
+470
+486 confirm
+490
+506 confirm
+510
+626 start
+630
+2000
