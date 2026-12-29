@@ -2974,13 +2974,11 @@ pub(crate) fn warp_parts(work: &mut Work, pos: [i32; 3]) {
 pub(crate) const PENDANT_PART: usize = crate::hair2::FIRST_PART;
 
 /// `Pl_init`: Ada wears her pendant once `fg_scenario`'s 0x50 is up, which
-/// room 30B's scene raises in scenario B.
+/// room 30B's scene raises in scenario B. Nobody else's part there is a pendant.
 pub(crate) fn wear_pendant(re2: &mut crate::scd2::host::Re2State) {
-    if re2.pl_id != crate::game::pl_change2::ADA {
-        return;
-    }
     let bit = 1 << PENDANT_PART;
-    if re2.flag(crate::scd2::host::SCENARIO_BANK, 0x50) {
+    let ada = re2.pl_id == crate::game::pl_change2::ADA;
+    if !ada || re2.flag(crate::scd2::host::SCENARIO_BANK, 0x50) {
         re2.player.hidden_parts &= !bit;
     } else {
         re2.player.hidden_parts |= bit;
@@ -18243,8 +18241,9 @@ mod tests {
         re2.set_flag(crate::scd2::host::SCENARIO_BANK, 0x50, 1);
         wear_pendant(&mut re2);
         assert_eq!(re2.player.hidden_parts, 0);
-        re2.pl_id = 1;
         re2.set_flag(crate::scd2::host::SCENARIO_BANK, 0x50, 0);
+        wear_pendant(&mut re2);
+        re2.pl_id = 1;
         wear_pendant(&mut re2);
         assert_eq!(re2.player.hidden_parts, 0);
     }

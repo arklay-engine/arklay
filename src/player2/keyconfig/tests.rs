@@ -840,15 +840,12 @@ fn a_model_from_play_wears_adas_pendant() {
         model.joints(assets).len()
     };
     let (bare, worn) = (crate::hair2::FIRST_PART, super::super::PENDANT_PART + 1);
-    let meshes = |count: usize| crate::model::Tmd {
-        objects: vec![Default::default(); count],
-    };
-    std::sync::Arc::make_mut(&mut assets.body).mesh = meshes(worn);
+    assets.own_meshes = worn;
     assert_eq!(joints(&assets, 0xE, &re2), worn);
     assert_eq!(joints(&assets, 0, &re2), bare, "Leon");
     re2.player.hidden_parts = 1 << super::super::PENDANT_PART;
     assert_eq!(joints(&assets, 0xE, &re2), bare, "not worn");
     re2.player.hidden_parts = 0;
-    std::sync::Arc::make_mut(&mut assets.body).mesh = meshes(bare);
+    assets.own_meshes = bare;
     assert_eq!(joints(&assets, 0xE, &re2), bare, "a model without one");
 }

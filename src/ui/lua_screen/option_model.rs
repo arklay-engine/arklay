@@ -194,6 +194,12 @@ fn parse(op: &str, args: &[mlua::Value]) -> mlua::Result<Op> {
     }
 }
 
+/// Whether the page's Leon has blood on his shirt: `pPl`'s from play, never the
+/// title's.
+fn bloodied(game: Option<&crate::game::GameState>, from_play: bool) -> bool {
+    from_play && game.is_some_and(|game| game.re2.bloodied)
+}
+
 /// The statics a screen kept, if it kept them.
 fn kept(statics: Option<&ScreenStatics>, entry: &str) -> Option<Statics> {
     let statics = statics?;
@@ -241,8 +247,7 @@ pub(super) fn add_methods<'a, M: UserDataMethods<Api<'a>>>(methods: &mut M) {
                 let assets = match assets {
                     Some(assets) => Ok(assets),
                     None => {
-                        let play = cx.game.filter(|_| page.from_play);
-                        let bloodied = play.is_some_and(|game| game.re2.bloodied);
+                        let bloodied = bloodied(cx.game, page.from_play);
                         PageAssets::load(cx.pack, (id, bloodied), weapon, disc)
                     }
                 };
@@ -375,7 +380,7 @@ pub(super) fn views() -> (Camera, Camera, Camera) {
 /// this draw's, unreflected, since only its view is mirrored. `background` is where the screen
 /// drew the room's picture, for the patch; `redraw` draws the frame's
 /// rect of it again where the frame keeps no pixels (the GPU's). The extra
-/// parts of the characters other than Claire and Sherry aren't drawn.
+/// parts drawn are Claire's and Sherry's hair and Ada's pendant.
 fn draw(
     framebuffer: &mut Framebuffer,
     model: &mut PageModel,
@@ -687,6 +692,16 @@ mod tests {
         let [red, green, blue] = mirror.into_iter().next().unwrap();
         assert_eq!([green, blue], [koo(79, 164); 2]);
         assert!((koo(79, 164)..=koo(83, 164)).contains(&red), "{red}");
+    }
+
+    #[test]
+    fn only_a_page_from_play_has_the_bloodied_shirt() {
+        let mut game = crate::game::GameState::default();
+        assert!(!bloodied(Some(&game), true));
+        game.re2.bloodied = true;
+        assert!(bloodied(Some(&game), true));
+        assert!(!bloodied(Some(&game), false), "the title's");
+        assert!(!bloodied(None, true));
     }
 
     /// Each pass's lights are latched at the root the pass before it left:

@@ -128,6 +128,8 @@ impl Statics {
 pub struct PageAssets {
     pub body: std::sync::Arc<crate::model::Emd>,
     pub weapon: crate::model::Emw,
+    /// The body's own meshes, before the weapon's parts.
+    own_meshes: usize,
     room: RoomState,
 }
 
@@ -158,11 +160,15 @@ impl PageAssets {
         if bloodied {
             crate::game::pl_change2::bloody(&mut body);
         }
-        Ok(Self::new(body, weapon))
+        Ok(Self {
+            own_meshes: pld.mesh.objects.len(),
+            ..Self::new(body, weapon)
+        })
     }
 
     pub fn new(body: crate::model::Emd, weapon: crate::model::Emw) -> Self {
         Self {
+            own_meshes: body.mesh.objects.len(),
             body: std::sync::Arc::new(body),
             weapon,
             room: RoomState::default(),
@@ -453,7 +459,7 @@ impl PageModel {
             .collect();
         if joints.len() == crate::hair2::FIRST_PART {
             joints.extend(self.work.hair.worlds());
-            if self.pendant && assets.body.mesh.objects.len() > super::PENDANT_PART {
+            if self.pendant && assets.own_meshes > super::PENDANT_PART {
                 crate::hair2::hang_pendant(&mut joints, super::PENDANT_PART);
             }
         }

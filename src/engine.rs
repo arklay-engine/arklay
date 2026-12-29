@@ -27819,8 +27819,8 @@ fn render_frame_on(
             joints.extend(game.re2.player.hair.worlds());
             if game.re2.pl_id == crate::game::pl_change2::ADA
                 && assets.is_some_and(|assets| {
-                    let own = assets.emd.mesh.objects.len() - assets.re2_weapon_parts;
-                    own > crate::player2::PENDANT_PART
+                    let meshes = assets.emd.mesh.objects.len();
+                    meshes.saturating_sub(assets.re2_weapon_parts) > crate::player2::PENDANT_PART
                 })
             {
                 crate::hair2::hang_pendant(joints, crate::player2::PENDANT_PART);
