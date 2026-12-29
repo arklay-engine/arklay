@@ -50004,7 +50004,7 @@ off_0010:
         assert!(!mixer.bgm_channel_playing(4));
         assert_eq!(session.re2_music_closed, [true, false, true]);
         session.game.re2.sound_init = true;
-        session.game.re2.music.channels[0].volume = 50;
+        session.game.re2.music.set_channel_volume(0, 50);
         session.re2_sound_close_and_init(&pack);
         assert_eq!(session.game.re2.music.channels[0].volume, 50);
         let mixer = session.music.as_ref().unwrap();
@@ -53203,6 +53203,21 @@ off_0010:
         app.ui_music_fade = Some(5);
         app.step_ui_music_fade();
         assert_eq!(app.ui_music_fade, None);
+        // A fade gives every channel `Main_vol`, a silent one too.
+        let mut mixer = Mixer::capture();
+        for (channel, level) in [(0, SCREEN_MUSIC_LEVEL), (1, 0)] {
+            let wav = audio::Wav::from_s16(&[100; 64], 1, audio::SAMPLE_RATE);
+            mixer.load_bgm_channel(channel, wav, true);
+            mixer.set_bgm_channel_level(channel, level.into(), 1.0);
+        }
+        app.ui_music = Some(mixer);
+        app.ui_music_fade = Some(UI_MUSIC_FADE_TICKS);
+        app.step_ui_music_fade();
+        for channel in [0, 1] {
+            let mixer = app.ui_music.as_ref().unwrap();
+            let gain = mixer.bgm_channel_gain(channel);
+            assert_eq!(gain, Some(crate::se2::volume_gain(124)));
+        }
         // A screen that opens starts without the last one's fade.
         app.ui_music_fade = Some(5);
         app.open_title().unwrap();

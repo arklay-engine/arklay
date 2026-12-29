@@ -263,7 +263,7 @@ pub struct Channel {
     /// `SsStopGroup`.
     pub stop: bool,
     /// The buffer's volume as `SsSetVol` last set it: its argument, less
-    /// what room 115 took off then ([`Scale::off`]). The mixer scales it.
+    /// what room 115 took off then. The mixer scales it.
     pub volume: u16,
     /// `SsSetPan`'s argument.
     pub pan: u8,
@@ -336,7 +336,7 @@ impl Scale {
 
     /// The level a channel's `volume` is in its buffer and at `0x693B30`.
     fn level(self, index: usize, volume: u16) -> u16 {
-        volume * self.percent(index) / 100
+        (u32::from(volume) * u32::from(self.percent(index)) / 100) as u16
     }
 
     /// `SsGetVolume` of a channel's `volume`. The setting is 1 to 100 in the
@@ -416,6 +416,9 @@ pub struct Music {
     /// ([`Self::fade_out`]).
     main_fade: bool,
     main_vol: u8,
+    /// The volumes `SsSetVol` last gave the main's buffers, which it keeps
+    /// at `0x693B30` when [`Self::ss_init2`] makes them again.
+    set_volumes: [u16; 3],
     pub scale: Scale,
     deferred: Vec<Deferred>,
     pub channels: [Channel; CHANNELS],
@@ -450,6 +453,7 @@ impl Default for Music {
             lowered: false,
             main_fade: false,
             main_vol: MAIN_VOL,
+            set_volumes: [0; 3],
             scale: Scale::default(),
             deferred: Vec::new(),
             channels: Default::default(),
@@ -496,8 +500,12 @@ impl Music {
     }
 
     /// `SsSetVol` on channel `index`, in the room of now.
-    fn set_channel_volume(&mut self, index: usize, volume: u16) {
-        self.channels[index].volume = volume.saturating_sub(self.scale.off);
+    pub fn set_channel_volume(&mut self, index: usize, volume: u16) {
+        let volume = volume.saturating_sub(self.scale.off);
+        self.channels[index].volume = volume;
+        if let Some(set) = self.set_volumes.get_mut(index) {
+            *set = volume;
+        }
     }
 
     /// `SsGetVolume` of channel `index`.
@@ -606,8 +614,6 @@ impl Music {
         // `SsInit2` makes every main's and sub's buffer again from its file,
         // past `SsLoadBanks` (`0x435865`): by the speakers' mode of now,
         // whatever the main, and in the centre until a script pans it again.
-        let levels: [u16; 3] =
-            std::array::from_fn(|index| self.scale.level(index, self.channels[index].volume));
         for (index, channel) in self.channels.iter_mut().enumerate() {
             channel.mono = self.one_speaker;
             channel.cut = false;
@@ -630,8 +636,8 @@ impl Music {
             state.faded = false;
         }
         if started[0] {
-            for (index, level) in levels.into_iter().enumerate() {
-                self.set_channel_volume(index, level);
+            for (index, volume) in self.set_volumes.into_iter().enumerate() {
+                self.set_channel_volume(index, self.scale.level(index, volume));
             }
         }
         started
@@ -1538,6 +1544,16 @@ mod tests {
         assert!(music.ss_init2(true)[0]);
         assert_eq!(music.channels[0].volume, 35);
         assert_eq!(music.channels[3].volume, 127);
+        // One it doesn't start is at full volume, whatever the player then
+        // makes of theirs, and the next film's end finds its level again.
+        music.scale.percent = [1; 2];
+        assert!(!music.ss_init2(true)[0]);
+        assert_eq!(music.channels[0].volume, 12700);
+        music.scale.percent = [100; 2];
+        assert_eq!(music.read_volume(0), 127);
+        music.sequences[0].closed = true;
+        assert!(music.ss_init2(true)[0]);
+        assert_eq!(music.channels[0].volume, 20);
     }
 
     #[test]
