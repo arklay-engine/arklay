@@ -760,26 +760,25 @@ impl Default for ZoneGate {
 }
 
 impl Zone {
-    /// [`Zone::contains`] for RE2 (`Hit_ck_point4`), whose coordinates are
-    /// signed.
+    /// [`Zone::contains`] for RE2 (`Hit_ck_point4`, `0x4C4EC0`), whose
+    /// coordinates are signed.
+    ///
+    /// Its products are 32 bits and wrap, which shows in the quads that are
+    /// wide or far from the place: room 703's cut 8 has the train's door in
+    /// view by it alone.
     pub fn contains_signed(&self, x: i32, z: i32) -> bool {
-        let corner = |index: usize| {
-            [
-                i64::from(self.corners[index][0]),
-                i64::from(self.corners[index][1]),
-            ]
-        };
+        let corner = |index: usize| self.corners[index].map(i32::from);
         let [x0, z0] = corner(0);
         let [x1, z1] = corner(1);
         let [x2, z2] = corner(2);
         let [x3, z3] = corner(3);
-        let (x, z) = (i64::from(x), i64::from(z));
-        let (dx, dz) = (x - x0, z - z0);
-        if (x1 - x0) * dz > (z1 - z0) * dx || (x3 - x0) * dz < (z3 - z0) * dx {
+        let times = |a: i32, b: i32| a.wrapping_mul(b);
+        let (dx, dz) = (x.wrapping_sub(x0), z.wrapping_sub(z0));
+        if times(x1 - x0, dz) > times(z1 - z0, dx) || times(x3 - x0, dz) < times(z3 - z0, dx) {
             return false;
         }
-        let (dx, dz) = (x - x2, z - z2);
-        (x3 - x2) * dz <= (z3 - z2) * dx && (x1 - x2) * dz >= (z1 - z2) * dx
+        let (dx, dz) = (x.wrapping_sub(x2), z.wrapping_sub(z2));
+        times(x3 - x2, dz) <= times(z3 - z2, dx) && times(x1 - x2, dz) >= times(z1 - z2, dx)
     }
 
     /// Whether `(x, z)` lies inside the quad.
@@ -1300,6 +1299,35 @@ mod tests {
             corners: [[0, 0]; 4],
         };
         assert!(zero.contains_signed(-3000, 7));
+    }
+
+    /// `Hit_ck_point4`'s products wrap. Room 703's cut 8 has a corner so far
+    /// off that the train's door is in its view by that alone, and room 608's
+    /// cut 11 is so large that it loses places inside it.
+    #[test]
+    fn a_wide_views_products_wrap_as_the_originals_do() {
+        let view = |corners| Zone {
+            cam_to: 0,
+            cam_from: 0,
+            corners,
+        };
+        let train = view([
+            [32331, 32532],
+            [-32604, -5590],
+            [-7200, -8096],
+            [-5396, -32604],
+        ]);
+        assert!(train.contains_signed(-22512, -24236));
+        assert!(!train.contains_signed(-20, -23296));
+        assert!(!train.contains_signed(-21000, -26040));
+        let lab = view([
+            [-31800, -31400],
+            [-31796, 12722],
+            [16226, 15817],
+            [15925, -28908],
+        ]);
+        assert!(lab.contains_signed(0, 0));
+        assert!(!lab.contains_signed(-3000, 14000));
     }
 
     #[test]
