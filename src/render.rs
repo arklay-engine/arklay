@@ -3809,7 +3809,7 @@ impl DoorScene {
     /// rows are turned to what this frame's matrix takes to the same.
     ///
     /// The lit parts come as Marni's ordering table hands them out
-    /// ([`Self::table_slot`]): the furthest slot first, and in a slot the last
+    /// (`table_slot`): the furthest slot first, and in a slot the last
     /// part put there. It shows where see-through parts tie in depth, as the
     /// bars of a folding gate do.
     pub fn meshes<'a>(&'a self, texture: &'a Texture8) -> Vec<EntityMesh<'a>> {
