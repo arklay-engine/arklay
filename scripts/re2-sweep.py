@@ -119,7 +119,8 @@ PASSES = {
     "flag": {},
     # `sweep_<room>_<character>_<scenario>_armed_<weapon>`: the player fires at the room's enemies.
     "armed": {},
-    # `sweep_<room>_<character>_<scenario>_picture_<cut>`: the player stands in one camera's view, for its pictures.
+    # `sweep_<room>_<character>_<scenario>_picture_<cut>`: the player stands in one camera's view, for its pictures
+    # (`_picture_<cut>_quiet`: with the flag that stops the room's opening scene).
     "picture": {},
     # `sweep_<room>_<character>_<scenario>_play_<seed>`: a player who goes after things (scripts/re2_play.py).
     "play": {},
@@ -170,6 +171,22 @@ WEAPONS = {
     "claire": (("handgun", 0x03, 0x14, 15), ("bowgun", 0x0C, 0x1D, 30), ("grenade", 0x09, 0x18, 30)),
 }
 ARMED_TICKS = OFFSET + 600
+# The rooms whose opening scene takes the picture pass's views: by room and character, the camera the scene shows
+# on them and the flag that keeps it from starting (from the flag pass's references).
+PICTURE_SCENES = {
+    ("101", "claire"): (5, (4, 26)),
+    ("101", "leon"): (5, (4, 26)),
+    ("200", "claire"): (11, (4, 6)),
+    ("200", "leon"): (11, (4, 6)),
+    ("204", "leon"): (6, (4, 85)),
+    ("300", "claire"): (5, (3, 5)),
+    ("404", "leon"): (2, (4, 62)),
+    ("408", "claire"): (10, (4, 31)),
+    ("607", "claire"): (1, (4, 130)),
+    ("607", "leon"): (4, (4, 130)),
+    ("703", "claire"): (1, (4, 141)),
+    ("703", "leon"): (0, (4, 141)),
+}
 # The picture pass: a run's length and the stride of its pictures (ticks 352 and 368).
 PICTURE_TICKS = OFFSET + 26
 PICTURE_STRIDE = 16
@@ -1373,7 +1390,8 @@ def picture_runs(rooms: Rooms, survey: dict, scenario: str, stage: str, entries:
     walk reaches, a short run with the player there. Of the places the camera's own zones keep, one that another
     camera's zones hand to it, else one in the camera's own quad (its first record, which no code of the game's
     tests), clear of the areas that fire on their own, with the whole body in the picture, near its middle and at a
-    middling distance. A room that looks as it does in `other`'s files (the character before) has none."""
+    middling distance. A room that looks as it does in `other`'s files (the character before) has none. Where the
+    room's opening scene would take the view (`PICTURE_SCENES`), the run raises the flag that stops it."""
     character = rooms.character
     runs = []
     for room in sorted(room for room in scenario_rooms(rooms, scenario) if room[0] == stage):
@@ -1445,9 +1463,16 @@ def picture_runs(rooms: Rooms, survey: dict, scenario: str, stage: str, entries:
             if strange:
                 how += ", which no zone leads to" + " from here" * (cut in led) + ", outside its own quad" * (strange == 2)
             how += ", in an area that fires on its own" * (poor >= 2) + ", the body partly out of the picture" * hidden
+            shown, flag = PICTURE_SCENES.get((room, character), (cut, None))
+            quiet = shown != cut
+            how += f"; flag {flag[0]}:{flag[1]} raised" if quiet else ""
             entry = {"pos": [x, y, z], "angle": turn, "cut": cut, "how": how}
-            runs.append(make_run(room, character, scenario, "picture", entry, f"{cut:02d}",
-                                 {"ticks": PICTURE_TICKS, "frames": [OFFSET, PICTURE_TICKS - 1], "frame_stride": PICTURE_STRIDE}))
+            run = make_run(room, character, scenario, "picture", entry, f"{cut:02d}" + "_quiet" * quiet,
+                           {"ticks": PICTURE_TICKS, "frames": [OFFSET, PICTURE_TICKS - 1], "frame_stride": PICTURE_STRIDE})
+            if quiet:
+                run["setup"].setdefault("flags", []).append(list(flag))
+                run["record"] += f" --flag {flag[0]}:{flag[1]}"
+            runs.append(run)
     return runs
 
 
@@ -2875,7 +2900,8 @@ def merge(args) -> int:
 
 def picture_places() -> list:
     """What the picture pass makes of a made-up room, for the self-test: each run's place and `entry`, then how many
-    runs Claire has with the same file and with another model in it. The room is a floor of 7,200 by 4,800 with three
+    runs Claire has with the same file and with another model in it, then what a scene that shows camera 1 makes of
+    Leon's names and `record`s. The room is a floor of 7,200 by 4,800 with three
     cameras 6,000 from its middle: 0's zones lead to 1 on the right, 1's to 0 on the left, and none to 2, whose own
     quad is the far end."""
     camera = lambda x, z: struct.pack("<2H6iI", 0, 300 << 7, x, -1500, z, 0, -800, 0, 0)  # noqa: E731
@@ -2910,8 +2936,11 @@ def picture_places() -> list:
     entries = {"100": {"pos": [0, 0, 0], "angle": 0, "cut": 0, "how": ""}}
     make = lambda mine, other=None: picture_runs(mine, survey, "a", "1", entries, collections.Counter(), other)  # noqa: E731
     leon = rooms("leon", b"one")
+    PICTURE_SCENES[("100", "leon")] = (1, (4, 26))
+    quiet = [(run["name"].partition("_picture_")[2], run["setup"].get("flags"), run["record"].endswith(" --flag 4:26")) for run in make(leon)]
+    del PICTURE_SCENES[("100", "leon")]
     return [(run["setup"]["pos"], run["setup"]["camera"], run["entry"]) for run in make(leon)] + [
-        len(make(rooms("claire", model), leon)) for model in (b"one", b"two")]
+        len(make(rooms("claire", model), leon)) for model in (b"one", b"two")] + quiet
 
 
 def self_test() -> int:
@@ -3290,7 +3319,8 @@ def self_test() -> int:
         return 1
     # Camera 0 where 1's zones hand it the player, 1 beside the area that fires, 2 in its own quad.
     got = picture_places()
-    if got != [([-1200, 0, -1200], 0, "camera 0"), ([1320, 0, -600], 1, "camera 1"), ([0, 0, 1200], 2, "camera 2, which no zone leads to"), 0, 3]:
+    if got != [([-1200, 0, -1200], 0, "camera 0"), ([1320, 0, -600], 1, "camera 1"), ([0, 0, 1200], 2, "camera 2, which no zone leads to"), 0, 3,
+               ("00_quiet", [[4, 26]], True), ("01", None, False), ("02_quiet", [[4, 26]], True)]:
         print(f"re2-sweep self-test FAILED: the picture pass's places are {got}", file=sys.stderr)
         return 1
     print("re2-sweep self-test ok")
