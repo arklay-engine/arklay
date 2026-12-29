@@ -1516,11 +1516,9 @@ fn copy_backgrounds(
         let bmps = adt::decode(&bin[*pointer..])
             .and_then(|decoded| {
                 let background = bmp::encode_to_vec(&adt::frame_image(&decoded)?)?;
-                let mask = adt::mask_page(&decoded).filter(|_| wants_mask).map(|tim| {
-                    tim::decode_8bpp_widened(tim, tim::Widen::Repeated)
-                        .and_then(|page| bmp::encode_texture8_to_vec(&page))
-                        .map_err(|error| format!("{error:#}"))
-                });
+                let mask = adt::mask_page(&decoded)
+                    .filter(|_| wants_mask)
+                    .map(|tim| mask_bmp(tim).map_err(|error| format!("{error:#}")));
                 Ok((background, mask))
             })
             .map_err(|error| format!("{error:#}"));
@@ -1575,6 +1573,12 @@ fn copy_backgrounds(
         }
     }
     Ok(())
+}
+
+/// A stream's mask page as an indexed BMP. Its levels are widened as the
+/// background's are, which it is drawn over.
+fn mask_bmp(tim: &[u8]) -> Result<Vec<u8>> {
+    bmp::encode_texture8_to_vec(&tim::decode_8bpp_widened(tim, tim::Widen::Repeated)?)
 }
 
 /// Whether camera `cut` of RDT `bytes` has mask sprites. Every camera

@@ -1358,3 +1358,30 @@ fn an_unreadable_exe_in_the_data_directory_does_not_hide_the_one_above_it() {
     assert_eq!(text.names[1], [0x27, 0x4A, 0x45, 0x42, 0x41, 0xF7]);
     assert!(warnings.is_empty(), "{warnings:?}");
 }
+
+/// A mask is drawn over the background it is cut from: the converted page has
+/// each level as the background has it, and only black is clear.
+#[test]
+fn a_mask_pages_levels_are_its_backgrounds() {
+    let mut tim = vec![0x10, 0, 0, 0, 9, 0, 0, 0];
+    let mut block = |header: [u16; 4], data: &[u8]| {
+        tim.extend_from_slice(&(12 + data.len() as u32).to_le_bytes());
+        tim.extend(header.iter().flat_map(|word| word.to_le_bytes()));
+        tim.extend_from_slice(data);
+    };
+    // Entry `n` is grey of level `n`.
+    let greys: Vec<u8> = (0..256u16)
+        .flat_map(|entry| ((entry & 31) * 0x421).to_le_bytes())
+        .collect();
+    block([0, 480, 256, 1], &greys);
+    block([0, 0, 16, 1], &(0..32).collect::<Vec<u8>>());
+
+    let page = bmp::decode_mask(&mask_bmp(&tim).unwrap()).unwrap();
+
+    assert_eq!((page.width, page.height), (32, 1));
+    for (level, texel) in (0..32u8).zip(page.rgba.as_chunks::<4>().0) {
+        let value = level << 3 | level >> 2;
+        let alpha = if level == 0 { 0 } else { 255 };
+        assert_eq!(*texel, [value, value, value, alpha], "level {level}");
+    }
+}
