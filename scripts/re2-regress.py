@@ -2241,6 +2241,9 @@ def self_test_run_cached() -> str | None:
             INPUTS, run_one = kept
 
 
+STARTED = "long.driver.lua"  # what `self_test_run`'s arklay writes to, named as a run's driver is
+
+
 def self_test_run(run: dict, ctx: dict) -> dict:
     """A run of `self_test_play_runs`, played in a process of the runner's."""
     folder, name = ctx["folder"], run["name"]
@@ -2254,14 +2257,14 @@ def self_test_run(run: dict, ctx: dict) -> dict:
             time.sleep(0.01)
 
     if name == "fails":
-        wait_until("started")
+        wait_until(STARTED)
         raise SystemExit("a run failed")
     if name == "dies":
-        wait_until("started")
+        wait_until(STARTED)
         os._exit(3)
     if name == "comparer dies":
         # As the OOM killer ends one, while another compares and the run goes on handing out frames.
-        wait_until("started")
+        wait_until(STARTED)
         comparers = ctx["comparers"]
         comparers.submit(time.sleep, 0.5)
         os.kill(comparers.submit(os.getpid).result(), getattr(signal, "SIGKILL", signal.SIGTERM))
@@ -2270,7 +2273,7 @@ def self_test_run(run: dict, ctx: dict) -> dict:
             time.sleep(0.01)
     if name == "long":  # as arklay is started and waited for (`finish_run`)
         beat = "import sys, time\nfor _ in range(2400):\n    open(sys.argv[1], 'a').write('.'); time.sleep(0.05)"
-        proc = subprocess.Popen([sys.executable, "-c", beat, str(ctx["out"] / "started")])
+        proc = subprocess.Popen([sys.executable, "-c", beat, str(ctx["out"] / STARTED)])
         with LIVE_LOCK:
             LIVE.add(proc)
         proc.wait()
@@ -2303,14 +2306,14 @@ def self_test_play_runs() -> str | None:
         """Plays `long` and `other` in a runner that is to end by `want`; None for one that is killed."""
         folder = Path(root) / other
         folder.mkdir()
-        case = {**ctx, "folder": folder, "out": folder, "together": ("started",)}
+        case = {**ctx, "folder": folder, "out": folder, "together": (STARTED,)}
         names = ["long", other] if want else ["long"]
         runner = multiprocessing.get_context("spawn").Process(target=self_test_runner, args=(names, case))
         runner.start()
         try:
             until = time.monotonic() + 60
             if want is None:
-                while not (folder / "started").exists() and time.monotonic() < until:
+                while not (folder / STARTED).exists() and time.monotonic() < until:
                     time.sleep(0.01)
                 runner.kill()
             runner.join(max(0, until - time.monotonic()))
@@ -2321,7 +2324,7 @@ def self_test_play_runs() -> str | None:
         if want and (how := (folder / "ended").read_text()) != want:
             return f"{other}: the runner ended by {how!r}, not {want!r}"
         size, until = -1, time.monotonic() + 20
-        while size != (size := (folder / "started").stat().st_size):
+        while size != (size := (folder / STARTED).stat().st_size):
             if time.monotonic() > until:
                 return f"{other}: the run's arklay was left running"
             time.sleep(1)
@@ -5738,17 +5741,16 @@ def end_together() -> None:
         raise ctypes.WinError(ctypes.get_last_error())
 
 
-def end_orphans(marker: str) -> None:
-    """Kill what players that died left running, where Linux tells: a process that has lost its parent and whose
-    command line names `marker` (a run's driver is in the out folder)."""
+def end_orphans(out: Path) -> None:
+    """Kill the arklays that players which died left running, where Linux tells: with every player gone, those whose
+    last argument is a run's driver in `out`, a folder no two runners share."""
     if not sys.platform.startswith("linux"):
         return
     for folder in Path("/proc").iterdir():
         if folder.name.isdigit():
-            with contextlib.suppress(OSError, ValueError, IndexError):
-                parent = int((folder / "stat").read_text().rpartition(")")[2].split()[1])
-                orphan = parent == 1 or b"systemd" in Path(f"/proc/{parent}/comm").read_bytes()
-                if orphan and marker.encode() in (folder / "cmdline").read_bytes():
+            with contextlib.suppress(OSError, IndexError):
+                driver = Path(os.fsdecode((folder / "cmdline").read_bytes().split(b"\0")[-2]))
+                if driver.parent == out and driver.name.endswith(".driver.lua"):
                     os.kill(int(folder.name), signal.SIGKILL)
 
 
@@ -5802,7 +5804,7 @@ def play_runs(runs: list[dict], ctx: dict, jobs: int, play=run_cached):
     finally:
         pool.shutdown(wait=True, cancel_futures=True)
         if stop.value:
-            end_orphans(f"{ctx['out']}{os.sep}")
+            end_orphans(ctx["out"])
 
 
 def start_resource_tracker() -> None:
