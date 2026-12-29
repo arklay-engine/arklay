@@ -3741,14 +3741,15 @@ pub struct DoorScene {
 
 /// `mesh` with direct UVs and CLUT row: the door TIM is one 128x256 page
 /// with one CLUT row (see [`collect_triangles`]), so the page bits and the
-/// VRAM CLUT row the primitives carry (page 5, row 31) select nothing.
+/// VRAM CLUT row the primitives carry (page 5, row 31) select no other
+/// texels.
 ///
-/// `MarniPolygonObject::Open` (`0x430A60`), which makes `re2`'s, counts a
-/// primitive's columns from the even page below its object's first, so one on
-/// an odd page has 128 added to its `u`. The door's texture is only that wide
-/// and wraps, but a coordinate is over one less than the width, so the texel
-/// is the next one. The lift's (door `0x28`) are the only ones the files have
-/// on another page than 0.
+/// `MarniPolygonObject::Open` (`0x430A60`), which makes `re2`'s, adds 128 to
+/// the `u` of a primitive on an odd page. The door's texture is only that
+/// wide and wraps, but a coordinate is over one less than the width, so the
+/// texel is the next one, for a `u` under 128 as every door's is. The lift's
+/// (door `0x28`) are the only primitives the files have on another page than
+/// 0.
 fn door_object(mesh: &TmdObject, re2: bool) -> TmdObject {
     let mut object = mesh.clone();
     for prim in &mut object.prims {
@@ -13215,7 +13216,7 @@ mod tests {
     }
 
     /// The lift's page 5 puts RE 2's texels one column on, as its loader's
-    /// 128 more wrap over 127; a door on page 0 has its own.
+    /// 128 more wrap over 127; a door on page 0 has its own, and so has RE 1's.
     #[test]
     fn an_re2_door_on_an_odd_page_samples_the_next_column() {
         let prim = |tsb: u16| TmdPrim {
@@ -13228,30 +13229,43 @@ mod tests {
             prims: vec![prim(0x95), prim(0x80)],
             ..TmdObject::default()
         };
-        let object = door_object(&mesh, true);
-        assert_eq!(object.prims[0].uv, [[84, 157], [15, 157], [84, 233]]);
-        assert_eq!(object.prims[1].uv, mesh.prims[1].uv);
-        // What `(u + 128) / 127` wraps to.
+        let uvs = |re2: bool| {
+            let frame = door_frame(&mesh, re2, crate::door::vm::DoorShading::Lit);
+            let scene = DoorScene::new(&frame);
+            let prims = &scene.mesh.objects[0].prims;
+            [prims[0].uv, prims[1].uv]
+        };
+        let own = mesh.prims[0].uv;
+        assert_eq!(uvs(true), [[[84, 157], [15, 157], [84, 233]], own]);
+        assert_eq!(uvs(false), [own, own]);
+        // A column's colour is its number.
         let texture = Texture8 {
             width: 128,
             height: 256,
-            ..solid_texture([200, 150, 100, 255])
+            indices: (0..256).flat_map(|_| 0..128).collect(),
+            palettes: (0..=255).map(|index| [index, 1, 1, 0xFF]).collect(),
+            stp: Vec::new(),
         };
         let surface = MarniSurface {
             base: 0,
             width: 128,
             origin: 0,
         };
-        let corner = |u: f32| RasterVertex {
-            position: [0.0; 2],
-            w: 1.0,
-            u,
-            v: 0.0,
-            shade: [1.0; 3],
+        let at = |u: f32| {
+            let corner = RasterVertex {
+                position: [0.0; 2],
+                w: 1.0,
+                u,
+                v: 157.0,
+                shade: [1.0; 3],
+            };
+            let [u, v] = surface.uv(&corner, &texture);
+            sample_marni(&texture, surface, ROW0, u, v).0[0]
         };
-        let [next, _] = surface.uv(&corner(84.0), &texture);
-        let [loader, _] = surface.uv(&corner(83.0 + 128.0), &texture);
-        assert!((loader - 1.0 - next).abs() < 1e-6, "{loader} {next}");
+        for u in [14.0, 83.0, 117.0] {
+            assert_eq!(at(u + 1.0), at(u + 128.0));
+            assert_eq!(at(u + 1.0), at(u) + 1);
+        }
     }
 
     #[test]
