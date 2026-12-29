@@ -8135,7 +8135,7 @@ mod tests {
         };
         let mut light = dark_entity_light();
         light.sources[0] = EntityLightSource {
-            dir: [1200, -3000, 2400],
+            dir: [1200, -3000, -2400],
             color: [0x40; 3],
         };
         let drawn = |size: DrawSize, turn: i32| {

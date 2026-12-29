@@ -6438,6 +6438,7 @@ pub(crate) mod tests {
         let mut body = sherry(0);
         body.partner = None;
         body.body.pos = [50, 0, 50];
+        body.work.bank = player2::Bank::Pld;
         body.zombie = Some(crate::zombie2::Zombie::default());
         let square = |at: i16| crate::state::Zone {
             corners: [

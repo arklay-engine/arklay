@@ -4764,7 +4764,8 @@ mod tests {
             "local w = {{ r = {{ [0] = 4, 0, 0, 0 }}, vars = {{}}, t = {{ [0] = 0, 0, 0, 0 }}, free = {{ [0] = 0, 0 }},
                  be = 1, y = -9000, s = {{ 0, 0, 0 }}, status = 0, clip = {{}}, seq = 0, over = false, neck = 0 }}
              local log = {{}}
-             local idle = {{ spd = 1, add_speed_xz = 1, seq_sound = 1, rnd = 1, morph = 1, direction_to_player = 1 }}
+             local idle = {{ spd = 1, add_speed_xz = 1, seq_sound = 1, rnd = 1, morph = 1, direction_to_player = 1,
+                 rot_neck_part = 1 }}
              local e = setmetatable({{}}, {{ __index = function(_, name)
                  assert(idle[name], name)
                  return function() return 0 end
