@@ -255,7 +255,7 @@ fn ink(sheet: &Texture8, cell: usize) -> Option<(i32, i32)> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
     #[test]
@@ -272,7 +272,7 @@ mod tests {
 
     /// A 256 x 256 4bpp `font0.tim` whose cell `c` has ink (index 1, a white
     /// of levels 25, 25 and 23) in the columns `ink(c)` says, first and last.
-    fn font0(ink: impl Fn(usize) -> Option<(usize, usize)>) -> Vec<u8> {
+    pub(in crate::convert_re2) fn font0(ink: impl Fn(usize) -> Option<(usize, usize)>) -> Vec<u8> {
         let mut data = Vec::new();
         let put32 = |data: &mut Vec<u8>, value: u32| data.extend_from_slice(&value.to_le_bytes());
         let put16 = |data: &mut Vec<u8>, value: u16| data.extend_from_slice(&value.to_le_bytes());

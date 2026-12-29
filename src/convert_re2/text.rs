@@ -577,6 +577,33 @@ mod tests {
         assert_eq!(file.matches("_TEXT_01").count(), 0);
     }
 
+    /// A room's messages read by its stage's second page: rooms 114 and 207
+    /// both name S.T.A.R.S., each in its own stage's cells.
+    #[test]
+    fn a_rooms_messages_are_read_by_its_stage() {
+        let rdt = |pairs: [u8; 4]| {
+            let mut rdt = vec![0; 100];
+            let at = rdt.len() as u32;
+            rdt[8 + 4 * 14..12 + 4 * 14].copy_from_slice(&at.to_le_bytes());
+            rdt.extend([2, 0]);
+            rdt.extend(pairs);
+            rdt.extend([0xFE, 0]);
+            rdt
+        };
+        let first = rdt([0xEF, 0xE6, 0xF0, 0x09]);
+        let second = rdt([0xEF, 0xEB, 0xF0, 0x12]);
+        let id = |text: &str| RoomId::parse(text).unwrap();
+        let rooms = [(id("1140"), first.as_slice()), (id("2070"), &second)];
+        let file = language_file(SHARED, &rooms, None, &HashMap::new(), &HashMap::new());
+        for room in ["114", "207"] {
+            let line = file
+                .lines()
+                .find(|line| line.starts_with(&format!("ROOM_{room}_")) && line.contains("_TEXT_"))
+                .unwrap();
+            assert!(line.ends_with("= \"S.T.\""), "{line}");
+        }
+    }
+
     #[test]
     fn a_save_place_is_the_typewriters_place_in_sys_tex() {
         let Some(root) = std::env::var_os("ARKLAY_RE2_ROOT").map(std::path::PathBuf::from) else {
