@@ -2685,11 +2685,7 @@ impl Re2State {
                         .get(usize::from(slot))
                         .and_then(Option::as_deref)
                         .and_then(|character| match character.zombie.as_ref() {
-                            Some(zombie) => {
-                                // Another part's place at rest isn't known.
-                                let rest = || zombie.rest_place().filter(|_| part == 0);
-                                zombie.drawn_part(part).or_else(rest)
-                            }
+                            Some(zombie) => zombie.drawn_part(part),
                             // A scene's character, which a script's effect
                             // can be on.
                             None => character.work.workm(part),
@@ -6812,12 +6808,17 @@ mod tests {
         body.be_flg = 1;
         body.body.pos = [100, -70, 200];
         body.body.angle = 0x400;
-        body.zombie.as_mut().unwrap().start_parts_again();
+        let zombie = body.zombie.as_mut().unwrap();
+        zombie.rest_on(&crate::model::Skeleton {
+            relative: vec![[0, -20, 0], [300, 0, 0]],
+            children: vec![vec![1], Vec::new()],
+        });
+        zombie.start_parts_again();
         let mut game = GameState::default();
         game.re2.characters.0 = vec![Some(Box::new(body))];
         let anchor = Anchor {
             body: Body::Enemy(0),
-            part: 0,
+            part: 1,
         };
         let at = crate::player2::Matrix::default();
         let effects = &mut game.re2.effects;
@@ -6827,7 +6828,7 @@ mod tests {
         game.re2.tick_parts_down(None);
         let on = crate::player2::Matrix {
             m: crate::player2::rot_matrix([0, 0x400, 0]),
-            t: [100, -70, 200],
+            t: [100, -90, 200 - 300],
         };
         assert_eq!(game.re2.anchor_matrices(None), [(anchor, on)]);
         // One on its head stays where it was, not at the body's feet.

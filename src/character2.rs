@@ -1773,6 +1773,7 @@ fn set_enemy_work(
         }
     } else {
         let mut character = template;
+        let model = character.zombie.take();
         let mut work = player2::Work::default();
         work.routine = [0; 4];
         work.kind = character.work.kind;
@@ -1786,9 +1787,12 @@ fn set_enemy_work(
         character.work = work;
         character.body.angle = 0;
         character.be_flg = 1;
-        let floor = character.zombie.as_ref().map_or(0, |z| z.floor);
-        let model_type = character.zombie.as_ref().map_or(0, |z| z.model_type);
+        let floor = model.as_ref().map_or(0, |z| z.floor);
+        let model_type = model.as_ref().map_or(0, |z| z.model_type);
         let mut zombie = crate::zombie2::spawned(spawn.slot as u8, floor, model_type);
+        if let Some(model) = &model {
+            zombie.link_parts(model);
+        }
         zombie.set_sight_turn(re2.enemies & 7);
         character.zombie = Some(zombie);
         character
@@ -1880,9 +1884,13 @@ fn moves(character: &Character) -> bool {
 }
 
 /// A body `Game_loop` doesn't run still has its parts where `Sce_em_set`
-/// or its last run left them: keep the places the trace's `zo` lists
+/// or its last run left them, and is drawn there while it's in play: at rest
+/// if it has never run. Keep the places the trace's `zo` lists
 /// ([`crate::zombie2::places_own_parts`]), which its routine would.
 fn keep_part_places(character: &Character, zombie: &mut crate::zombie2::Zombie, model: &Emd) {
+    if character.be_flg & 1 != 0 {
+        zombie.rest_on(&model.skeleton);
+    }
     if crate::zombie2::places_own_parts(character.id) {
         zombie.part_places =
             player2::part_places(&model.skeleton.relative, &character.work.joint_offsets);
@@ -4791,14 +4799,16 @@ pub(crate) mod tests {
         let mut game = GameState::default();
         game.re2.characters.0 = vec![Some(Box::new(body))];
         assert_eq!(targets_of(&game.re2)[0].neck_y, -70);
-        // One drawn at rest: where that draw had it, though its first run has
-        // moved it since. A draw goes by one out of play.
-        for (be_flg, neck) in [(1, -70), (0, 0)] {
+        // One drawn at rest: where that draw had it on the body, though its
+        // first run has moved it since. A draw goes by one out of play.
+        for (be_flg, neck) in [(1, -170), (0, 0)] {
             let mut body = sherry(0);
             body.id = YOUNG_ID;
             body.body.pos = [0, -70, 0];
             body.be_flg = be_flg;
-            body.zombie.get_or_insert_default();
+            let zombie = body.zombie.get_or_insert_default();
+            zombie.rest_on(&one_part(-100));
+            zombie.start_parts_again();
             game.re2.characters.0 = vec![Some(Box::new(body))];
             game.re2.tick_parts_down(None);
             let body = game.re2.characters.0[0].as_deref_mut().unwrap();
@@ -4816,6 +4826,14 @@ pub(crate) mod tests {
         assert_eq!(targets_of(&game.re2)[0].neck_y, -300);
     }
 
+    /// A model of one part, `up` on the body.
+    fn one_part(up: i16) -> crate::model::Skeleton {
+        crate::model::Skeleton {
+            relative: vec![[0, up, 0]],
+            children: vec![Vec::new()],
+        }
+    }
+
     /// A body in a work another has had doesn't have the other's last draw.
     #[test]
     fn a_reused_work_forgets_where_the_last_draw_left_the_neck() {
@@ -4825,9 +4843,6 @@ pub(crate) mod tests {
         };
         let mut body = drawn_body(0x1F, 8, matrix);
         let zombie = body.zombie.as_mut().unwrap();
-        // Nor that the other's was at rest.
-        zombie.drawn.clear();
-        zombie.keep_draw();
         zombie.old_drawn = Some([0, -70, 0]);
         zombie.start_parts_again();
         zombie.drawn = vec![Some(matrix); 9];
@@ -4848,25 +4863,16 @@ pub(crate) mod tests {
         let zombie = body.zombie.get_or_insert_default();
         zombie.pose_tree = player2::PoseTree::chain(1);
         zombie.pose_tree.hang(0, matrix);
+        zombie.rest_on(&one_part(-100));
         zombie.start_parts_again();
         game.re2.characters.0 = vec![Some(Box::new(body))];
         game.re2.tick_parts_down(None);
-        assert!(
-            game.re2.characters.0[0]
-                .as_ref()
-                .unwrap()
-                .zombie
-                .as_ref()
-                .unwrap()
-                .drawn
-                .is_empty()
-        );
-        assert_eq!(targets_of(&game.re2)[0].neck_y, -70);
+        assert_eq!(targets_of(&game.re2)[0].neck_y, -170);
         // There for a bolt too (#1329).
         let bodies = bow_bodies(&game.re2);
         let mut parts = bodies[0].parts.iter().flatten().peekable();
         assert!(parts.peek().is_some());
-        assert!(parts.all(|(_, matrix)| matrix.t == [0, -70, 0]));
+        assert!(parts.all(|(_, matrix)| matrix.t == [0, -170, 0]));
     }
 
     /// `Foot_set_pl` reads the foot from its `Workm`, where the last draw left
@@ -5714,6 +5720,81 @@ pub(crate) mod tests {
         let row = game.re2.zombie_offsets_trace();
         let rest = ",0,-100,0".repeat(13);
         assert_eq!(row, format!("0:5,94,6{rest}"));
+    }
+
+    /// A body a script puts in the room with a `Type` that never runs is drawn
+    /// where it stands with its parts at rest: a shot, a bolt and a look find
+    /// them there, not at the room's origin (#1329).
+    #[test]
+    fn a_body_that_never_runs_is_drawn_at_rest_where_it_stands() {
+        let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap()).unwrap();
+        let mut character = sherry(0);
+        character.id = crate::zombie2::EM3F_ID;
+        character.model = crate::zombie2::EM3F_ID;
+        character.partner = None;
+        character.body.pos = [3000, -70, 500];
+        character.work.kind |= player2::KIND_NOT_MOVED;
+        character.zombie = Some(crate::zombie2::Zombie::default());
+        assert!(!moves(&character));
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![Some(Box::new(character))];
+        let room = RoomState::default();
+        run_load_stop_with(&mut game, &room, &pack, None, |_| {
+            Some(std::sync::Arc::new(posable_model()))
+        });
+        game.re2.tick_parts_down(None);
+        let body = game.re2.characters.0[0].as_deref().unwrap();
+        let part = |part| body.zombie.as_ref().unwrap().shot_part(part);
+        assert_eq!(part(0), Some([3000, -170, 500]));
+        assert_eq!(part(1), Some([3000, -270, 500]));
+    }
+
+    /// `Root_ck` looks for the player from part `Neck_no` of the enemy itself,
+    /// where its last draw left it, whatever its work's own head says.
+    #[test]
+    fn an_enemys_own_look_is_from_the_part_its_last_draw_left() {
+        let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap()).unwrap();
+        // A wall on the +z side.
+        let room = RoomState {
+            sca: Some(crate::state::Sca {
+                records: vec![crate::state::ScaRect {
+                    x: 400,
+                    z: 100,
+                    width: 100,
+                    depth: 5000,
+                    id: 0xFC80,
+                    kind: 0x90C3,
+                    floor: 0xF,
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let (clear, hidden) = ([1000, -1500, -500], [1000, -1500, 1000]);
+        let sees = |drawn: [i32; 3], head: [i32; 3]| {
+            let mut character = sherry(0);
+            character.id = 0x10;
+            character.model = 0x10;
+            character.partner = None;
+            character.work.routine = [1, 0, 0, 0];
+            character.work.neck.position = Some(head);
+            let mut zombie = crate::zombie2::Zombie::default();
+            zombie.set_sight_turn(1);
+            let m = player2::rot_matrix([0; 3]);
+            zombie.drawn = vec![Some(player2::Matrix { m, t: drawn }); 15];
+            zombie.keep_draw();
+            character.zombie = Some(zombie);
+            let mut game = GameState::default();
+            game.re2.player.neck.position = Some([0, -1500, 0]);
+            game.re2.characters.0 = vec![Some(Box::new(character))];
+            run_load_stop_with(&mut game, &room, &pack, None, |_| {
+                Some(std::sync::Arc::new(posable_model()))
+            });
+            let body = game.re2.characters.0[0].as_deref().unwrap();
+            body.zombie.as_ref().unwrap().in_sight()
+        };
+        assert!(sees(clear, hidden));
+        assert!(!sees(hidden, clear));
     }
 
     /// `Joint_trans2` (`0x4C0CE0`) turns a body by all of `Cdir`: a scene
@@ -9077,9 +9158,6 @@ pub(crate) mod tests {
         }
         // A model without the part: the body's own place, behind the wall.
         assert!(!sees(DOG_ID, 0, Some(vec![clear; 2]), vec![clear; 2]));
-        // Drawn with nothing of its own to draw: at rest where that was.
-        assert!(!sees(YOUNG_ID, 0, Some(Vec::new()), Vec::new()));
-        assert!(!sees(YOUNG_ID, 0, Some(Vec::new()), vec![clear]));
         assert!(sees(YOUNG_ID, 0, Some(vec![clear]), vec![hidden]));
     }
 

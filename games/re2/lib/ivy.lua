@@ -1732,6 +1732,7 @@ local function die_sparks(e)
     for _ = 1, 3 do
         blood(e, BLOOD_PARTS[e:rnd() & 0xF], 10)
     end
+    e:set_var(NECK_ZERO, 1)
     e:set_var(BLOOD, 0x2D)
     neck_still(e)
     e:set_var(NECK_ZERO, 1)
