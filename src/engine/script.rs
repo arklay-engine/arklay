@@ -2646,7 +2646,9 @@ mod tests {
     /// writes `<stem>-software.png` and `<stem>-gpu.png` into
     /// `ARKLAY_GPU_TEST_DUMP` and prints how far apart they are, in place of
     /// the file the script names. `ARKLAY_GPU_TEST_SCALE` is the GPU scene's
-    /// scale (default 2, RE 2's display). Skips without a SPIR-V capable GPU.
+    /// scale (default 2, RE 2's display), and `ARKLAY_GPU_TEST_REPEAT` draws
+    /// each frame that many times more and prints the mean time of one. Skips
+    /// without a SPIR-V capable GPU.
     #[test]
     #[ignore = "requires a driver script via ARKLAY_GPU_TEST_DRIVER"]
     fn gpu_frames_of_a_driver_scripts_captures() {
@@ -2675,6 +2677,7 @@ mod tests {
             }
         };
         let every = number("ARKLAY_GPU_TEST_EVERY", 30).max(1);
+        let repeats = number("ARKLAY_GPU_TEST_REPEAT", 0);
         video::set_aspect(video::Aspect::STANDARD);
         let stop = Rc::new(Stop {
             exit: Cell::new(None),
@@ -2717,6 +2720,28 @@ mod tests {
                     let list = session.framebuffer.list().expect("a recorded frame");
                     gpu.draw_frame(list).map_err(engine_error)?;
                     let (rgba, (width, height)) = gpu.read_frame().map_err(engine_error)?;
+                    let mut times = String::new();
+                    if repeats > 0 {
+                        // The recording alone, then with the device's work.
+                        let (mut recorded, start) = (Duration::ZERO, Instant::now());
+                        for _ in 0..repeats {
+                            let start = Instant::now();
+                            session
+                                .render_layers(&app.pack, &mut gpu)
+                                .map_err(engine_error)?;
+                            recorded += start.elapsed();
+                            let list = session.framebuffer.list().expect("a recorded frame");
+                            gpu.draw_frame(list).map_err(engine_error)?;
+                        }
+                        gpu.read_frame().map_err(engine_error)?;
+                        let each =
+                            |time: Duration| time.as_secs_f64() * 1000.0 / f64::from(repeats);
+                        times = format!(
+                            ", recorded in {:.2} ms, drawn in {:.2} ms",
+                            each(recorded),
+                            each(start.elapsed())
+                        );
+                    }
                     let hardware = Image {
                         width,
                         height,
@@ -2740,7 +2765,7 @@ mod tests {
                             .map_err(mlua::Error::external)?;
                     }
                     let (mean, far) = frame_distance(&software, &hardware, 16);
-                    println!("{stem}: mean {mean:.3}, {far} pixels over 16");
+                    println!("{stem}: mean {mean:.3}, {far} pixels over 16{times}");
                     driver.drawn = true;
                     Ok(true)
                 })
