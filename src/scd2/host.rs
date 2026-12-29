@@ -3039,6 +3039,16 @@ impl Re2State {
         less(16) | rgb & 0xFF00 | less(0)
     }
 
+    /// [`Re2State::lab_rgb`] of a body's parts, by part. `ko_joint_trans2`
+    /// asks for it, so the part in `skin` (a bit for each) keeps its colour:
+    /// `Jh_sort` (`0x4B4E70`) and `Aida_Jh_sort` (`0x4B4DC0`) draw it.
+    pub fn lab_parts(&self, room: RoomId, rgb: [u32; 32], skin: u32) -> [u32; 32] {
+        std::array::from_fn(|part| match skin >> part & 1 {
+            0 => self.lab_rgb(room, rgb[part]),
+            _ => rgb[part],
+        })
+    }
+
     /// `Swap_Cbuff`'s part in the lab's light, once a tick with `cut` on
     /// screen and whether it was just loaded: whether the light has the
     /// picture loaded again, as `Swap_Cbuff` does for room 60A's camera 0.
@@ -5528,7 +5538,10 @@ mod tests {
         assert!(!re2.step_lab_light(room("60F0"), 2, true));
         assert_eq!(re2.picture_light(room("60F0")), green);
         assert!(re2.lab_light);
-        // The next room's load clears the bit; the light stays, in its rooms.
+        // The next room's load clears the bit; the light stays, in its rooms,
+        // on the first picture too when the last room wasn't one of them.
+        assert!(!re2.step_lab_light(room("6080"), 0, true));
+        assert!(re2.unlit_view);
         re2.enter_room_status();
         re2.set_flag(STATUS_BANK, STATUS_LAB_LIGHT, 0);
         for id in [
@@ -5540,6 +5553,20 @@ mod tests {
             assert_eq!(re2.picture_light(room(id)), none, "{id}");
             assert_eq!(re2.lab_rgb(room(id), 0x0080_8080), 0x0080_8080, "{id}");
         }
+    }
+
+    /// `ko_joint_trans2` draws a body's parts under the light, and the skin's
+    /// own function its part as it is.
+    #[test]
+    fn the_labs_light_leaves_a_skins_part_alone() {
+        let room = crate::state::RoomId::parse("60A0").unwrap();
+        let mut re2 = super::Re2State::default();
+        let rgb = std::array::from_fn(|part| 0x0080_8080 + part as u32);
+        assert_eq!(re2.lab_parts(room, rgb, 0b100), rgb);
+        re2.lab_light = true;
+        let lit = re2.lab_parts(room, rgb, 0b100);
+        assert_eq!(lit[2], rgb[2]);
+        assert_eq!((lit[0], lit[31]), (0x0070_8070, 0x0070_808F));
     }
 
     /// `Swap_Cbuff` (`0x4C4460`) loads room 60A's camera 0 again when the

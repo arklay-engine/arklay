@@ -28239,6 +28239,7 @@ fn render_frame_on(
                 part_rgb[joint] = fade.solid;
             }
         }
+        part_rgb = game.re2.lab_parts(origin, part_rgb, skin_part);
         if let Some(joint_meshes) = joint_meshes {
             let by_mesh = |joints: &[anim::Mat4x3], hidden_parts: u32| {
                 let mut by_mesh = vec![anim::Mat4x3::default(); meshes];
@@ -28269,7 +28270,6 @@ fn render_frame_on(
         if mirrored.is_none() {
             mirror_hidden = hidden_parts;
         }
-        part_rgb = part_rgb.map(|rgb| game.re2.lab_rgb(origin, rgb));
         // The parts' colours multiply the light (`ko_joint_trans2`): one draw
         // for each colour, the others' objects hidden in it.
         let mut colours: Vec<u32> = Vec::new();
@@ -28840,20 +28840,20 @@ fn render_frame_on(
         // RE2's parts' colours (`Poly_rgb`), a draw for each as a character's:
         // TO-FU's body ([`crate::player2::tofu_colour`]), or what a script
         // sets (`Parts_set`).
-        let plain = crate::player2::DEFAULT_PART_RGB;
-        let tint = if game.is_re2_room && game.re2.lab_lit(origin) {
-            crate::player2::part_tint(game.re2.lab_rgb(origin, plain))
-        } else {
-            game.player_tint
-        };
-        let mut draws = vec![(hidden, tint)];
+        let mut draws = vec![(hidden, game.player_tint)];
         if game.is_re2_room {
-            for (part, &rgb) in game.re2.player.part_rgb.iter().enumerate() {
+            let plain = game.re2.lab_rgb(origin, crate::player2::DEFAULT_PART_RGB);
+            if game.re2.lab_lit(origin) {
+                draws[0].1 = crate::player2::part_tint(plain);
+            }
+            let skin = crate::joint_skin::Skin::of_player(game.re2.pl_id);
+            let skin = skin.map_or(0, |skin| skin.part_bit());
+            let part_rgb = game.re2.lab_parts(origin, game.re2.player.part_rgb, skin);
+            for (part, &rgb) in part_rgb.iter().enumerate() {
                 if hidden & (1 << part) != 0 || rgb == plain {
                     continue;
                 }
                 draws[0].0 |= 1 << part;
-                let rgb = game.re2.lab_rgb(origin, rgb);
                 draws.push((!(1 << part), crate::player2::part_tint(rgb)));
             }
         }
@@ -30614,7 +30614,14 @@ mod tests {
         let loaded = load_room(&pack, id).unwrap();
         assert!(loaded.room.cuts[0].background.is_some());
         let mut masks = MaskCache::default();
-        assert!(masks.page_for(&pack, id, 0, [0; 3]).is_some());
+        let plain = masks.page_for(&pack, id, 0, [0; 3]).unwrap().clone();
+        // The same page under a light is another, and the plain one stays.
+        let green = [0, 0x10, 0];
+        let mut lit = plain.clone();
+        add_light(&mut lit, green);
+        assert!(lit != plain);
+        assert!(masks.page_for(&pack, id, 0, green) == Some(&lit));
+        assert!(masks.page_for(&pack, id, 0, [0; 3]) == Some(&plain));
     }
 
     #[test]
@@ -39434,6 +39441,83 @@ proc main_00 { evt_end(0); }",
         game.re2.bg_load = true;
         show_re2_live_cut(&mut room, &game);
         assert_eq!(room.current_cut, 1);
+    }
+
+    /// A frame of room 609 with the lab's light on: the picture is green and
+    /// a body's parts lose red, but for a skin's (Ada's body here).
+    #[test]
+    fn the_labs_light_is_on_the_picture_and_a_body_but_not_a_skin() {
+        let id = RoomId::parse("6090").unwrap();
+        let mut room = effect_test_room();
+        room.ambient = [4095; 3];
+        room.zones[0].corners = [[-3000, 0], [-3000, 3000], [3000, 3000], [3000, 0]];
+        room.cuts[0].background = Some(solid_effect_page());
+        let black = room.cuts[0].background.as_mut().unwrap();
+        for texel in black.rgba.as_chunks_mut::<4>().0 {
+            *texel = [0, 0, 0, 255];
+        }
+        let pack = Pack::from_bytes(PackWriter::new().to_bytes().unwrap()).unwrap();
+        let player_state = player::spawn(id, &room);
+        let mut npc_models = enemy::EntityModelCache::default();
+        npc_models
+            .models
+            .insert((0x10, 0), Arc::new(synthetic_npc_model()));
+        // The picture's corner, and the most red and green the body shows.
+        let mut seen = |character: u8, lit: bool| {
+            let mut game = game::GameState::new(id, &room);
+            game.is_re2_room = true;
+            game.re2.lab_light = lit;
+            let mut body = crate::character2::tests::sherry(0);
+            (body.id, body.model, body.partner) = (character, 0x10, None);
+            body.body.pos = [0, 0, 1500];
+            body.work.bank = crate::player2::Bank::Pld;
+            body.zombie = Some(crate::zombie2::Zombie::default());
+            game.re2.characters.0 = vec![Some(Box::new(body))];
+            let mut framebuffer = Framebuffer::new();
+            render_frame(
+                &mut framebuffer,
+                &pack,
+                id,
+                &room,
+                &player_state,
+                &mut game,
+                None,
+                &mut npc_models,
+                &mut MaskCache::default(),
+                &mut ShadowCache::default(),
+                &mut EffectPageCache::default(),
+            );
+            let pixels = framebuffer.rgba.as_chunks::<4>().0;
+            let most = |channel: usize| pixels.iter().map(|p| p[channel]).max().unwrap();
+            (pixels[0], most(0), most(1))
+        };
+        let (corner, red, green) = seen(0x10, false);
+        assert_eq!(corner, [0, 0, 0, 255]);
+        assert!(red > 40 && green > 0x10, "{red} {green}");
+        let (corner, lit_red, lit_green) = seen(0x10, true);
+        assert_eq!(corner, [0, 0x10, 0, 255]);
+        assert!(lit_red < red - red / 10, "{lit_red} of {red}");
+        assert_eq!(lit_green, green);
+        assert_eq!(seen(0x41, true), ([0, 0x10, 0, 255], red, green));
+    }
+
+    /// `Swap_Cbuff` loads the picture of 60A's camera 0 again on the tick the
+    /// lab's light comes on over it.
+    #[test]
+    fn swap_cbuff_loads_the_picture_again_under_the_labs_light() {
+        use crate::scd2::host::{STATUS_BANK, STATUS_LAB_LIGHT};
+        let id = RoomId::parse("60A0").unwrap();
+        let mut room = effect_test_room();
+        let mut game = game::GameState::new(id, &room);
+        game.is_re2_room = true;
+        let now = (id, 0);
+        let mut swap = |lit: u8| {
+            game.re2.set_flag(STATUS_BANK, STATUS_LAB_LIGHT, lit);
+            swap_cbuff_view(&mut game, &mut room, Some(now), now, false)
+        };
+        assert_eq!(swap(0), SwapLoad::None);
+        assert_eq!(swap(1), SwapLoad::Light);
+        assert_eq!(swap(1), SwapLoad::None);
     }
 
     /// `MarniSurface2::vFill` (`0x412BD0`) with the lab's `0, 0x10, 0`: two
