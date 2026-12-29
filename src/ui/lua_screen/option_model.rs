@@ -700,12 +700,12 @@ mod tests {
             let list = framebuffer.list().expect("recording");
             assert_eq!(list.error, None);
             let models = list.items.iter().filter_map(|item| match &item.kind {
-                crate::draw2d::Kind::Model(model) if !model.vertices.is_empty() => {
-                    Some(model.vertices.iter().map(|v| v.clip).collect::<Vec<_>>())
-                }
+                crate::draw2d::Kind::Model(model) => Some(model.corners()),
                 _ => None,
             });
-            models.collect::<Vec<_>>()
+            models
+                .filter(|corners| !corners.is_empty())
+                .collect::<Vec<_>>()
         };
         let (plain, skinned) = (queued(4), queued(id));
         assert_eq!((plain.len(), skinned.len()), (2, 2), "{id:#x}");

@@ -41333,6 +41333,7 @@ proc main_00 { evt_end(0); }",
                     packed: 1 << 25,
                 })
                 .to_vec(),
+            marni: None,
             page: None,
         });
         recorded.list_mut().unwrap().push(crate::draw2d::Item {
