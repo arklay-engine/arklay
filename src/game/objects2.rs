@@ -464,7 +464,7 @@ impl GameState {
         // Room 409's cut 12 turns slot 4 to -40 about z each frame it draws
         // (`Get_room_id(1) == 0xC0409`, with `scd_var_cut` at `0x5033DC`).
         let room_409_cut_12 = self.is_re2_room
-            && (self.id.stage, self.id.room) == (4, 9)
+            && self.origin().re2_room_code() == 0x409
             && self.re2.scd_var_cut() == 12;
         for index in 0..self.objects.records.len() {
             let record = self.objects.records[index];
@@ -1525,7 +1525,12 @@ mod tests {
     #[test]
     fn room_409s_cut_12_turns_slot_4_about_z() {
         let records = [hung(SuperParent::World, [0; 3]); 6];
-        for (room, cut, turned) in [((4, 9), 12, true), ((4, 9), 11, false), ((4, 8), 12, false)] {
+        for (room, cut, turned) in [
+            ((4, 9), 12, true),
+            ((13, 9), 12, true),
+            ((4, 9), 11, false),
+            ((4, 8), 12, false),
+        ] {
             let mut game = objects(&records);
             game.id.stage = room.0;
             game.id.room = room.1;

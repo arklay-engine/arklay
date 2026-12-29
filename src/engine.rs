@@ -21879,7 +21879,7 @@ fn re2_shadow_drawn(id: u8, be_flg: u32) -> bool {
 fn re2_no_shadows_but_the_players(game: &game::GameState, cut: usize) -> bool {
     let origin = game.origin();
     game.re2.flag(1, crate::scd2::host::STATUS_PLAYER)
-        && match (origin.stage, origin.room) {
+        && match (origin.re2_stage(), origin.room) {
             (4, 0x04) => game.re2.in_scenario_b(),
             (4, 0x10) => cut == 3,
             _ => false,
@@ -24639,9 +24639,9 @@ fn esp_move_stopped(message_moved_stop: bool, before_message: bool, now: bool) -
 }
 
 /// The frames a room's first `Bg_loadPC` skips (`Movie_set`): four, and room
-/// 301's eight.
+/// 301's eight (Extreme Battle's C01 is one: `scd_var_stage` is 2 in both).
 fn re2_room_load_frames(id: crate::state::RoomId) -> u8 {
-    if (id.stage, id.room) == (3, 1) { 8 } else { 4 }
+    if id.re2_room_code() == 0x301 { 8 } else { 4 }
 }
 
 /// `Sca_ck_em` on the player on a pass outside the room's own tick: out of
@@ -59710,6 +59710,13 @@ end
         assert_eq!(re2_shadow_half(&body, 0), Some((0, 9)));
     }
 
+    #[test]
+    fn room_301_and_its_letter_room_load_eight_frames() {
+        let frames = |room| re2_room_load_frames(RoomId::parse(room).unwrap());
+        assert_eq!(["3010", "c010"].map(frames), [8; 2]);
+        assert_eq!(["3020", "2010", "a010"].map(frames), [4; 3]);
+    }
+
     /// `Kage_work_sort`'s two early ways out: `0x404` with `fg_status`'s
     /// `0x40000000`, and `0x30410` whatever the scenario, both Claire's.
     #[test]
@@ -59727,6 +59734,8 @@ end
         assert!(hidden(true, true, 4, 0x10, 3) && hidden(true, false, 4, 0x10, 3));
         assert!(!hidden(true, true, 4, 0x10, 2) && !hidden(false, true, 4, 0x10, 3));
         assert!(!hidden(true, true, 3, 0x04, 3));
+        // Extreme Battle's D04 and D10 are `0x404` and `0x410` too.
+        assert!(hidden(true, true, 13, 0x04, 0) && hidden(true, true, 13, 0x10, 3));
 
         // The draw's own list: Sherry's goes in Claire's cut 3 of 410, and
         // those not in play or with no shadow of their own go anywhere.

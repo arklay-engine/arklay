@@ -228,10 +228,20 @@ const KNIFE_WALL_MASK: u16 = 0x2080;
 /// The weapon bank's slot the bounce plays (`Snd_se_on(0x1000001)`).
 const SOUND_KNIFE_WALL: u16 = 0;
 /// `Em_ck`'s reach for the knife's raise, and in the rooms with a wider one
-/// (`Stage_no` 3 room 0xA and `Stage_no` 6 room 4, by the room's digits).
+/// (`scd_var_stage` 3 room 0xA and `scd_var_stage` 6 room 4).
 const KNIFE_REACH: u32 = 5000;
 const KNIFE_WIDE_REACH: u32 = 30000;
-const KNIFE_WIDE_ROOMS: [(u8, u8); 2] = [(4, 0xA), (7, 4)];
+const KNIFE_WIDE_ROOMS: [u16; 2] = [0x40A, 0x704];
+
+/// The knife's reach in the room `origin`.
+fn knife_reach(origin: crate::state::RoomId) -> u32 {
+    if KNIFE_WIDE_ROOMS.contains(&origin.re2_room_code()) {
+        KNIFE_WIDE_REACH
+    } else {
+        KNIFE_REACH
+    }
+}
+
 /// The weapon bank's slot of an empty gun's click (`Snd_se_on(0x1010001)`).
 const SOUND_EMPTY: u16 = 1;
 /// The frame flag `pl_mv05_w1_t4` plays a sound of the weapon bank on; the
@@ -5900,12 +5910,7 @@ impl Mover<'_, '_> {
         if !self.tick.weapon.is_knife() {
             return 0;
         }
-        let room = (self.tick.room.stage, self.tick.room.room);
-        if KNIFE_WIDE_ROOMS.contains(&room) {
-            KNIFE_WIDE_REACH
-        } else {
-            KNIFE_REACH
-        }
+        knife_reach(self.tick.room.origin())
     }
 
     /// `pl_mv05_w0_t6` (`0x4486c0`): the blade's bounce off a wall, until its
@@ -17292,6 +17297,13 @@ mod tests {
         assert_eq!(slash(-1), (rings.to_vec(), 0), "at the feet");
         let deep = rings.map(|(frame, calls)| (frame, calls + 1));
         assert_eq!(slash(-9000), (deep.to_vec(), 1), "over the hand");
+    }
+
+    #[test]
+    fn the_knife_reaches_further_in_two_rooms_and_their_letter_rooms() {
+        let reach = |room| knife_reach(crate::state::RoomId::parse(room).unwrap());
+        assert_eq!(["40a0", "d0a0", "7040"].map(reach), [30000; 3]);
+        assert_eq!(["30a0", "4040", "g030"].map(reach), [5000; 3]);
     }
 
     /// The blade's `Sca_ck_hit` tests the room's objects (`param_4` 0): it

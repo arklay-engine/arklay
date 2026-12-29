@@ -5187,7 +5187,7 @@ impl Host for GameHost<'_> {
             // work's, isn't modelled and does nothing.
             "parts_set" => {
                 let (part, case, value) = (at(1) as u8 as i8, at(2) as u8, at(3) as i16);
-                let room_702 = (self.game.id.stage, self.game.id.room) == (7, 2);
+                let room_702 = self.game.origin().re2_room_code() == 0x702;
                 if let Some(character) = self.task_character(task) {
                     crate::player2::parts_set(&mut character.work, part, case, value, room_702);
                 } else if self.work_is_player(task) {
@@ -7763,12 +7763,14 @@ mod tests {
 
     #[test]
     fn parts_set_in_room_702_writes_its_own_colour() {
-        let mut game = GameState::default();
-        game.id = crate::state::RoomId::parse("7020").unwrap();
-        spawn_character(&mut game, 0x22, 24);
-        exec(&mut game, "parts_set", &[0, 1, 0, 0x7070]);
-        exec(&mut game, "parts_set", &[0, 1, 1, 0x70]);
-        assert_eq!(licker_work(&game).part_rgb[1], 0x0005_0505);
+        for room in ["7020", "g020"] {
+            let mut game = GameState::default();
+            game.id = crate::state::RoomId::parse(room).unwrap();
+            spawn_character(&mut game, 0x22, 24);
+            exec(&mut game, "parts_set", &[0, 1, 0, 0x7070]);
+            exec(&mut game, "parts_set", &[0, 1, 1, 0x70]);
+            assert_eq!(licker_work(&game).part_rgb[1], 0x0005_0505, "{room}");
+        }
     }
 
     #[test]
