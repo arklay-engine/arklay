@@ -3257,7 +3257,7 @@ impl Mover<'_, '_> {
         // `Sca_ck_em` leaves `Sca_info` empty while the player stands on an
         // object.
         self.stairs = self.stairs_ahead();
-        let (input, target) = player::analog_input(
+        let (input, mut target) = player::analog_input(
             self.player,
             self.tick.room,
             self.tick.input,
@@ -3288,7 +3288,12 @@ impl Mover<'_, '_> {
             MOVE_PUSH => self.pl_br_push(key),
             _ => {}
         }
-        // `pl_mv_05` reads the keys itself.
+        // `pl_mv_05` reads the keys itself, and the analog stick as
+        // directions, from the tick the weapon is raised.
+        if self.work.routine[1] == MOVE_AIM && target.take().is_some() {
+            self.player.input = self.tick.input;
+            key = key_word(&self.tick.input);
+        }
         if let Some(target) = target {
             self.player.angle = player::analog_turned(self.player.angle, target);
         }
@@ -11203,6 +11208,7 @@ mod tests {
         rnd: crate::zombie2::Rnd,
         /// The character id, `Id`.
         id: u8,
+        options: Options,
     }
 
     /// `angle` from the player, as far as `distance`.
@@ -12998,6 +13004,7 @@ mod tests {
                 bodies: Vec::new(),
                 rnd: crate::zombie2::Rnd::default(),
                 id: 0,
+                options: Options::default(),
             }
         }
 
@@ -13056,7 +13063,7 @@ mod tests {
                     held: bank,
                 },
                 input,
-                options: Options::default(),
+                options: self.options,
                 id: self.id,
                 life,
                 poisoned: false,
@@ -17634,20 +17641,31 @@ mod tests {
         assert_eq!(slow.player.angle, 0);
     }
 
+    /// Forward, run and aim held.
+    fn aiming_run() -> Input {
+        Input {
+            aim: true,
+            ..input(true, false, true)
+        }
+    }
+
     /// `pl_br_02`'s end: the aim button raises the weapon out of a run that
     /// goes on, turning or not, unless there is none in hand.
     #[test]
     fn the_weapon_is_raised_out_of_a_run() {
         for right in [false, true] {
-            for (id, routine) in [(2, MOVE_AIM), (1, MOVE_AIM), (0, MOVE_RUN)] {
+            for (id, routine) in [(2, MOVE_AIM), (KNIFE, MOVE_AIM), (0, MOVE_RUN)] {
                 let mut setup = armed(true, false);
+                (setup.clips, setup.keyframes) = bank(0x11, 4, 200);
                 setup.weapon.id = id;
+                setup.player.angle = 0;
                 setup.tick(input(true, right, true), 200);
                 setup.tick(input(true, right, true), 200);
                 assert_eq!(setup.work.routine[..2], [MODE_MOVE, MOVE_RUN]);
+                assert_eq!(setup.player.angle != 0, right);
                 let aim = Input {
-                    aim: true,
-                    ..input(true, right, true)
+                    right,
+                    ..aiming_run()
                 };
                 setup.tick(aim, 200);
                 assert_eq!(
@@ -17657,6 +17675,57 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// With the action key too, the stairs and a climb come before the aim,
+    /// and stairs that refuse the player (too near their side) keep the
+    /// weapon down as well.
+    #[test]
+    fn the_stairs_and_a_climb_come_before_the_aim_out_of_a_run() {
+        let press = Input {
+            action_held: true,
+            ..aiming_run()
+        };
+        for (mut setup, routine) in [
+            (at_stairs([1500, 0, 700], 0xC00), MOVE_STAIRS),
+            (at_stairs([1100, 0, 700], 0xC00), MOVE_RUN),
+            (by_the_box([-18700, 0, -24060], 1024), MOVE_CLIMB),
+        ] {
+            setup.weapon = armed(true, false).weapon;
+            setup.work.routine = [MODE_MOVE, MOVE_RUN, 1, 0];
+            setup.tick(press, 200);
+            assert_eq!(setup.work.routine[..2], [MODE_MOVE, routine]);
+        }
+    }
+
+    /// The analog stick steers the run, and is the four directions once the
+    /// weapon is up, from the tick that raises it.
+    #[test]
+    fn the_analog_stick_stops_steering_as_the_weapon_is_raised() {
+        let mut setup = armed(true, false);
+        setup.room.current_cut = 0;
+        setup.room.cuts = vec![crate::state::Cut {
+            look_at: [0, 0, -1000],
+            ..Default::default()
+        }];
+        setup.options.analog_movement = true;
+        setup.player.angle = 0;
+        // To the right on the screen, which the pad's own directions say too.
+        let stick = Input {
+            right: true,
+            analog: Some([32767, 0]),
+            ..Input::default()
+        };
+        setup.tick(stick, 200);
+        assert_eq!(setup.work.routine[1], MOVE_RUN);
+        assert!(setup.player.input.up);
+        setup.player.angle = 0x700;
+        let aim = Input { aim: true, ..stick };
+        setup.tick(aim, 200);
+        assert_eq!(setup.work.routine[1], MOVE_AIM);
+        let input = setup.player.input;
+        assert!(input.right && !input.up && !input.run);
+        assert_eq!(setup.player.angle, 0x700 + AIM_RAISE_TURN);
     }
 
     /// TOFU's run (`pl_mv_02`) drops kind 1's row 0x26 on part 0 on every

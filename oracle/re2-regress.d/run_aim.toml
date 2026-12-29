@@ -1,5 +1,5 @@
-# The weapon raised out of a run (`pl_br_02`, `0x4DA2E0`): with run and forward still held it tries the stairs, then a climb, and then the
-# aim. `p.as` is the player's `Routine_1`: 2 the run, 5 the aim, 7 the stairs, 8 the climb.
+# The weapon raised out of a run (`pl_br_02`, `0x4DA2E0`): with run and forward still held, the action key tries the stairs and then a climb,
+# and what neither takes, the aim button raises. `p.as` is the player's `Routine_1`: 2 the run, 5 the aim, 7 the stairs, 8 the climb.
 
 # The handgun at room 11B's zombies, out of a straight run and a turning one
 [[run]]
