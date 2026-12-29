@@ -3049,6 +3049,48 @@ impl World<'_> {
         self.turn_player.unwrap_or(self.player_angle)
     }
 
+    /// [`Self::bodies`] with the works this body's own routine has just grown,
+    /// which `Oba_ck_em` finds in play. `Set_enemy_work` copied the boxes of the
+    /// last of the id, from where that one's `Oba_set_ofs` put it, and gave
+    /// them a `Be_flg` of 1: until its own init a vine pushes its ivy out of
+    /// where the vine it's a copy of hangs (room D09's). One run at once has
+    /// its own box by now, and `Em37_Set_enemy_work` copies its maker, whose
+    /// box pushes nothing off itself.
+    fn bodies_now(&self) -> Vec<Oba> {
+        let mut bodies = self.bodies.to_vec();
+        let grown = |slot: usize| self.spawns.iter().any(|spawn| spawn.slot == slot);
+        for spawn in &self.spawns {
+            if spawn.reused || spawn.run_now || spawn.id == G5_ARM_ID {
+                continue;
+            }
+            let last = self
+                .works
+                .iter()
+                .rev()
+                .find(|&&(slot, id, in_play)| in_play && id == Some(spawn.id) && !grown(slot));
+            let Some(&(copied, ..)) = last else {
+                continue;
+            };
+            let slot = spawn.slot as u8;
+            let boxes = self
+                .bodies
+                .iter()
+                .filter(|body| usize::from(body.slot) == copied)
+                .map(|body| Oba {
+                    slot,
+                    be_flg: 1 | spawn.be_flg,
+                    pos: spawn.place.map_or(body.pos, |(pos, _)| pos),
+                    ..*body
+                });
+            let after = bodies
+                .iter()
+                .rposition(|body| !in_enemy_work(body.slot) || body.slot < slot);
+            let at = after.map_or(0, |index| index + 1);
+            bodies.splice(at..at, boxes);
+        }
+        bodies
+    }
+
     /// `Set_enemy_work(id)`: a dead work of the id, else a new one past the last
     /// in play, copied from the last of the id. `None` with neither.
     pub fn set_enemy_work(&mut self, id: u8) -> Option<(usize, bool)> {
@@ -4713,9 +4755,8 @@ impl Em<'_, '_, '_> {
             return;
         }
         let old = Some(self.oba_old());
-        for other in self.world.bodies {
+        for mut other in self.world.bodies_now() {
             let body = &mut self.mover.player.pos;
-            let mut other = *other;
             if !player && !in_enemy_work(other.slot) {
                 continue;
             }

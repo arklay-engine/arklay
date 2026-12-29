@@ -1785,6 +1785,10 @@ fn set_enemy_work(
         let mut zombie = crate::zombie2::spawned(spawn.slot as u8, floor, model_type);
         if let Some(model) = &model {
             zombie.link_parts(model);
+            // The copy's box, where the last of the id's stands, until its init.
+            if !model.no_oba {
+                zombie.atd = model.atd;
+            }
         }
         zombie.set_sight_turn(re2.enemies & 7);
         character.zombie = Some(zombie);
@@ -9066,6 +9070,71 @@ pub(crate) mod tests {
         assert_eq!(grown(&[(5, 1355)], script).0, 1355, "a setup's stands");
         let script = "function update(e) e:spawn(0x2F, 1, { [5] = 7 }) end";
         assert_eq!(grown(&[], script).0, 7, "and what its maker writes");
+    }
+
+    /// The vines an ivy grows are copies of the room's own, boxes and all, and
+    /// solid (`Be_flg` 1) until their own init: `Oba_ck_em` pushes the ivy out
+    /// of them that same tick. The room's vine, past its init, is not.
+    #[test]
+    fn an_ivy_is_pushed_out_of_the_vines_it_has_just_grown() {
+        use crate::zombie2::{Atd, VINE_ID, Zombie};
+        let pack = |script: &str| {
+            let mut writer = crate::pack::PackWriter::new();
+            let script = script.as_bytes().to_vec();
+            writer.add("enemy/2e/enemy.lua", script).unwrap();
+            Pack::from_bytes(writer.to_bytes().unwrap()).unwrap()
+        };
+        let body = |id: u8, pos: [i32; 3], be_flg: u32| {
+            let mut body = sherry(0);
+            (body.id, body.model, body.partner) = (id, id, None);
+            (body.body.pos, body.be_flg) = (pos, be_flg);
+            body.work.routine = [1, 0, 0, 0];
+            body.work.bank = player2::Bank::Pld;
+            body
+        };
+        let at = |pos: [i32; 3], at_w: u16| Atd {
+            ofs_x: 0,
+            ofs_y: -1500,
+            at_w,
+            at_h: 1500,
+            w: at_w,
+            at: [pos[0], pos[1] - 1500, pos[2]],
+        };
+        let ivy_after = |script: &str| {
+            let (hangs, stands) = ([5441, 0, -5526], [5641, 0, -5949]);
+            let mut game = GameState::default();
+            let mut vine = body(VINE_ID, hangs, 3);
+            let mut hung = Zombie::default();
+            hung.atd = at(hangs, 500);
+            vine.zombie = Some(hung);
+            game.re2.characters.0 = vec![Some(Box::new(vine)), None];
+            let mut ivy = body(0x2E, stands, 1);
+            let mut zombie = Zombie::default();
+            zombie.atd = at(stands, 700);
+            let mut lua = crate::enemy::LuaEnemyHost::new();
+            let _ = run_zombie(
+                &mut game,
+                &RoomState::default(),
+                &pack(script),
+                Some(&mut lua),
+                &mut ivy,
+                &mut zombie,
+                1,
+                &posable_model(),
+                false,
+                false,
+            );
+            let grown = game.re2.characters.0.get(2).and_then(Option::as_deref);
+            let grown = grown.map(|vine| vine.zombie.as_ref().unwrap().atd.at);
+            (ivy.body.pos, grown)
+        };
+        let (stood, _) = ivy_after("function update(e) end");
+        assert_eq!(stood, [5641, 0, -5949], "the room's vine isn't solid");
+        let (pushed, grown) = ivy_after("function update(e) e:spawn(0x2F, 1, {}) end");
+        assert_eq!(grown, Some([5441, -1500, -5526]), "the copy's box");
+        let (x, z) = (f64::from(pushed[0] - 5441), f64::from(pushed[2] + 5526));
+        let reach = 500.0 + 700.0;
+        assert!((x.hypot(z) - reach).abs() < 2.0, "{pushed:?}");
     }
 
     /// Mr. X put in play by a script takes his joints' 0x18F0 bytes on the
