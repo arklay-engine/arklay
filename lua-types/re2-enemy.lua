@@ -720,7 +720,7 @@ function Re2EnemyApi:set_size(size) end
 ---How far a hit has the body leaning: the extra roll `Em10Dm00` gives the
 ---first part and takes from the second, with `yaw` a turn about y and `pitch`
 ---one about x in the same `RotMatrix` (the second part takes its transpose).
----The engine clears them before a zombie's `update`.
+---They stay until `e:joint` or `e:joint_bank` plays a frame, so set them after it.
 ---@param lean integer Truncated to 16 bits.
 ---@param yaw? integer Truncated to 16 bits; 0 if left out.
 ---@param pitch? integer Truncated to 16 bits; 0 if left out.

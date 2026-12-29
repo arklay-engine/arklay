@@ -440,6 +440,7 @@ pub fn player_held(
         .and_then(|character| character.zombie.as_ref())
         .and_then(|zombie| zombie.g3_grip());
     let work0 = work0_place(&game.re2.characters.0);
+    let splayer = splayer_place(&game.re2);
     let re2 = &mut game.re2;
     let mut held = player2::Held {
         holder,
@@ -450,6 +451,7 @@ pub fn player_held(
         holder_move_cnt,
         holder_grip,
         work0,
+        splayer,
         draw_buffer: re2.draw_buffer,
         rnd: &mut re2.rnd,
         life: &mut game.entities[0].health,
@@ -1750,6 +1752,7 @@ fn set_enemy_work(
                 character.work.part_rgb = [player2::DEFAULT_PART_RGB; 32];
                 character.work.added_parts = 0;
                 character.work.held_turns.clear();
+                character.work.lean = [0; 3];
                 character.kage = None;
                 // Its `M`s are the identity, and no joint is turned.
                 if let Some(parts) = &mut character.work.jseq2 {
@@ -3096,6 +3099,12 @@ fn splayer_work(re2: &crate::scd2::host::Re2State) -> Option<crate::zombie2::Spl
         life: partner.partner.as_deref().map_or(0, |words| words.life),
         saved_life: re2.partner_life,
     })
+}
+
+/// `splayer_work`'s `Pos_x` and `Pos_z`. With nobody in it `Set_room` has it
+/// at a work of its own (`0x98E544`), which stands at 0, 0.
+fn splayer_place(re2: &crate::scd2::host::Re2State) -> [i32; 2] {
+    splayer_work(re2).map_or([0; 2], |partner| [partner.pos[0], partner.pos[2]])
 }
 
 /// What an enemy's tick left in `splayer_work` goes back to it.
@@ -5100,6 +5109,34 @@ pub(crate) mod tests {
             (body.work.neck.joint, body.work.neck.folded),
             (Some(3), true)
         );
+        // The draw stretches a body in the cut's view, and one out of it is
+        // composed as its pose has it. Its next run reads the same parts.
+        let whole = |parts: &[Option<player2::Matrix>]| {
+            let y = |part: usize| parts[part].unwrap().t[1];
+            y(1) - y(0)
+        };
+        assert_eq!(whole(&zombie.drawn), -50);
+        body.zombie = Some(zombie);
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![Some(Box::new(body))];
+        // The last draws the body as the one before it did, with the parts a
+        // stopped tick kept from an earlier view.
+        for (near, span) in [(-100, -50), (5000, -100), (-100, -50), (-100, -50)] {
+            let far = near + 200;
+            let body = game.re2.characters.0[0].as_deref_mut().unwrap();
+            body.zombie.as_mut().unwrap().parts.clear();
+            game.re2.shown_view = Some(crate::state::Zone {
+                cam_to: 0,
+                cam_from: 0,
+                corners: [[near, near], [near, far], [far, far], [far, near]],
+            });
+            game.re2.tick_parts_down(None);
+            let body = game.re2.characters.0[0].as_deref().unwrap();
+            let zombie = body.zombie.as_ref().unwrap();
+            assert_eq!(whole(&zombie.drawn), span, "view from {near}");
+            assert_eq!(zombie.parts, zombie.drawn);
+            assert_eq!(body.neck_place(), zombie.drawn[3].map(|neck| neck.t));
+        }
     }
 
     /// `Em_30`, `Em_31` and `Em_33` set `Neck_no` to 3: another's look at one
@@ -7172,6 +7209,23 @@ pub(crate) mod tests {
         }
     }
 
+    /// Who stands in `splayer_work`, not the player nor an enemy, and the
+    /// origin with nobody there.
+    #[test]
+    fn a_held_player_knows_where_the_partner_stands() {
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![None; SPLAYER_SLOT + 1];
+        let at = |pos| {
+            let mut body = sherry(0x400);
+            body.body.pos = pos;
+            Some(Box::new(body))
+        };
+        game.re2.characters.0[0] = at([7, 8, 9]);
+        assert_eq!(splayer_place(&game.re2), [0, 0]);
+        game.re2.characters.0[SPLAYER_SLOT] = at([-1200, -5400, 3400]);
+        assert_eq!(splayer_place(&game.re2), [-1200, 3400]);
+    }
+
     /// A spider's bite on the partner (`FUN_00473100` with 1): 20 off her
     /// life and the saved life, her stagger from in front or behind with
     /// `+0x1D3` locked, nothing more while it is set, and `Routine_0` 3 when
@@ -9075,6 +9129,32 @@ pub(crate) mod tests {
         model: &Emd,
         ground: i16,
     ) -> player2::Work {
+        let mut body = zombie_body(id);
+        body.work.ground = ground;
+        tick_body(game, script, &mut body, zombie, model);
+        body.work
+    }
+
+    /// A body of `id` that a script's `update` moves.
+    fn zombie_body(id: u8) -> Character {
+        let mut body = sherry(0);
+        body.id = id;
+        body.model = id;
+        body.partner = None;
+        body.work.routine = [1, 0, 0, 0];
+        body.work.bank = player2::Bank::Pld;
+        body
+    }
+
+    /// One tick of `body` by `script`.
+    fn tick_body(
+        game: &mut GameState,
+        script: &str,
+        body: &mut Character,
+        zombie: &mut crate::zombie2::Zombie,
+        model: &Emd,
+    ) {
+        let id = body.id;
         let mut writer = crate::pack::PackWriter::new();
         writer
             .add(
@@ -9083,13 +9163,6 @@ pub(crate) mod tests {
             )
             .unwrap();
         let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
-        let mut body = sherry(0);
-        body.id = id;
-        body.model = id;
-        body.partner = None;
-        body.work.routine = [1, 0, 0, 0];
-        body.work.bank = player2::Bank::Pld;
-        body.work.ground = ground;
         game.re2.characters.0 = vec![None, None];
         let mut lua = crate::enemy::LuaEnemyHost::new();
         let _ = run_zombie(
@@ -9097,14 +9170,36 @@ pub(crate) mod tests {
             &RoomState::default(),
             &pack,
             Some(&mut lua),
-            &mut body,
+            body,
             zombie,
             1,
             model,
             false,
             false,
         );
-        body.work
+    }
+
+    /// `Em10Dm00` turns two parts' `M`, which only `J_seq` writes again: on
+    /// the first tick of a death (`FUN_00459460`), which plays no frame, the
+    /// body still leans as the shot before left it. The blood of the head
+    /// shot off starts there.
+    #[test]
+    fn a_body_leans_until_it_plays_a_frame() {
+        let mut game = GameState::default();
+        let mut zombie = crate::zombie2::Zombie::default();
+        let mut body = zombie_body(0x10);
+        let mut above = |script: &str| {
+            let script = format!("function update(e) {script} end");
+            tick_body(&mut game, &script, &mut body, &mut zombie, &posable_model());
+            let [chest, waist] = [0, 1].map(|part| zombie.drawn_part(part).unwrap().t);
+            [waist[0] - chest[0], waist[1] - chest[1]]
+        };
+        let straight = above("e:clip(0, 0, 0) e:joint(0x200)");
+        assert_eq!(straight[0], 0);
+        let leaning = above("e:joint(0x200) e:set_lean(1024)");
+        assert_eq!(leaning[0].abs(), straight[1].abs());
+        assert_eq!(above(""), leaning);
+        assert_eq!(above("e:joint(0x200)"), straight);
     }
 
     /// A giant spider's script sees Extreme Battle's flag (`fg_system`'s
@@ -10106,6 +10201,7 @@ pub(crate) mod tests {
         template.work.hidden_parts = 0x4;
         template.work.part_rgb[3] = 0x20_2020;
         template.work.added_parts = 0x3FF;
+        template.work.lean = [0, 0, 0x40];
         template.work.held_turns = vec![(2, [[0; 3]; 3])];
         template.work.jseq2 = Some(vec![[[0; 3]; 3]]);
         template.work.neck.turn = [0x80, 0x40];
@@ -10156,6 +10252,7 @@ pub(crate) mod tests {
         assert_eq!(embryo.work.own_view_parts, 0);
         assert_eq!(embryo.work.part_rgb, [player2::DEFAULT_PART_RGB; 32]);
         assert_eq!(embryo.work.added_parts, 0);
+        assert_eq!(embryo.work.lean, [0; 3]);
         assert_eq!(embryo.work.held_turns, []);
         assert!(embryo.kage.is_none(), "its shadow is made anew");
         assert_eq!(embryo.work.rest_turns, []);

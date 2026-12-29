@@ -671,7 +671,9 @@ pub struct Work {
     /// How far a hit has the body leaning: the extra turn `Em10Dm00` gives the
     /// first part about z, and takes from the second. `FUN_00457e60`'s first
     /// tick leans by the vector its `Esp_call` left (`vy` 300), and `Em10Dm02`
-    /// by all three angles (`Super_vector`).
+    /// by all three angles (`Super_vector`). It is in the two parts' `M`, so
+    /// it stays until `J_seq` writes them again: a tick that plays no frame
+    /// (the first of a death) draws the body as it leant.
     pub lean: [i16; 3],
     /// `J_seq2`'s part matrices (the licker's `Joint_move2`), when the body
     /// plays its clips that way: each part's `M` is the last one eased toward
@@ -3262,6 +3264,8 @@ pub struct Held<'a> {
     /// `enemy_work[0]`'s `Pos_x`, `Pos_y` and `Pos_z`: G5's body, which a
     /// tentacle's blow knocks the player towards.
     pub work0: [i32; 3],
+    /// `splayer_work`'s `Pos_x` and `Pos_z`: 0, 0 with nobody in it.
+    pub splayer: [i32; 2],
     /// `DWORD_009888d8`'s low byte, which some of the frames wait on.
     pub draw_buffer: u8,
     pub rnd: &'a mut crate::zombie2::Rnd,
@@ -7188,6 +7192,7 @@ impl Mover<'_, '_> {
 
     pub(crate) fn joint_move_late_reversed(&mut self, late: u16, reverse: bool) -> bool {
         self.work.part0_y = None;
+        self.work.lean = [0; 3];
         self.work.neck.two_turned = false;
         self.rest_new_parts();
         if let Some(turned) = &mut self.work.neck.joint_turned {
@@ -9044,14 +9049,24 @@ impl Mover<'_, '_> {
                 self.joint_move_late(LATE);
                 if held.rnd.draw() & 7 == 0 {
                     let part = PARTS[usize::from(held.rnd.draw() & 3)];
-                    // `FUN_004b0080`'s row 2 at the part as last drawn, its
-                    // way from the player's place to the player's: 0x400.
+                    // `FUN_004b0080`'s row 2 at the part as last drawn. It
+                    // aims by the work's `+0x218`: a moth's own target, but
+                    // past the player's work that's `poison_status`. So the
+                    // way is from the player's place to the player's (0x400),
+                    // or, poisoned, to `splayer_work`'s.
+                    let [x, _, z] = self.player.pos;
+                    let to = if self.work.poisoned {
+                        held.splayer
+                    } else {
+                        [x, z]
+                    };
+                    let dir = direction_ck(x, z, to[0], to[1]) as i16;
                     if let Some(drawn) = self.drawn_part(part) {
                         self.work.effects.push(EffectCall {
                             kind: 0,
                             row: 1,
                             size: 0x1800,
-                            dir: 0x400,
+                            dir,
                             at: drawn.t.map(|axis| axis as i16),
                             motion: None,
                             on: None,
@@ -10417,6 +10432,17 @@ impl PoseTree {
     /// The root's turn.
     pub(crate) fn turn(&self) -> [[i16; 3]; 3] {
         self.root.m
+    }
+
+    /// Put a part at `t` on its parent; whether that moves it.
+    pub(crate) fn put(&mut self, part: usize, t: [i32; 3]) -> bool {
+        match self.local.get_mut(part) {
+            Some(Some(local)) if local.t != t => {
+                local.t = t;
+                true
+            }
+            _ => false,
+        }
     }
 
     /// `ko_joint_trans2` for a part with `Be_flg`'s `0x800`: its place on its
@@ -12647,6 +12673,7 @@ mod tests {
             holder_grip: None,
             holder_slot: None,
             work0: [0; 3],
+            splayer: [0; 2],
             draw_buffer: 0,
             rnd: &mut rnd,
             life: &mut life,
@@ -12682,6 +12709,7 @@ mod tests {
                 holder_grip: None,
                 holder_slot: Some(3),
                 work0: [0; 3],
+                splayer: [0; 2],
                 draw_buffer: 0,
                 rnd: &mut rnd,
                 life: &mut life,
@@ -13628,6 +13656,7 @@ mod tests {
                 holder_grip: None,
                 holder_slot: Some(3),
                 work0: places[1],
+                splayer: [0; 2],
                 draw_buffer: 0,
                 rnd: &mut *rnd,
                 life,
@@ -13799,6 +13828,7 @@ mod tests {
                 holder_move_cnt: 0,
                 holder_grip: None,
                 work0: [0; 3],
+                splayer: [0; 2],
                 draw_buffer: 0,
                 rnd: &mut rnd,
                 life: &mut life,
@@ -13835,6 +13865,7 @@ mod tests {
             holder_grip: None,
             holder_slot: None,
             work0: [0; 3],
+            splayer: [0; 2],
             draw_buffer: 0,
             rnd: &mut rnd,
             life: &mut life,
@@ -13875,6 +13906,7 @@ mod tests {
             holder_grip: None,
             holder_slot: None,
             work0: [0; 3],
+            splayer: [0; 2],
             draw_buffer: 0,
             rnd: &mut rnd,
             life: &mut life,
@@ -13928,6 +13960,7 @@ mod tests {
             holder_grip: None,
             holder_slot: None,
             work0: [0; 3],
+            splayer: [0; 2],
             draw_buffer: 0,
             rnd: &mut rnd,
             life: &mut life,
@@ -14064,6 +14097,36 @@ mod tests {
         });
         assert_eq!(setup.work.neck.flags & 1, 0);
         assert_eq!(setup.work.bank, Bank::Weapon);
+    }
+
+    /// `FUN_004afac0`'s 2: the squeeze's blood aims by the word past the
+    /// player's work, `poison_status`: at the player itself (0x400), or once
+    /// a moth has poisoned them at `splayer_work`, 0, 0 with nobody in it.
+    #[test]
+    fn a_poisoned_players_blood_in_the_moths_grip_aims_at_the_partner() {
+        for (poisoned, dir) in [
+            (false, 0x400),
+            (true, direction_ck(-12848, -18411, 0, 0) as i16),
+        ] {
+            let mut setup = Setup::new(0);
+            (setup.clips, setup.keyframes) = bank(4, 4, 0);
+            for keyframe in &mut setup.keyframes {
+                keyframe.rotations = vec![[0; 3]; 13];
+            }
+            setup.skeleton.relative = vec![[0; 3]; 13];
+            setup.skeleton.children = (1..13u8).map(|child| vec![child]).collect();
+            setup.skeleton.children.push(Vec::new());
+            setup.player.pos = [-12848, 0, -18411];
+            setup.work.poisoned = poisoned;
+            setup.work.routine = [MODE_HELD, 0, 0, 0];
+            setup.work.effects.clear();
+            let mut life = 200;
+            let moth = crate::zombie2::MOTH_ID;
+            run_held_by(&mut setup, &mut life, moth, |work| !work.effects.is_empty());
+            let blood = &setup.work.effects[0];
+            assert_eq!((blood.kind, blood.row, blood.size), (0, 1, 0x1800));
+            assert_eq!(blood.dir, dir, "poisoned: {poisoned}");
+        }
     }
 
     /// `FUN_00483410`: the Super Tyrant's slash throws the player back the
@@ -15095,6 +15158,7 @@ mod tests {
             holder_grip: None,
             holder_slot: None,
             work0: [0; 3],
+            splayer: [0; 2],
             draw_buffer: 0,
             rnd: &mut rnd,
             life: &mut life,
@@ -18785,6 +18849,7 @@ mod tests {
                     holder_grip: None,
                     holder_slot: Some(0),
                     work0: [0; 3],
+                    splayer: [0; 2],
                     draw_buffer: 0,
                     rnd: &mut rnd,
                     life: &mut life,

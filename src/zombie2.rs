@@ -906,6 +906,31 @@ const ADULT_MASK: u16 = 0x400;
 fn adult_box_width(shrunk: i32) -> u16 {
     (800 - 3 * shrunk.clamp(0, 0xFF)) as u16
 }
+
+/// `Atd[1]` and `Atd[2]` of the adult at height `y`, on parts 3 and 0x12 as
+/// the last draw left them: while it is born their places go by their
+/// parents' sizes ([`PartSizes::placed`]), which the pose alone hasn't. The
+/// rest of the boxes is the init's, and `Oba_set_ofs` puts their `Y` at
+/// `Pos_y + Ofs_y`.
+fn adult_boxes(zombie: &Zombie, y: i32) -> Vec<Atd> {
+    let w = adult_box_width(zombie.vars[ADULT_SHRINK]);
+    ADULT_BOXES
+        .map(|part| {
+            let posed = || zombie.parts.get(part).copied().flatten();
+            let part = zombie.drawn_part(part).or_else(posed);
+            let t = part.map_or([0; 3], |matrix| matrix.t);
+            Atd {
+                ofs_x: 0,
+                ofs_y: -1500,
+                at_w: w,
+                at_h: 1500,
+                w,
+                at: [t[0], y - 1500, t[2]],
+            }
+        })
+        .to_vec()
+}
+
 /// `Em_27`'s `Sca_ck_em` mask.
 const EMBRYO_MASK: u16 = 0x400;
 /// `Ground`, which `Game_loop`'s pass after the moves finds under it.
@@ -1167,6 +1192,9 @@ pub struct Zombie {
     /// for a part with `Be_flg`'s `0x800`: by its parent's `Size_x`,
     /// `Size_y` and `Size_z`, 0x1000 the whole of it), and by what.
     pub(crate) stretch: Vec<(u8, [i32; 3])>,
+    /// Those parts of [`Self::pose_tree`], with where they are on their
+    /// parents scaled and unscaled ([`Self::place_by_size`]).
+    placed: Vec<(u8, [[i32; 3]; 2])>,
     /// The parts' own sizes, and which of them the draw reads.
     pub sizes: PartSizes,
     /// The parts a draw has sent to `MarniSortEmdGallery`, which fills their
@@ -1336,6 +1364,7 @@ impl Zombie {
         self.running.clear();
         self.sizes = PartSizes::default();
         self.pose_tree = self.rest.clone();
+        self.placed.clear();
         self.drawn.clear();
         self.last_draw.clear();
         self.shadow_half = None;
@@ -1859,6 +1888,29 @@ impl Zombie {
                 self.drawn.resize(part + 1, None);
             }
             self.drawn[part] = Some(matrix);
+        }
+    }
+
+    /// The draw's place for the parts their parents' sizes move. With the body
+    /// out of the cut's view (`Hit_ck_point4`, or its `Be_flg`'s 0x80000)
+    /// `Joint_trans2` leaves them to `ko_joint_trans3`, which composes a part
+    /// as the pose has it, but for those with 0x8000 or 0x1000 of their own.
+    /// `id` is the enemy's: G1 and G2 read their parts as the last draw left
+    /// them from [`Self::parts`].
+    pub(crate) fn place_by_size(&mut self, id: u8, out_of_view: bool, work: &player2::Work) {
+        let own = work.own_view_parts | work.own_light_parts;
+        let mut moved = false;
+        for &(part, [sized, posed]) in &self.placed {
+            let by_pose = out_of_view && own & 1_u32.checked_shl(part.into()).unwrap_or(0) == 0;
+            let t = if by_pose { posed } else { sized };
+            moved |= self.pose_tree.put(usize::from(part), t);
+        }
+        if moved {
+            self.redraw(work.hidden_parts);
+        }
+        // Moved or not: a stopped tick draws the body, and doesn't run it.
+        if !self.placed.is_empty() && matches!(id, G1_ID | G2_ID) {
+            self.parts.clone_from(&self.drawn);
         }
     }
 
@@ -3173,6 +3225,7 @@ pub fn em_zombie(
     } else {
         em.run();
     }
+    em.z.placed = em.sized_places();
     em.z.pose_tree = em.drawn_tree();
     let hidden = em.mover.work.hidden_parts;
     em.z.redraw(hidden);
@@ -3436,30 +3489,7 @@ impl Em<'_, '_, '_> {
         self.z.last_routine = self.work().routine;
         if *self.be_flg != 0 {
             self.oba_set_ofs();
-            // `Atd[1]` and `Atd[2]`, on parts 3 and 0x12 as the last draw left
-            // them; the rest of their boxes is the init's. `Oba_set_ofs` put
-            // their `Y` at `Pos_y + Ofs_y`.
-            let y = self.mover.player.pos[1] - 1500;
-            let w = adult_box_width(self.z.vars[ADULT_SHRINK]);
-            self.z.more_atd = ADULT_BOXES
-                .map(|part| {
-                    let t = self
-                        .z
-                        .parts
-                        .get(part)
-                        .copied()
-                        .flatten()
-                        .map_or([0; 3], |matrix| matrix.t);
-                    Atd {
-                        ofs_x: 0,
-                        ofs_y: -1500,
-                        at_w: w,
-                        at_h: 1500,
-                        w,
-                        at: [t[0], y, t[2]],
-                    }
-                })
-                .to_vec();
+            self.z.more_atd = adult_boxes(self.z, self.mover.player.pos[1]);
             self.sca_ck_masked(ADULT_MASK);
         }
     }
@@ -3600,8 +3630,24 @@ impl Em<'_, '_, '_> {
         self.oba_ck_em();
         self.sca_ck_em();
         // The parts as this tick's draw leaves them, which the step in's hit
-        // (`Workm` of part 6) and G2's neck (part 3's) read on the next.
+        // (`Workm` of part 6) and G2's neck (part 3's) read on the next. Out of
+        // the cut's view [`Zombie::place_by_size`] has them again.
         self.z.parts = self.drawn_tree().compose(&[]);
+    }
+
+    /// The parts [`Self::drawn_tree`] scales the place of: scaled, and as the
+    /// pose has them.
+    fn sized_places(&self) -> Vec<(u8, [[i32; 3]; 2])> {
+        let stretches = self.z.stretches(&self.mover.tick.skeleton.children);
+        if stretches.is_empty() {
+            return Vec::new();
+        }
+        let (tree, posed) = (self.drawn_tree(), self.mover.pose_tree([[0; 3]; 3]));
+        let place = |(part, _): &(u8, _)| {
+            let at = |tree: &player2::PoseTree| tree.local(usize::from(*part)).map(|m| m.t);
+            Some((*part, [at(&tree)?, at(&posed)?]))
+        };
+        stretches.iter().filter_map(place).collect()
     }
 
     /// The pose as the draw places it: turned as the body is drawn, its parts
@@ -4237,7 +4283,6 @@ impl Em<'_, '_, '_> {
         if self.z.damage_cnt & 0x7F != 0 {
             self.z.damage_cnt -= 1;
         }
-        self.work().lean = [0; 3];
         // `Em10_Init` gives the head its rate and limit, and no turn.
         if self.work().routine[0] == 0 {
             (self.work().neck.turn, self.work().neck.fixed) = ([0; 2], false);
@@ -6237,6 +6282,54 @@ mod tests {
         assert_eq!(adult_box_width(0), 800);
         assert_eq!(adult_box_width(1), 797);
         assert_eq!(adult_box_width(167), 800 - 501);
+    }
+
+    /// A part placed by its parent's size is so placed only by the draw of a
+    /// body in the cut's view, or of a part with a view test of its own.
+    #[test]
+    fn a_body_out_of_view_has_its_parts_where_the_pose_does() {
+        let mut zombie = Zombie {
+            pose_tree: player2::PoseTree::chain(2),
+            placed: vec![(1, [[50, 0, 0], [100, 0, 0]])],
+            ..Zombie::default()
+        };
+        let mut work = player2::Work::default();
+        let mut x = |out_of_view, own_view_parts| {
+            work.own_view_parts = own_view_parts;
+            zombie.place_by_size(ADULT_ID, out_of_view, &work);
+            zombie.drawn_part(1).unwrap().t[0]
+        };
+        assert_eq!(x(false, 0), 50);
+        assert_eq!(x(true, 0), 100);
+        assert_eq!(x(true, 1 << 1), 50);
+        assert_eq!(x(true, 1), 100);
+        assert_eq!(x(false, 0), 50);
+    }
+
+    /// A body being born has its parts drawn nearer than its pose says: the
+    /// side boxes are where the draw put them, or on the pose before one.
+    #[test]
+    fn the_adults_side_boxes_are_on_its_drawn_parts() {
+        let at = |x| {
+            Some(player2::Matrix {
+                m: player2::rot_matrix([0, 0, 0]),
+                t: [x, -900, 2 * x],
+            })
+        };
+        let mut zombie = Zombie {
+            parts: vec![at(700); 0x13],
+            ..Zombie::default()
+        };
+        let places = |zombie: &Zombie| -> Vec<[i32; 3]> {
+            adult_boxes(zombie, -5500)
+                .iter()
+                .map(|atd| atd.at)
+                .collect()
+        };
+        assert_eq!(places(&zombie), [[700, -7000, 1400]; 2]);
+        zombie.drawn = vec![at(350); 0x13];
+        zombie.drawn[0x12] = at(100);
+        assert_eq!(places(&zombie), [[350, -7000, 700], [100, -7000, 200]]);
     }
 
     fn thrown(y: i32, up: i16) -> ThrownPart {
