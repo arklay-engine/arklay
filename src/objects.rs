@@ -1178,7 +1178,7 @@ pub fn sca_ck_hit_om_push(obj: &mut ObjectRecord, sca: &crate::state::Sca, exclu
             if exclude != 0 {
                 let prev = [i32::from(obj.sca_old[0]), 0, i32::from(obj.sca_old[1])];
                 let mut at = obj.at;
-                crate::sca::hit_box(record, prev, &mut at, [w, d]);
+                crate::sca::hit_box(record, prev, &mut at, [w, d], d);
                 obj.at[0] = at[0];
                 obj.at[2] = at[2];
             }

@@ -1188,6 +1188,7 @@ function Re2EnemyApi:clear_back_atd() end
 ---@return integer at_w
 ---@return integer at_h
 ---@return integer w
+---@return integer? d The depth `set_body_box` was given, if any.
 function Re2EnemyApi:body_box() end
 
 ---Set the body box's size, leaving where it stands ahead of the body.
@@ -1195,7 +1196,8 @@ function Re2EnemyApi:body_box() end
 ---@param at_w integer
 ---@param at_h integer
 ---@param w integer
-function Re2EnemyApi:set_body_box(ofs_y, at_w, at_h, w) end
+---@param d? integer How near a wall the body was in z, for the side a box pushes it out of (`w` without it).
+function Re2EnemyApi:set_body_box(ofs_y, at_w, at_h, w, d) end
 
 ---The body box's offset ahead of the body.
 ---@return integer ofs_x

@@ -203,7 +203,7 @@ local function box(e, on)
     if on then
         e:set_body_box(0, 800, 0x7D0, 4)
     else
-        e:set_body_box(-800, 800, 1000, 800)
+        e:set_body_box(-800, 800, 1000, 800, 1400)
     end
 end
 
