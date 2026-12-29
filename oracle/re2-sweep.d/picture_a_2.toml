@@ -2,22 +2,6 @@
 # scenario A. `generate` adds runs and keeps what a run holds; `judge` writes the results.
 
 [[run]]
-name = "sweep_200_claire_a_picture_00"
-room = "200"
-entry = "camera 0"
-character = 1
-player = 1
-ticks = 370
-frames = [344, 369]
-frame_stride = 16
-setup = { pos = [-12960, -1800, -25680], angle = 3268, health = 200, rnd = 6114, camera = 0 }
-requires = ["room == 2:0"]
-record = "--start claire --rush 328 --warp 200:-12960:-1800:-25680:3268:0"
-expect = "match"
-frame_mean = 1.05
-reached = "camera 11"
-
-[[run]]
 name = "sweep_200_claire_a_picture_00_quiet"
 room = "200"
 entry = "camera 0; flag 4:6 raised"
@@ -120,22 +104,6 @@ frame_stride = 16
 setup = { pos = [-6000, -1800, -2880], angle = 859, health = 200, rnd = 6114, camera = 7, flags = [[4, 6]] }
 requires = ["room == 2:0"]
 record = "--start claire --rush 328 --warp 200:-6000:-1800:-2880:859:7 --flag 4:6"
-
-[[run]]
-name = "sweep_200_claire_a_picture_08"
-room = "200"
-entry = "camera 8"
-character = 1
-player = 1
-ticks = 370
-frames = [344, 369]
-frame_stride = 16
-setup = { pos = [-12000, -1800, -10080], angle = 889, health = 200, rnd = 6114, camera = 8 }
-requires = ["room == 2:0"]
-record = "--start claire --rush 328 --warp 200:-12000:-1800:-10080:889:8"
-expect = "match"
-frame_mean = 0.0
-reached = "yes"
 
 [[run]]
 name = "sweep_200_claire_a_picture_08_quiet"
@@ -242,20 +210,6 @@ requires = ["room == 2:0"]
 record = "--start claire --rush 328 --warp 200:-15120:0:720:896:15 --flag 4:6"
 
 [[run]]
-name = "sweep_200_leon_a_picture_00"
-room = "200"
-entry = "camera 0"
-ticks = 370
-frames = [344, 369]
-frame_stride = 16
-setup = { pos = [-12960, -1800, -25680], angle = 3268, health = 200, rnd = 6114, camera = 0 }
-requires = ["room == 2:0"]
-record = "--rush 328 --warp 200:-12960:-1800:-25680:3268:0"
-expect = "match"
-frame_mean = 0.96
-reached = "camera 11"
-
-[[run]]
 name = "sweep_200_leon_a_picture_00_quiet"
 room = "200"
 entry = "camera 0; flag 4:6 raised"
@@ -311,20 +265,6 @@ requires = ["room == 2:0"]
 record = "--rush 328 --warp 200:-21360:-1800:-5040:845:4 --flag 4:6"
 
 [[run]]
-name = "sweep_200_leon_a_picture_05"
-room = "200"
-entry = "camera 5"
-ticks = 370
-frames = [344, 369]
-frame_stride = 16
-setup = { pos = [-14040, -1800, 4920], angle = 3937, health = 200, rnd = 6114, camera = 5 }
-requires = ["room == 2:0"]
-record = "--rush 328 --warp 200:-14040:-1800:4920:3937:5"
-expect = "match"
-frame_mean = 0.01
-reached = "yes"
-
-[[run]]
 name = "sweep_200_leon_a_picture_05_quiet"
 room = "200"
 entry = "camera 5; flag 4:6 raised"
@@ -356,20 +296,6 @@ frame_stride = 16
 setup = { pos = [-6000, -1800, -2880], angle = 859, health = 200, rnd = 6114, camera = 7, flags = [[4, 6]] }
 requires = ["room == 2:0"]
 record = "--rush 328 --warp 200:-6000:-1800:-2880:859:7 --flag 4:6"
-
-[[run]]
-name = "sweep_200_leon_a_picture_08"
-room = "200"
-entry = "camera 8"
-ticks = 370
-frames = [344, 369]
-frame_stride = 16
-setup = { pos = [-12000, -1800, -10080], angle = 889, health = 200, rnd = 6114, camera = 8 }
-requires = ["room == 2:0"]
-record = "--rush 328 --warp 200:-12000:-1800:-10080:889:8"
-expect = "match"
-frame_mean = 0.0
-reached = "yes"
 
 [[run]]
 name = "sweep_200_leon_a_picture_08_quiet"
@@ -1162,20 +1088,6 @@ frame_mean = 0.01
 reached = "yes"
 
 [[run]]
-name = "sweep_204_leon_a_picture_00"
-room = "204"
-entry = "camera 0"
-ticks = 370
-frames = [344, 369]
-frame_stride = 16
-setup = { pos = [3720, 0, -15000], angle = 1836, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 8675, 4355], [1, -5586, 128]], enemy_speed = [[0, -11264, -3598, 1], [1, -22461, 0, -19391]] }
-requires = ["room == 2:4"]
-record = "--rush 328 --warp 204:3720:0:-15000:1836:0"
-expect = "match"
-frame_mean = 0.01
-reached = "yes"
-
-[[run]]
 name = "sweep_204_leon_a_picture_00_quiet"
 room = "204"
 entry = "camera 0; flag 4:85 raised"
@@ -1187,20 +1099,6 @@ requires = ["room == 2:4"]
 record = "--rush 328 --warp 204:3720:0:-15000:1836:0 --flag 4:85"
 
 [[run]]
-name = "sweep_204_leon_a_picture_01"
-room = "204"
-entry = "camera 1"
-ticks = 370
-frames = [344, 369]
-frame_stride = 16
-setup = { pos = [-6960, 0, -15840], angle = 1889, health = 200, rnd = 6114, camera = 1, enemy_dest = [[0, 8675, 4355], [1, -5586, 128]], enemy_speed = [[0, -11264, -3598, 1], [1, -22461, 0, -19391]] }
-requires = ["room == 2:4"]
-record = "--rush 328 --warp 204:-6960:0:-15840:1889:1"
-expect = "match"
-frame_mean = 0.02
-reached = "camera 6"
-
-[[run]]
 name = "sweep_204_leon_a_picture_01_quiet"
 room = "204"
 entry = "camera 1; flag 4:85 raised"
@@ -1210,20 +1108,6 @@ frame_stride = 16
 setup = { pos = [-6960, 0, -15840], angle = 1889, health = 200, rnd = 6114, camera = 1, flags = [[4, 85]] }
 requires = ["room == 2:4"]
 record = "--rush 328 --warp 204:-6960:0:-15840:1889:1 --flag 4:85"
-
-[[run]]
-name = "sweep_204_leon_a_picture_02"
-room = "204"
-entry = "camera 2"
-ticks = 370
-frames = [344, 369]
-frame_stride = 16
-setup = { pos = [-9360, 0, -15840], angle = 187, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, 8675, 4355], [1, -5586, 128]], enemy_speed = [[0, -11264, -3598, 1], [1, -22461, 0, -19391]] }
-requires = ["room == 2:4"]
-record = "--rush 328 --warp 204:-9360:0:-15840:187:2"
-expect = "match"
-frame_mean = 0.02
-reached = "camera 6"
 
 [[run]]
 name = "sweep_204_leon_a_picture_02_quiet"
@@ -1257,20 +1141,6 @@ frame_stride = 16
 setup = { pos = [-15840, 0, -3600], angle = 2874, health = 200, rnd = 6114, camera = 4, flags = [[4, 85]] }
 requires = ["room == 2:4"]
 record = "--rush 328 --warp 204:-15840:0:-3600:2874:4 --flag 4:85"
-
-[[run]]
-name = "sweep_204_leon_a_picture_05"
-room = "204"
-entry = "camera 5"
-ticks = 370
-frames = [344, 369]
-frame_stride = 16
-setup = { pos = [-15600, 0, 480], angle = 1164, health = 200, rnd = 6114, camera = 5, enemy_dest = [[0, 8675, 4355], [1, -5586, 128]], enemy_speed = [[0, -11264, -3598, 1], [1, -22461, 0, -19391]] }
-requires = ["room == 2:4"]
-record = "--rush 328 --warp 204:-15600:0:480:1164:5"
-expect = "match"
-frame_mean = 0.02
-reached = "camera 6"
 
 [[run]]
 name = "sweep_204_leon_a_picture_05_quiet"

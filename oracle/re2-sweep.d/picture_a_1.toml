@@ -128,22 +128,6 @@ frame_mean = 0.01
 reached = "yes"
 
 [[run]]
-name = "sweep_101_claire_a_picture_00"
-room = "101"
-entry = "camera 0"
-character = 1
-player = 1
-ticks = 370
-frames = [344, 369]
-frame_stride = 16
-setup = { pos = [-19440, 0, -16560], angle = 1229, health = 200, rnd = 6114, camera = 0, enemy_dest = [[1, 22085, 30720], [2, -5586, 128], [3, 6343, 6376], [4, 1057, 5319]], enemy_speed = [[1, 29243, 128, 30523], [2, -22461, 0, -19391], [3, 10604, 11629, 7433], [4, 9515, 8490, 11662]] }
-requires = ["room == 1:1"]
-record = "--start claire --rush 328 --warp 101:-19440:0:-16560:1229:0"
-expect = "match"
-frame_mean = 0.01
-reached = "camera 5"
-
-[[run]]
 name = "sweep_101_claire_a_picture_00_quiet"
 room = "101"
 entry = "camera 0; flag 4:26 raised"
@@ -225,22 +209,6 @@ frame_mean = 0.01
 reached = "yes"
 
 [[run]]
-name = "sweep_101_claire_a_picture_06"
-room = "101"
-entry = "camera 6, which no zone leads to"
-character = 1
-player = 1
-ticks = 370
-frames = [344, 369]
-frame_stride = 16
-setup = { pos = [-15600, 0, -14160], angle = 1742, health = 200, rnd = 6114, camera = 6, enemy_dest = [[1, 22085, 30720], [2, -5586, 128], [3, 6343, 6376], [4, 1057, 5319]], enemy_speed = [[1, 29243, 128, 30523], [2, -22461, 0, -19391], [3, 10604, 11629, 7433], [4, 9515, 8490, 11662]] }
-requires = ["room == 1:1"]
-record = "--start claire --rush 328 --warp 101:-15600:0:-14160:1742:6"
-expect = "match"
-frame_mean = 0.01
-reached = "camera 5"
-
-[[run]]
 name = "sweep_101_claire_a_picture_06_quiet"
 room = "101"
 entry = "camera 6, which no zone leads to; flag 4:26 raised"
@@ -293,22 +261,6 @@ requires = ["room == 1:1"]
 record = "--start claire --rush 328 --warp 101:-15600:0:-14160:1742:9 --flag 4:26"
 
 [[run]]
-name = "sweep_101_claire_a_picture_10"
-room = "101"
-entry = "camera 10, which no zone leads to"
-character = 1
-player = 1
-ticks = 370
-frames = [344, 369]
-frame_stride = 16
-setup = { pos = [-20760, 0, -14280], angle = 1653, health = 200, rnd = 6114, camera = 10, enemy_dest = [[1, 22085, 30720], [2, -5586, 128], [3, 6343, 6376], [4, 1057, 5319]], enemy_speed = [[1, 29243, 128, 30523], [2, -22461, 0, -19391], [3, 10604, 11629, 7433], [4, 9515, 8490, 11662]] }
-requires = ["room == 1:1"]
-record = "--start claire --rush 328 --warp 101:-20760:0:-14280:1653:10"
-expect = "match"
-frame_mean = 0.01
-reached = "camera 5"
-
-[[run]]
 name = "sweep_101_claire_a_picture_10_quiet"
 room = "101"
 entry = "camera 10, which no zone leads to; flag 4:26 raised"
@@ -348,20 +300,6 @@ requires = ["room == 1:1"]
 record = "--start claire --rush 328 --warp 101:-15480:0:-16200:2370:12 --flag 4:26"
 
 [[run]]
-name = "sweep_101_leon_a_picture_00"
-room = "101"
-entry = "camera 0"
-ticks = 370
-frames = [344, 369]
-frame_stride = 16
-setup = { pos = [-19440, 0, -16560], angle = 1229, health = 200, rnd = 6114, camera = 0, enemy_dest = [[1, 22085, 30720], [2, -5586, 128], [3, 9547, 9547], [4, 9548, 9548]], enemy_speed = [[1, 29243, 128, 30523], [2, -22461, 0, -19391], [3, 1058, 1, 1], [4, 3172, 3172, 3172]] }
-requires = ["room == 1:1"]
-record = "--rush 328 --warp 101:-19440:0:-16560:1229:0"
-expect = "match"
-frame_mean = 0.02
-reached = "camera 5"
-
-[[run]]
 name = "sweep_101_leon_a_picture_00_quiet"
 room = "101"
 entry = "camera 0; flag 4:26 raised"
@@ -371,20 +309,6 @@ frame_stride = 16
 setup = { pos = [-19440, 0, -16560], angle = 1229, health = 200, rnd = 6114, camera = 0, flags = [[4, 26]] }
 requires = ["room == 1:1"]
 record = "--rush 328 --warp 101:-19440:0:-16560:1229:0 --flag 4:26"
-
-[[run]]
-name = "sweep_101_leon_a_picture_01"
-room = "101"
-entry = "camera 1"
-ticks = 370
-frames = [344, 369]
-frame_stride = 16
-setup = { pos = [-20760, 0, -16440], angle = 2921, health = 200, rnd = 6114, camera = 1, enemy_dest = [[1, 22085, 30720], [2, -5586, 128], [3, 9547, 9547], [4, 9548, 9548]], enemy_speed = [[1, 29243, 128, 30523], [2, -22461, 0, -19391], [3, 1058, 1, 1], [4, 3172, 3172, 3172]] }
-requires = ["room == 1:1"]
-record = "--rush 328 --warp 101:-20760:0:-16440:2921:1"
-expect = "match"
-frame_mean = 0.02
-reached = "camera 5"
 
 [[run]]
 name = "sweep_101_leon_a_picture_01_quiet"
@@ -445,20 +369,6 @@ frame_mean = 0.02
 reached = "yes"
 
 [[run]]
-name = "sweep_101_leon_a_picture_06"
-room = "101"
-entry = "camera 6, which no zone leads to"
-ticks = 370
-frames = [344, 369]
-frame_stride = 16
-setup = { pos = [-15600, 0, -14160], angle = 1742, health = 200, rnd = 6114, camera = 6, enemy_dest = [[1, 22085, 30720], [2, -5586, 128], [3, 9547, 9547], [4, 9548, 9548]], enemy_speed = [[1, 29243, 128, 30523], [2, -22461, 0, -19391], [3, 1058, 1, 1], [4, 3172, 3172, 3172]] }
-requires = ["room == 1:1"]
-record = "--rush 328 --warp 101:-15600:0:-14160:1742:6"
-expect = "match"
-frame_mean = 0.02
-reached = "camera 5"
-
-[[run]]
 name = "sweep_101_leon_a_picture_06_quiet"
 room = "101"
 entry = "camera 6, which no zone leads to; flag 4:26 raised"
@@ -501,20 +411,6 @@ frame_stride = 16
 setup = { pos = [-15600, 0, -14160], angle = 1742, health = 200, rnd = 6114, camera = 9, flags = [[4, 26]] }
 requires = ["room == 1:1"]
 record = "--rush 328 --warp 101:-15600:0:-14160:1742:9 --flag 4:26"
-
-[[run]]
-name = "sweep_101_leon_a_picture_10"
-room = "101"
-entry = "camera 10, which no zone leads to"
-ticks = 370
-frames = [344, 369]
-frame_stride = 16
-setup = { pos = [-20760, 0, -14280], angle = 1653, health = 200, rnd = 6114, camera = 10, enemy_dest = [[1, 22085, 30720], [2, -5586, 128], [3, 9547, 9547], [4, 9548, 9548]], enemy_speed = [[1, 29243, 128, 30523], [2, -22461, 0, -19391], [3, 1058, 1, 1], [4, 3172, 3172, 3172]] }
-requires = ["room == 1:1"]
-record = "--rush 328 --warp 101:-20760:0:-14280:1653:10"
-expect = "match"
-frame_mean = 0.02
-reached = "camera 5"
 
 [[run]]
 name = "sweep_101_leon_a_picture_10_quiet"

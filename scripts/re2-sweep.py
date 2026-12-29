@@ -1385,28 +1385,27 @@ def armed_runs(rooms: Rooms, survey: dict, scenario: str, stage: str, entries: d
     return runs
 
 
-def own_views(rooms: Rooms, base: Rooms, survey: dict, room: str, best: dict[int, tuple]) -> set[int]:
-    """The cameras of an Extreme Battle room worth a picture: all of them are the main game's room's (`base`), so only
-    those that light it otherwise, and as many as it takes to have each enemy and object of its own in one."""
+def own_views(rooms: Rooms, survey: dict, room: str, best: dict[int, tuple]) -> tuple[set[int], int]:
+    """The cameras of an Extreme Battle room worth a picture, of those with a place in `best`: all of them are the main
+    game's room's, so only as many as it takes to have each enemy and object of the room's own in one. Then how many of
+    those things none of them shows. An object at the place of one of the main game's counts as that one, though its
+    model may be another."""
     character = rooms.character
     main, found = STAGES[EX_STAGES.index(room[0])] + room[1:], survey[room, character, EX_SCENARIO]
     theirs = survey.get((main, character, "a"), {"objects": [], "enemies": []})
-    data, old = rooms.files[room], base.files.get(main, b"")
     ground = found["pos"][1]
     things = {("object", x, ground, z) for _, x, z in found["objects"] if (x, z) != (0, 0) and [x, z] not in [row[1:] for row in theirs["objects"]]}
     things |= {("enemy", x, y, z) for _, kind, x, y, z in found["enemies"] if [kind, x, y, z] not in [row[1:] for row in theirs["enemies"]]}
     shown = {}
-    for cut, camera in enumerate(cameras(data)):
+    for cut, camera in enumerate(cameras(rooms.files[room])):
         if cut in best:
             seen = {thing: camera.sees(*thing[1:]) for thing in things}
             shown[cut] = {thing for thing, at in seen.items() if at and abs(at[0]) < 150 and abs(at[1]) < 110 and at[2] < 3 * PICTURE_DISTANCE}
-    lights = [struct.unpack_from("<I", file, 8 + 9 * 4)[0] if len(file) >= 100 else 0 for file in (data, old)]
-    picked = {cut for cut in best if all(lights) and data[lights[0] + 0x28 * cut:][:0x28] != old[lights[1] + 0x28 * cut:][:0x28]}
-    left = things - set().union(*(shown[cut] for cut in picked))
+    picked, left = set(), set(things)
     while left and (cut := max(sorted(shown), key=lambda cut: len(shown[cut] & left), default=None)) is not None and shown[cut] & left:
         picked.add(cut)
         left -= shown[cut]
-    return picked
+    return picked, len(left)
 
 
 def picture_runs(rooms: Rooms, survey: dict, scenario: str, stage: str, entries: dict[str, dict], skipped: collections.Counter,
@@ -1417,7 +1416,7 @@ def picture_runs(rooms: Rooms, survey: dict, scenario: str, stage: str, entries:
     tests), clear of the areas that fire on their own, with the whole body in the picture, near its middle and at a
     middling distance. A room that looks as it does in `other`'s files (the character before) has none. Where the
     room's opening scene would take the view (`PICTURE_SCENES`), the run raises the flag that stops it. Extreme Battle's
-    rooms, which have the main game's (`other`), have runs for the cameras `own_views` picks."""
+    rooms have runs for the cameras `own_views` picks."""
     character = rooms.character
     runs = []
     for room in sorted(room for room in scenario_rooms(rooms, scenario) if room[0] == stage):
@@ -1485,7 +1484,8 @@ def picture_runs(rooms: Rooms, survey: dict, scenario: str, stage: str, entries:
         count = rooms.files[room][1]
         skipped["cameras that show no place a walk reaches"] += sum(cut not in best for cut in range(count))
         if scenario == EX_SCENARIO:
-            picked = own_views(rooms, other, survey, room, best)
+            picked, unseen = own_views(rooms, survey, room, best)
+            skipped["enemies and objects of the room's own that no camera with a place shows"] += unseen
             skipped["cameras that show the main game's room alone"] += len(best) - len(picked)
             best = {cut: best[cut] for cut in picked}
         for cut, (strange, poor, hidden, _, x, y, z, turn) in sorted(best.items()):
@@ -1893,9 +1893,8 @@ def generate(args) -> int:
                     made += flag_runs(rooms[character], scenario, stage, entries[character], refs, skipped)
                 elif sweep == "picture":
                     if scenario == EX_SCENARIO:
-                        # Its character's own files, and only one's: the other's have the same rooms.
-                        made += picture_runs(rooms[character], survey, scenario, stage, entries[character], skipped,
-                                             files[STAGES][character]) if character == "leon" else []
+                        # One character's: the other's files have the same rooms, but for two rooms' object models.
+                        made += picture_runs(rooms[character], survey, scenario, stage, entries[character], skipped) if character == "leon" else []
                         continue
                     made += picture_runs(rooms[character], survey, scenario, stage, entries[character], skipped,
                                          rooms["leon"] if character == "claire" else None)
@@ -2938,8 +2937,9 @@ def picture_places() -> list:
     """What the picture pass makes of a made-up room, for the self-test: each run's place and `entry`, then how many
     runs Claire has with the same file and with another model in it, then what a scene that shows camera 1 makes of
     Leon's names and `record`s, then the cameras Extreme Battle's file of it has runs for: with nothing of its own, with an
-    object only camera 0 shows, and with an enemy at the main game's place beside one of its own. The room is a floor of 7,200 by 4,800 with three
-    cameras 6,000 from its middle: 0's zones lead to 1 on the right, 1's to 0 on the left, and none to 2, whose own
+    object that stands nowhere and one too far off, with an object only camera 0 shows beside one of the main game's, and
+    with an enemy only camera 1 shows beside one of the main game's. The room is a floor of 7,200 by 4,800 with three cameras
+    6,000 from its middle: 0's zones lead to 1 on the right, 1's to 0 on the left, and none to 2, whose own
     quad is the far end."""
     camera = lambda x, z: struct.pack("<2H6iI", 0, 300 << 7, x, -1500, z, 0, -800, 0, 0)  # noqa: E731
     box = lambda x0, z0, x1, z1: (x0, z0, x1, z0, x1, z1, x0, z1)  # noqa: E731
@@ -2979,12 +2979,13 @@ def picture_places() -> list:
     del PICTURE_SCENES[("100", "leon")]
 
     def extreme(objects: list, enemies: list) -> list[int]:
-        theirs = {"enemies": [[0, 0x20, 0, 0, 3000]], "objects": []}
+        theirs = {"enemies": [[0, 0x20, 0, 0, 5500]], "objects": [[4, 0, -5500]]}
         seen = {("100", "leon", "a"): found | theirs, ("A00", "leon", "x"): found | {"areas": [], "objects": objects, "enemies": enemies}}
         rows = {"A00": entries["100"]}
-        return [run["setup"]["camera"] for run in picture_runs(leon, seen, "x", "A", rows, collections.Counter(), leon)]
+        return [run["setup"]["camera"] for run in picture_runs(leon, seen, "x", "A", rows, collections.Counter())]
 
-    own = [extreme([], []), extreme([[0, 0, 5500]], []), extreme([], [[3, 0x20, 0, 0, 3000], [1, 0x22, -2500, 0, 0]])]
+    own = [extreme([], []), extreme([[2, 0, 0], [3, 0, 20000]], []), extreme([[0, 0, 5500], [1, 0, -5500]], []),
+           extreme([], [[3, 0x20, 0, 0, 5500], [1, 0x22, -5500, 0, 0]])]
     return [(run["setup"]["pos"], run["setup"]["camera"], run["entry"]) for run in make(leon)] + [
         len(make(rooms("claire", model), leon)) for model in (b"one", b"two")] + quiet + own
 
@@ -3366,7 +3367,7 @@ def self_test() -> int:
     # Camera 0 where 1's zones hand it the player, 1 beside the area that fires, 2 in its own quad.
     got = picture_places()
     if got != [([-1200, 0, -1200], 0, "camera 0"), ([1320, 0, -600], 1, "camera 1"), ([0, 0, 1200], 2, "camera 2, which no zone leads to"), 0, 3,
-               ("00_quiet", [[4, 26]], True), ("01", None, False), ("02_quiet", [[4, 26]], True), [], [0], [0]]:
+               ("00_quiet", [[4, 26]], True), ("01", None, False), ("02_quiet", [[4, 26]], True), [], [], [0], [1]]:
         print(f"re2-sweep self-test FAILED: the picture pass's places are {got}", file=sys.stderr)
         return 1
     print("re2-sweep self-test ok")
