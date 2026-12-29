@@ -7925,8 +7925,10 @@ impl Mover<'_, '_> {
 
     /// `FUN_0046a710`'s other `Routine_1`s: caught at the corridor's end. It
     /// stands on its own clip until the alligator sets its `Timer0`, then
-    /// plays the alligator's clip from the base it set. `fg_stop`'s
-    /// `0x1000000` isn't ported.
+    /// plays the alligator's clip from the base it set. The clip is the
+    /// player's (`pKan_t_ptr`), not the weapon's, whose clip 2 stands a little
+    /// higher or lower. `fg_stop`'s `0x1000000` is raised by the alligator's
+    /// script.
     fn em23_killed(&mut self) {
         match self.work.routine[2] {
             0 | 1 => {
@@ -7934,7 +7936,7 @@ impl Mover<'_, '_> {
                     self.work.timers[0] = 0;
                     self.work.routine[2] = 1;
                 }
-                self.work.bank = Bank::Weapon;
+                self.work.bank = Bank::Pld;
                 self.work.move_no = 2;
                 self.work.move_cnt = 0;
                 self.work.hokan = 3;
@@ -12664,35 +12666,52 @@ mod tests {
 
     /// `FUN_0046a710`'s drag into the jaws plays the alligator's clip 0 from
     /// its frame 3 (the banks `FUN_0046a710` is given), not the weapon's: the
-    /// head of `alligator_drag_40a`'s player is thrown about by it.
+    /// head of `alligator_drag_40a`'s player is thrown about by it. Caught at
+    /// the corridor's end, the player stands on its own clip 2 (`0x46A76E`)
+    /// until the alligator sets its `Timer0`, and then plays the alligator's.
     #[test]
-    fn the_alligator_drags_the_player_in_on_its_own_clip() {
-        let mut setup = Setup::new(0);
-        setup.player.pos = [1000, 0, 0];
-        setup.work.bank = Bank::Weapon;
-        setup.work.routine = [5, 1, 0, 0];
-        let mut rnd = crate::zombie2::Rnd(0x1234);
-        let mut life = -1;
-        let mut held = Held {
-            holder: [0; 3],
-            holder_angle: 0,
-            holder_aim: 0,
-            holder_id: crate::zombie2::ALLIGATOR_ID,
-            holder_move_cnt: 0,
-            holder_grip: None,
-            holder_slot: None,
-            work0: [0; 3],
-            splayer: [0; 2],
-            draw_buffer: 0,
-            rnd: &mut rnd,
-            life: &mut life,
-            released: false,
-            die: false,
-            knocks: 0,
+    fn the_alligator_drags_the_player_in_and_takes_it_on_their_own_clips() {
+        let held_on = |routine: [u8; 4]| {
+            let mut setup = Setup::new(0);
+            setup.player.pos = [1000, 0, 0];
+            setup.work.bank = Bank::Weapon;
+            setup.work.routine = routine;
+            let mut rnd = crate::zombie2::Rnd(0x1234);
+            let mut life = -1;
+            let mut held = Held {
+                holder: [0; 3],
+                holder_angle: 0,
+                holder_aim: 0,
+                holder_id: crate::zombie2::ALLIGATOR_ID,
+                holder_move_cnt: 0,
+                holder_grip: None,
+                holder_slot: None,
+                work0: [0; 3],
+                splayer: [0; 2],
+                draw_buffer: 0,
+                rnd: &mut rnd,
+                life: &mut life,
+                released: false,
+                die: false,
+                knocks: 0,
+            };
+            setup.with_mover(|mover| {
+                mover.em23_held(&mut held);
+                let first = (mover.work.bank, mover.work.move_no);
+                let sounds = mover.work.sounds.clone();
+                mover.work.timers[0] = 1;
+                mover.em23_held(&mut held);
+                mover.em23_held(&mut held);
+                (first, sounds, (mover.work.bank, mover.work.move_no))
+            })
         };
-        setup.with_mover(|mover| mover.em23_held(&mut held));
-        assert_eq!((setup.work.bank, setup.work.move_no), (Bank::Held, 0));
-        assert_eq!(setup.work.sounds, [0x403_0001]);
+        let (dragged, sounds, _) = held_on([5, 1, 0, 0]);
+        assert_eq!(dragged, (Bank::Held, 0));
+        assert_eq!(sounds, [0x403_0001]);
+        let (caught, sounds, taken) = held_on([5, 0, 0, 0]);
+        assert_eq!(caught, (Bank::Pld, 2));
+        assert!(sounds.is_empty());
+        assert_eq!(taken, (Bank::Held, 1));
     }
 
     /// The turns that add a half to the player's facing leave the whole word:
