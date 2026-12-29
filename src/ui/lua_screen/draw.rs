@@ -654,6 +654,7 @@ fn light(table: &Table) -> mlua::Result<EntityLight> {
     Ok(EntityLight {
         ambient: [ambient; 3],
         sources,
+        full: 0x80,
     })
 }
 

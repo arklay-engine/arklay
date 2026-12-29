@@ -324,19 +324,9 @@ impl ExModel {
         );
         let reach = range.wrapping_sub(distance).max(0);
         let level = (i32::from(self.light.level) * reach / range) as u8;
-        let length = offset
-            .iter()
-            .map(|v| f64::from(*v).powi(2))
-            .sum::<f64>()
-            .sqrt()
-            .max(1.0);
-        let gain = f64::from(LIGHT_GAIN);
+        let [x, y, z] = crate::weapon2::vector_normal(offset).map(|axis| axis * LIGHT_GAIN);
         let source = crate::render::EntityLightSource {
-            dir: [
-                (f64::from(offset[0]) / length * 4096.0 * gain) as i32,
-                (-f64::from(offset[1]) / length * 4096.0 * gain) as i32,
-                (f64::from(offset[2]) / length * 4096.0 * gain) as i32,
-            ],
+            dir: [x, -y, z],
             color: [level; 3],
         };
         let dark = crate::render::EntityLightSource {
@@ -346,6 +336,7 @@ impl ExModel {
         crate::render::EntityLight {
             ambient: [f64::from(AMBIENT); 3],
             sources: [source, dark, dark],
+            full: 0xFF,
         }
     }
 

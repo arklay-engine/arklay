@@ -539,6 +539,10 @@ pub struct Work {
     /// (`Init_Parts_work`): the shadow's `pPos` where `Game_loop` finds
     /// [`Self::ground`], ahead of `Joint_trans2`.
     pub(crate) kage_at: [i32; 3],
+    /// Where the draw on screen lit the body from, `None` before any:
+    /// `Joint_trans2` calls `Set_light` on part 0's `Workm.t` before it
+    /// composes the part, so it is the draw before's.
+    pub(crate) lit_at: Option<[i32; 3]>,
     /// `Ground` (`+0x1C2`): the height `Game_loop`'s last draw of the work
     /// found under its shadow's `pPos`. Its routines read it on the next tick,
     /// and `MulKage` puts the shadow on it.
@@ -1932,6 +1936,7 @@ impl Default for Work {
             kage_ofs: 0,
             kage_pos: None,
             kage_at: [0; 3],
+            lit_at: None,
             ground: 0,
             damage_cnt: 0,
             status_flg: 0,

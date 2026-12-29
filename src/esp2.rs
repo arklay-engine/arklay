@@ -843,7 +843,7 @@ impl GunLight {
         light.radius = 6000;
         light.pos = [pos[0] + ahead[0], -0x960, pos[2] + ahead[2]];
         for (channel, shot) in light.color.iter_mut().zip(COLOUR) {
-            *channel = (*channel).max(crate::rdt2::light_colour(shot >> halved));
+            *channel = (*channel).max(shot >> halved);
         }
         Some(lighting)
     }
@@ -4529,7 +4529,7 @@ pub(crate) mod tests {
             full.lights[2],
             Light {
                 pos: [500, -2400, 700 - 1200],
-                color: [0x80, 0x7f, 81],
+                color: [0xff, 0xe6, 0xa0],
                 kind: 0,
                 radius: 6000,
                 re2_gain: Some(2),
@@ -4537,7 +4537,7 @@ pub(crate) mod tests {
         );
         light.draw();
         let half = light.over(&room, [500, -1800, 700], 0x400).unwrap();
-        assert_eq!(half.lights[2].color, [0x40, 0x7f, 60]);
+        assert_eq!(half.lights[2].color, [0x7f, 0x7f, 80]);
     }
 
     /// `pl_w02_t2_move`'s flash (kind 1, row 0) in `spider_shots_302`: on

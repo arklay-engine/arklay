@@ -168,11 +168,10 @@ impl DieLight {
 
     /// The cut's record `base` as the game over has changed it.
     pub fn apply(&self, mut base: crate::state::CameraLight) -> crate::state::CameraLight {
-        let colour = |bytes: [u8; 3]| bytes.map(crate::rdt2::light_colour);
         for (light, index) in [0, 2].into_iter().enumerate() {
             let target = &mut base.lights[index];
             target.pos = self.positions[light].map(i32::from);
-            target.color = colour(self.colours[light]);
+            target.color = self.colours[light];
             target.radius = self.radii[light];
         }
         base.lights[0].kind = 0;
@@ -1744,7 +1743,7 @@ mod tests {
         assert_eq!(lit.ambient, [7; 3]);
         assert_eq!(lit.lights[0].kind, 0);
         assert_eq!(lit.lights[0].pos, [1000, -800, 2000]);
-        assert_eq!(lit.lights[0].color, [crate::rdt2::light_colour(0x78); 3]);
+        assert_eq!(lit.lights[0].color, [0x78; 3]);
         assert_eq!(lit.lights[1].color, [0; 3]);
         assert_eq!(lit.lights[1].kind, 1);
         assert_eq!(lit.lights[2].kind, 1);

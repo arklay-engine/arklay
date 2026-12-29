@@ -615,8 +615,9 @@ pub struct Light {
 }
 
 /// One camera's own lighting: an RE2 room lights each camera from its LIT
-/// record instead of from the room-wide set. The values are on the RE1
-/// room's scales (see [`crate::rdt2`]).
+/// record instead of from the room-wide set. The ambient is on the RE1
+/// room's scale and the lights' colours are the record's (see
+/// [`crate::rdt2`]).
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct CameraLight {
     /// Ambient light colour, 12-bit per channel.

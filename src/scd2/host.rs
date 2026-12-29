@@ -2466,7 +2466,8 @@ impl Re2State {
         self.tick_parts_down(sca);
     }
 
-    /// `Ground` of each work with `Be_flg`'s bit 0, whatever its `Type` or
+    /// `Ground` of each work with `Be_flg`'s bit 0, and the place its draw
+    /// lights it from ([`crate::player2::Work::lit_at`]), whatever its `Type` or
     /// `fg_stop` hold of it: `Sca_ck_hit` with the room's objects under its
     /// shadow's `pPos` ([`crate::player2::Work::ground`]). What `pPos` points
     /// at is mostly a part's `Workm`, which the draw composes only after.
@@ -2475,6 +2476,7 @@ impl Re2State {
         if let Some(angle) = facing
             && self.player.be_flg & 1 != 0
         {
+            self.player.lit_at = Some(self.player.kage_at);
             self.player.find_ground(sca, objects, angle);
         }
         for character in self.characters.0.iter_mut().flatten() {
@@ -2495,6 +2497,7 @@ impl Re2State {
             match &mut character.zombie {
                 Some(zombie) => {
                     let part0 = zombie.ground_place(Some(0), character.body.pos);
+                    character.work.lit_at = Some(part0);
                     if let Some(licker) = zombie.licker.as_mut()
                         && character.work.routine[0] != 0
                     {
@@ -2502,7 +2505,10 @@ impl Re2State {
                     }
                 }
                 // Its own tick has composed the parts already.
-                None => character.work.keep_kage(),
+                None => {
+                    character.work.lit_at = Some(character.work.kage_at);
+                    character.work.keep_kage();
+                }
             }
         }
     }
@@ -6674,6 +6680,34 @@ mod tests {
         become_zombie(character, 0);
         assert_eq!(crate::character2::own_matrix(character).m, turn);
         assert_eq!(game.re2.necks()[2], Some([1000, -1500, 0]));
+    }
+
+    /// `Joint_trans2` calls `Set_light` on part 0's `Workm.t` before it
+    /// composes the part: a body is lit from where the draw before left it,
+    /// and from 0 on its first.
+    #[test]
+    fn a_body_is_lit_from_where_the_last_draw_left_its_first_part() {
+        let part = |x| {
+            Some(crate::player2::Matrix {
+                m: crate::player2::rot_matrix([0; 3]),
+                t: [x, -1500, 0],
+            })
+        };
+        let mut game = GameState::default();
+        spawn_character(&mut game, 0x1F, 255);
+        game.re2.player.be_flg = 1;
+        let mut lit = |x: i32| {
+            game.re2.player.parts = vec![part(x)];
+            let zombie = game.re2.characters.0[0].as_deref_mut().unwrap();
+            zombie.be_flg |= 1;
+            zombie.zombie.as_mut().unwrap().drawn = vec![part(x + 1)];
+            game.re2.draw_works(None, Some(([x, 0, 0], 0)));
+            let zombie = game.re2.characters.0[0].as_deref().unwrap();
+            [game.re2.player.lit_at, zombie.work.lit_at].map(|at| at.unwrap()[0])
+        };
+        assert_eq!(lit(100), [0, 0]);
+        assert_eq!(lit(200), [100, 101]);
+        assert_eq!(lit(300), [200, 201]);
     }
 
     /// The player's head turns to part `Neck_no` of any enemy (its init's:

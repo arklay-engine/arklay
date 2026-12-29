@@ -84,16 +84,16 @@ fn reads_cameras_zones_and_collision() {
 }
 
 #[test]
-fn a_camera_s_lights_are_read_on_the_re1_scales() {
+fn a_camera_s_lights_are_read_as_they_are() {
     let room = read(&sample()).unwrap();
     let light = room.cameras[0].light.unwrap();
     // A 12-bit ambient: 255 is full, and anything lit stays lit.
     assert_eq!(light.ambient, [0x1000, 0x405, 0x11]);
     let [first, second, third] = light.lights;
-    assert_eq!(first.color, [0x80, 0x41, 0]);
+    assert_eq!(first.color, [255, 128, 0]);
     assert_eq!(first.pos, [-100, 200, -300]);
     assert_eq!((first.kind, first.radius), (0, 0x3000));
-    assert_eq!(second.color, [6, 11, 16]);
+    assert_eq!(second.color, [10, 20, 30]);
     assert_eq!((second.pos, second.radius), ([1, 2, 3], 0x1000));
     assert_eq!((third.color, third.radius), ([0; 3], 0));
     // No LIT section: the camera falls back to the room's lights.

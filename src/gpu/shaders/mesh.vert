@@ -33,7 +33,7 @@ layout(location = 4) out float out_view_z;
 layout(std140, set = 1, binding = 0) uniform Draw {
     vec4 projection;    // fov, shake x, shake y, near limit
     vec4 ambient;       // rgb in 0..255, w = the joint that never culls, or -1
-    vec4 light_colour[3]; // rgb * 255 / 128
+    vec4 light_colour[3]; // rgb * EntityLight::unit
     vec4 tint;          // rgb in 0..255
     uvec4 flags;        // x = hidden joints (bit per joint), y = mode
                         // (1 cull, 2 transparent record, 4 record blends),

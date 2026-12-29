@@ -4846,6 +4846,7 @@ mod tests {
                     shows: render::MirrorShows::Parts {
                         shown: parts,
                         moved,
+                        roots: &Default::default(),
                     },
                 }),
                 debug: &[],
