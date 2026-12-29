@@ -3999,8 +3999,10 @@ impl GameSession {
         // a live BGM opcode in the init script reaches the mixer immediately.
         if bgm_handoff == RoomBgmHandoff::Now {
             bgm::update_room_bgm(&mut self.game, self.loaded.id, from);
+            bgm::apply_live(&mut self.music, &mut self.game, &mut self.bgm_cache, pack);
+        } else {
+            bgm::apply_loaded(&mut self.music, &mut self.game, &mut self.bgm_cache, pack);
         }
-        bgm::apply_live(&mut self.music, &mut self.game, &mut self.bgm_cache, pack);
     }
 
     /// The alternate outfit (`LoadEntityEMD`): with the costume bit raised,
@@ -10627,14 +10629,14 @@ impl GameSession {
             {
                 let system = self.game.re2_music_place().system;
                 // `Snd_se_call` runs after `Set_door` in the frame, so the
-                // door's countdown starts on this tick; across a stage change
+                // door's countdown starts on this tick, which has counted
+                // the rest above; across a stage change
                 // `Snd_bgm_ck` comes a frame later, as the clear does, still
                 // ahead of that frame's `Snd_se_call`.
                 if session.stage_change {
                     self.game.re2.music.leave_room_next(word, system);
                 } else {
-                    self.game.re2.music.leave_room(word, system);
-                    self.game.re2.music.tick();
+                    self.game.re2.music.leave_room_counted(word, system);
                 }
             }
         }
@@ -10903,7 +10905,7 @@ impl GameSession {
     /// returned: the new banks reach the mixer, the close SE plays, then
     /// `game_loop` arms the destination's entry fade after a full load.
     fn end_transition_after_bgm(&mut self, pack: &Pack) {
-        bgm::apply_live(&mut self.music, &mut self.game, &mut self.bgm_cache, pack);
+        bgm::apply_loaded(&mut self.music, &mut self.game, &mut self.bgm_cache, pack);
         let Some(session) = self.transition.as_ref() else {
             return;
         };
@@ -35264,6 +35266,62 @@ mod tests {
         assert!(session.game.re2.characters.0.is_empty());
         let left = [0, 1, 2, 3].map(|at| session.game.re2_heap.byte(0x100 + DEST + at));
         assert_eq!(left, [5, 6, 7, 8].map(Some));
+    }
+
+    /// `Snd_se_call` runs once a frame, after the door's task: a room's word
+    /// that stops the main it shares with the last room (0x40) sets
+    /// `Seq_ctr[0]` to 15 on the clear's frame, whose end shows 14, and each
+    /// frame of the door's end takes one more, the load's and the last too.
+    #[test]
+    fn re2_a_door_counts_the_music_once_a_frame() {
+        let dir = TempDir::new();
+        let (pack, a, b) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        session.sound_device = true;
+        let place = session.game.re2_music_place();
+        let held = crate::bgm2::RoomMusic::from_word(0xff45);
+        session.game.re2.music.enter_room(held, place);
+        session.game.re2.music.control([0, 1, 0, 0, 0], place);
+        session.game.re2.bgm.set(b.room, b.stage, 0xff45, 0);
+        let pos = session.player.pos;
+        re2_area_at(&mut session, pos, true);
+        let door = session.game.doors[1].as_mut().unwrap();
+        door.next_room = b.room;
+        door.re2 = Some(crate::scd2::host::Re2Door {
+            stage: b.stage,
+            room: b.room,
+            cut: 0,
+            floor: 0,
+        });
+        re2_tick(&mut session, &pack, UiInput::default());
+        let door = session.transition.as_mut().expect("the door is taken");
+        door.destination.as_mut().expect("the next room").re2_vm =
+            Some(crate::scd2::vm::Vm::new(&crate::scd2::Scripts::default()));
+        let counter = |session: &GameSession| session.game.re2.music.trace_field()[5..7].to_owned();
+        let mut left = None;
+        for _ in 0..300 {
+            assert_eq!(counter(&session), "01", "it plays until the clear");
+            session.tick_transition(&pack, false);
+            if session
+                .transition
+                .as_ref()
+                .expect("in the door")
+                .frame
+                .clear
+            {
+                left = Some(14);
+                break;
+            }
+        }
+        let mut left: u8 = left.expect("the door takes the room down");
+        assert_eq!(counter(&session), "0e");
+        while session.transition.is_some() && !session.transition_finished {
+            session.tick_transition(&pack, false);
+            left -= 1;
+            assert_eq!(counter(&session), format!("{left:02x}"));
+        }
+        assert!(left < 14, "the load's frame and the door's last");
     }
 
     /// With a sound device `Snd_bgm_ck` (`0x4ECBE0`) holds the door, and has
