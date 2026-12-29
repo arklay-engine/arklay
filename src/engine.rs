@@ -21700,10 +21700,10 @@ fn re2_no_shadows_but_the_players(game: &game::GameState, cut: usize) -> bool {
         }
 }
 
-/// The characters whose shadows a frame draws in `cut`, by slot: those in
-/// play whose shadow shows at all, and none where `Kage_work_sort` leaves
+/// The characters in play whose shadows, and whose torn legs' (`+0x224`),
+/// `Kage_work_sort` goes through in `cut`, by slot: none where it leaves
 /// first.
-fn re2_shadowed_characters(
+fn re2_sorted_shadows(
     game: &game::GameState,
     cut: usize,
 ) -> impl Iterator<Item = (usize, &crate::scd2::host::Character)> {
@@ -21711,7 +21711,16 @@ fn re2_shadowed_characters(
     let characters = game.re2.characters.0.iter().enumerate();
     characters
         .filter_map(|(slot, character)| Some((slot, character.as_deref()?)))
-        .filter(move |(_, c)| !hidden && c.be_flg & 1 != 0 && re2_shadow_drawn(c.id, c.be_flg))
+        .filter(move |(_, character)| !hidden && character.be_flg & 1 != 0)
+}
+
+/// The characters whose own shadows a frame draws in `cut`, by slot: those of
+/// [`re2_sorted_shadows`] whose shadow shows at all.
+fn re2_shadowed_characters(
+    game: &game::GameState,
+    cut: usize,
+) -> impl Iterator<Item = (usize, &crate::scd2::host::Character)> {
+    re2_sorted_shadows(game, cut).filter(|(_, c)| re2_shadow_drawn(c.id, c.be_flg))
 }
 
 /// A character's shadow's half sizes, `grown` by its pool of blood: its own,
@@ -27702,13 +27711,8 @@ fn render_frame_on(
             );
             shadow_list.extend(shadow);
         }
-        for (slot, character) in game.re2.characters.0.iter().enumerate() {
-            let character = character.as_deref().filter(|c| c.be_flg & 1 != 0);
-            shadow_list.extend(
-                character.and_then(|character| {
-                    re2_torn_legs_shadow(room, character, slot, tween, texture)
-                }),
-            );
+        for (slot, character) in re2_sorted_shadows(game, room.current_cut) {
+            shadow_list.extend(re2_torn_legs_shadow(room, character, slot, tween, texture));
         }
     } else if let Some(texture) = shadow_texture
         && game.entities[0].shadow_quad
@@ -58372,6 +58376,11 @@ end
         };
         assert_eq!(slots(&game, 2), [1]);
         assert!(slots(&game, 3).is_empty());
+        // Torn legs' shadows are in the same table: they go with the rest,
+        // and a body whose own shadow is freed still has its legs'.
+        let sorted = |cut| re2_sorted_shadows(&game, cut).map(|(slot, _)| slot);
+        assert_eq!(sorted(2).collect::<Vec<_>>(), [1, 2]);
+        assert_eq!(sorted(3).count(), 0);
         // A copy of the room under another number plays as 410 does.
         let origin = game.id;
         game.id.room = 0x20;
