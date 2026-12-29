@@ -85,7 +85,7 @@ character = 1
 player = 1
 room = "509"
 sound = false
-ticks = 800
+ticks = 900
 input = "bow_shaft_509.txt"
 input_shift = 344
 setup = { pos = [13248, -1800, -16378], angle = 2048, health = 200, rnd = 6114, camera = 5, flags = [[4, 99]], items = [[0, 3, 13], [1, 1, 1], [2, 12, 60]], equip = 3 }
