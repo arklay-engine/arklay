@@ -394,6 +394,7 @@ pub fn player_held(
     tick: &player2::Tick<'_>,
 ) {
     let slot = game.re2.player.held_by.unwrap_or(usize::MAX);
+    let holder_slot = u8::try_from(slot).ok();
     let holder = game
         .re2
         .characters
@@ -445,6 +446,7 @@ pub fn player_held(
         holder_angle,
         holder_aim,
         holder_id,
+        holder_slot,
         holder_move_cnt,
         holder_grip,
         work0,
@@ -2508,6 +2510,20 @@ fn hung_on(
         Some(z) => z.drawn.get(part).copied().flatten(),
         None => other.work.parts.get(part).copied().flatten(),
     }
+}
+
+/// The draw of the player with a part hung on an enemy's ([`player2::hang_part`]).
+pub(crate) fn hang_player_part(game: &mut GameState) {
+    let re2 = &mut game.re2;
+    let Some(hung) = re2.player.hung else {
+        return;
+    };
+    let on = re2.characters.0.get(usize::from(hung.on_slot));
+    let on = on.and_then(|on| {
+        let drawn = &on.as_deref()?.work.drawn_parts;
+        *drawn.get(usize::from(hung.on_part))?
+    });
+    player2::hang_part(&mut re2.player, on);
 }
 
 /// Ben's ids, whose `Spl_Sp_Move` is his death in room 301: 0x44 and the
@@ -6319,6 +6335,39 @@ pub(crate) mod tests {
         let script = "function update(e) e:call_effect(7, 0, 0x1000, e:angle(), 0, 0, 0) end";
         let game = scripted_tick(script, 0xFFF0);
         assert_eq!(game.re2.effects.test_dirs(), [-0x10]);
+    }
+
+    /// The head G4's arm takes hangs on G4's part 0x12 as its last draw left
+    /// that. Where there is no G4 any more it stays where it was.
+    #[test]
+    fn a_head_an_enemy_took_hangs_on_it() {
+        let at = |t: [i32; 3]| player2::Matrix {
+            m: player2::rot_matrix([0; 3]),
+            t,
+        };
+        let mut g4 = sherry(0);
+        g4.work.drawn_parts = vec![None; 0x13];
+        g4.work.drawn_parts[0x12] = Some(at([1000, -500, 0]));
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![None, Some(Box::new(g4))];
+        let player = &mut game.re2.player;
+        player.parts_at = Some([0; 3]);
+        player.parts_pose = player2::PoseTree::chain(9);
+        player.hung = Some(crate::zombie2::Hung {
+            part: 8,
+            on_slot: 1,
+            on_part: 0x12,
+            at: [0, 600, 300],
+            in_play: true,
+        });
+        hang_player_part(&mut game);
+        let parts = &game.re2.player.parts;
+        assert_eq!(parts[8].unwrap().t, [1000, 100, 300]);
+        assert_eq!(parts[7].unwrap().t, [0; 3]);
+        let hung = parts.clone();
+        game.re2.characters.0[1] = None;
+        hang_player_part(&mut game);
+        assert_eq!(game.re2.player.parts, hung);
     }
 
     #[test]
