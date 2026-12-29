@@ -1,0 +1,25 @@
+# room 60A as Claire: ivy_60a_vines' walk west under the vines alone, then the bowgun aimed up and fired every 40 ticks,
+# its bolts steering for the vines' parts and sticking in them
+360 up
+500 right
+532 up
+732 up aim
+752 up aim fire
+757 up aim
+792 up aim fire
+797 up aim
+832 up aim fire
+837 up aim
+872 up aim fire
+877 up aim
+912 up aim fire
+917 up aim
+952 up aim fire
+957 up aim
+992 up aim fire
+997 up aim
+1032 up aim fire
+1037 up aim
+1072 up aim fire
+1077 up aim
+1100

@@ -10297,6 +10297,28 @@ pub(crate) struct PoseTree {
 }
 
 impl PoseTree {
+    /// The parts of a model as `PartsWork_link` and `Init_Parts_work` leave
+    /// them: each at its own place on its parent, unturned.
+    pub(crate) fn at_rest(skeleton: &Skeleton) -> Self {
+        let local = |t: &[i16; 3]| {
+            Some(Matrix {
+                m: rot_matrix([0; 3]),
+                t: t.map(i32::from),
+            })
+        };
+        Self {
+            root: Matrix::default(),
+            local: skeleton.relative.iter().map(local).collect(),
+            children: skeleton.children.clone(),
+            hung: None,
+        }
+    }
+
+    /// Whether it has no part, as a body's that no clip has posed.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.local.is_empty()
+    }
+
     /// `part` hangs from `on`, wherever its parent is.
     pub(crate) fn hang(&mut self, part: usize, on: Matrix) {
         self.hung = Some((part, on));

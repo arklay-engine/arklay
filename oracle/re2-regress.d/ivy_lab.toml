@@ -257,6 +257,26 @@ frames = [352, 1299]
 frame_max_mean = 0.13  # measured 0.06
 record = "--warp 60A:-9505:0:-17209:2728 --life 200 --equip 2 --give 0:2:200"
 
+# The same walk as Claire with the bowgun, aimed up and fired every 40 ticks: its bolts look for the vines' parts, which
+# sway and lash from the first tick on, and stick in them.
+[[run]]
+name = "ivy_60a_bowgun"
+room = "60A"
+character = 1
+player = 1
+sound = false
+ticks = 1300
+setup_script = "ivy_60a_bowgun.lua"
+input = "ivy_60a_bowgun.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,neck,msg,inv,zm*,fgstat,fgroom,esp,spe"
+expect = "match"
+requires = ["zm*.r0 == 3"]
+frame_stride = 8
+frames = [352, 1299]
+frame_max_mean = 0.2
+record = "--start claire --warp 60A:-9505:0:-17209:2728 --life 200 --equip 12 --give 0:12:60"
+
 # Room 610 in scenario B (flag 1:1) from room 60C's door: two 0x2E ivies of kind 16 (state 0, three vines each). The
 # player walks a little toward them and stands while they come, spit from range and lash.
 [[run]]

@@ -1770,6 +1770,7 @@ fn set_enemy_work(
         }
     } else {
         let mut character = template;
+        let model = character.zombie.take();
         let mut work = player2::Work::default();
         work.routine = [0; 4];
         work.kind = character.work.kind;
@@ -1783,9 +1784,12 @@ fn set_enemy_work(
         character.work = work;
         character.body.angle = 0;
         character.be_flg = 1;
-        let floor = character.zombie.as_ref().map_or(0, |z| z.floor);
-        let model_type = character.zombie.as_ref().map_or(0, |z| z.model_type);
+        let floor = model.as_ref().map_or(0, |z| z.floor);
+        let model_type = model.as_ref().map_or(0, |z| z.model_type);
         let mut zombie = crate::zombie2::spawned(spawn.slot as u8, floor, model_type);
+        if let Some(model) = &model {
+            zombie.link_parts(model);
+        }
         zombie.set_sight_turn(re2.enemies & 7);
         character.zombie = Some(zombie);
         character
@@ -4788,14 +4792,16 @@ pub(crate) mod tests {
         let mut game = GameState::default();
         game.re2.characters.0 = vec![Some(Box::new(body))];
         assert_eq!(targets_of(&game.re2)[0].neck_y, -70);
-        // One drawn at rest: where that draw had it, though its first run has
-        // moved it since. A draw goes by one out of play.
-        for (be_flg, neck) in [(1, -70), (0, 0)] {
+        // One drawn at rest: where that draw had it on the body, though its
+        // first run has moved it since. A draw goes by one out of play.
+        for (be_flg, neck) in [(1, -170), (0, 0)] {
             let mut body = sherry(0);
             body.id = YOUNG_ID;
             body.body.pos = [0, -70, 0];
             body.be_flg = be_flg;
-            body.zombie.get_or_insert_default();
+            let zombie = body.zombie.get_or_insert_default();
+            zombie.rest_on(&one_part(-100));
+            zombie.start_parts_again();
             game.re2.characters.0 = vec![Some(Box::new(body))];
             game.re2.tick_parts_down(None);
             let body = game.re2.characters.0[0].as_deref_mut().unwrap();
@@ -4813,6 +4819,14 @@ pub(crate) mod tests {
         assert_eq!(targets_of(&game.re2)[0].neck_y, -300);
     }
 
+    /// A model of one part, `up` on the body.
+    fn one_part(up: i16) -> crate::model::Skeleton {
+        crate::model::Skeleton {
+            relative: vec![[0, up, 0]],
+            children: vec![Vec::new()],
+        }
+    }
+
     /// A body in a work another has had doesn't have the other's last draw.
     #[test]
     fn a_reused_work_forgets_where_the_last_draw_left_the_neck() {
@@ -4822,9 +4836,6 @@ pub(crate) mod tests {
         };
         let mut body = drawn_body(0x1F, 8, matrix);
         let zombie = body.zombie.as_mut().unwrap();
-        // Nor that the other's was at rest.
-        zombie.drawn.clear();
-        zombie.keep_draw();
         zombie.old_drawn = Some([0, -70, 0]);
         zombie.start_parts_again();
         zombie.drawn = vec![Some(matrix); 9];
@@ -4845,25 +4856,16 @@ pub(crate) mod tests {
         let zombie = body.zombie.get_or_insert_default();
         zombie.pose_tree = player2::PoseTree::chain(1);
         zombie.pose_tree.hang(0, matrix);
+        zombie.rest_on(&one_part(-100));
         zombie.start_parts_again();
         game.re2.characters.0 = vec![Some(Box::new(body))];
         game.re2.tick_parts_down(None);
-        assert!(
-            game.re2.characters.0[0]
-                .as_ref()
-                .unwrap()
-                .zombie
-                .as_ref()
-                .unwrap()
-                .drawn
-                .is_empty()
-        );
-        assert_eq!(targets_of(&game.re2)[0].neck_y, -70);
+        assert_eq!(targets_of(&game.re2)[0].neck_y, -170);
         // There for a bolt too (#1329).
         let bodies = bow_bodies(&game.re2);
         let mut parts = bodies[0].parts.iter().flatten().peekable();
         assert!(parts.peek().is_some());
-        assert!(parts.all(|(_, matrix)| matrix.t == [0, -70, 0]));
+        assert!(parts.all(|(_, matrix)| matrix.t == [0, -170, 0]));
     }
 
     /// `Foot_set_pl` reads the foot from its `Workm`, where the last draw left
@@ -9056,9 +9058,6 @@ pub(crate) mod tests {
         }
         // A model without the part: the body's own place, behind the wall.
         assert!(!sees(DOG_ID, 0, Some(vec![clear; 2]), vec![clear; 2]));
-        // Drawn with nothing of its own to draw: at rest where that was.
-        assert!(!sees(YOUNG_ID, 0, Some(Vec::new()), Vec::new()));
-        assert!(!sees(YOUNG_ID, 0, Some(Vec::new()), vec![clear]));
         assert!(sees(YOUNG_ID, 0, Some(vec![clear]), vec![hidden]));
     }
 

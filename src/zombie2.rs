@@ -1115,15 +1115,16 @@ pub struct Zombie {
     /// `drawn` as the last draw pass left it, which the player's aim, shots and
     /// bolts read: they come after the bodies have run and before the draw.
     last_draw: Vec<Option<player2::Matrix>>,
-    /// That pass had nothing of its own to draw, as it hadn't run or had
-    /// played no clip yet (room 60A's lone vines): it drew the parts at rest.
-    drawn_at_rest: bool,
     /// `Old_x`, `Old_y` and `Old_z` as `Game_loop`'s draw pass last wrote
     /// them: where the body was drawn, which a script's `pos_set` before the
     /// next move leaves alone. `Oba_ck_hit` reads them.
     pub(crate) old_drawn: Option<[i32; 3]>,
     /// The pose `drawn` is composed from, for the parts down that move after it.
     pub(crate) pose_tree: player2::PoseTree,
+    /// The model's parts at rest, which are drawn until a clip poses them:
+    /// before the body's first run, and by a run that plays none (a young
+    /// spider's init, a vine's).
+    rest: player2::PoseTree,
     /// Parts whose place on their parent the draw scales (`ko_joint_trans2`
     /// for a part with `Be_flg`'s `0x800`: by its parent's `Size_x`,
     /// `Size_y` and `Size_z`, 0x1000 the whole of it), and by what.
@@ -1296,10 +1297,9 @@ impl Zombie {
         self.melting.clear();
         self.running.clear();
         self.sizes = PartSizes::default();
-        self.pose_tree = player2::PoseTree::default();
+        self.pose_tree = self.rest.clone();
         self.drawn.clear();
         self.last_draw.clear();
-        self.drawn_at_rest = false;
         self.shadow_half = None;
         self.shadow_half_z = None;
         self.shadow_color = None;
@@ -1844,7 +1844,19 @@ impl Zombie {
     /// the next one.
     pub(crate) fn keep_draw(&mut self) {
         self.last_draw.clone_from(&self.drawn);
-        self.drawn_at_rest = self.drawn.is_empty();
+    }
+
+    /// The model's parts, for other modules' tests.
+    #[cfg(test)]
+    pub(crate) fn rest_on(&mut self, skeleton: &crate::model::Skeleton) {
+        self.rest = player2::PoseTree::at_rest(skeleton);
+    }
+
+    /// `PartsWork_link`, for a new work given `model`'s parts: the last work
+    /// of its id, which `Set_enemy_work` copies the model of.
+    pub(crate) fn link_parts(&mut self, model: &Self) {
+        self.rest.clone_from(&model.rest);
+        self.pose_tree.clone_from(&model.rest);
     }
 
     /// The last draw of the body was as the scene character it was until now,
@@ -1858,16 +1870,6 @@ impl Zombie {
         self.drawn = parts.to_vec();
         self.pose_tree.place(turn, pos);
         self.keep_draw();
-    }
-
-    /// Where the last draw had the parts of a body it drew at rest. A part's
-    /// own place on the skeleton is left out: 0 for a vine's and a young
-    /// spider's part 0, 100 up for an embryo's, 1700 to 2900 up for a
-    /// zombie's and G1's to G4's, more for a head.
-    pub(crate) fn rest_place(&self) -> Option<player2::Matrix> {
-        let t = self.old_drawn.filter(|_| self.drawn_at_rest)?;
-        let m = self.pose_tree.turn();
-        Some(player2::Matrix { m, t })
     }
 
     /// A part's `Workm.t` as the player's aim and shots and a partner's list
@@ -1909,12 +1911,11 @@ impl Zombie {
     /// [`Self::last_draw`] for the player's aim, shots and bolts
     /// (`FUN_004d83a0`) and a partner's list, which take the zeroed `Workm`
     /// of a body no draw has placed yet as it is: one at the room's origin.
-    /// One drawn at rest has it at [`Self::rest_place`]. None if the body has
-    /// a pose without the part.
+    /// None if the body has a pose without the part.
     pub(crate) fn aimed_part(&self, part: usize) -> Option<player2::Matrix> {
-        let last = self.last_draw(part).or_else(|| self.rest_place());
         let posed = self.drawn.is_empty() || self.drawn_part(part).is_some();
-        last.or_else(|| posed.then(player2::Matrix::default))
+        self.last_draw(part)
+            .or_else(|| posed.then(player2::Matrix::default))
     }
 
     /// A move that composes a part into its `Workm` itself, before the draw:
@@ -2031,15 +2032,13 @@ impl Zombie {
     /// is under `part` ([`Self::kage_part`]): the part as the last draw left
     /// it, for `Joint_trans2` composes it after. It composes every part shown,
     /// whether the body is in view or not and on a stopped tick too, so only
-    /// a hidden one keeps its place; one drawn at rest has it at
-    /// [`Self::rest_place`], and one no draw has composed is at 0
+    /// a hidden one keeps its place, and one no draw has composed is at 0
     /// (`Init_Parts_work`).
     pub(crate) fn ground_place(&self, part: Option<usize>, pos: [i32; 3]) -> [i32; 3] {
         let Some(part) = part else {
             return pos;
         };
-        let part = self.last_draw(part).or_else(|| self.rest_place());
-        part.map_or([0; 3], |part| part.t)
+        self.last_draw(part).map_or([0; 3], |part| part.t)
     }
 
     /// Where `Parts_bomb` starts a part from. Neither `FUN_00461f40` nor the
@@ -3107,6 +3106,9 @@ pub fn em_zombie(
         kept_arms: [None; 2],
         old_pos,
     };
+    if em.z.rest.is_empty() {
+        em.z.rest = player2::PoseTree::at_rest(tick.skeleton);
+    }
     // The scripts run first, and `Workm` stops following the skeleton from
     // what the last tick left there. `Sce_parts_down` is the script's on
     // whichever work it has: room 500's shoots a claw off G2.
@@ -3551,6 +3553,10 @@ impl Em<'_, '_, '_> {
             .z
             .drawn_turn(self.mover.player.angle, self.mover.work.super_matrix);
         let mut tree = self.mover.pose_tree(turn);
+        if tree.is_empty() {
+            tree = self.z.rest.clone();
+            tree.place(turn, self.mover.player.pos);
+        }
         for (part, by) in self.z.stretches(&self.mover.tick.skeleton.children) {
             tree.stretch(usize::from(part), by);
         }
@@ -7696,13 +7702,24 @@ mod tests {
         assert_eq!(place(&zombie, EMBRYO_ID), [1500, -1800, 1500]);
         assert_eq!(place(&zombie, DOG_ID), body);
         assert_eq!(zombie.kage_part(0x22, 0), Some(2));
-        // A draw before the first run has part 0 with the body, at rest.
-        let mut resting = Zombie {
-            old_drawn: Some([1500, -1800, 1500]),
+        // A draw before the first run has part 0 at rest, at its own place on
+        // the body.
+        let skeleton = crate::model::Skeleton {
+            relative: vec![[0, -100, 0]],
+            children: vec![Vec::new()],
+        };
+        let model = Zombie {
+            rest: player2::PoseTree::at_rest(&skeleton),
             ..Zombie::default()
         };
+        let mut resting = Zombie::default();
+        resting.link_parts(&model);
+        let still = player2::rot_matrix([0; 3]);
+        resting.pose_tree.place(still, [1500, -1800, 1500]);
+        assert_eq!(place(&resting, EMBRYO_ID), [0; 3], "not drawn yet");
+        resting.redraw(0);
         resting.keep_draw();
-        assert_eq!(place(&resting, EMBRYO_ID), [1500, -1800, 1500]);
+        assert_eq!(place(&resting, EMBRYO_ID), [1500, -1900, 1500]);
         // A vine the room places, one the ivy sets out, and one left hanging.
         let vine = [0, 1, 0x21].map(|kind| zombie.kage_part(VINE_ID, kind));
         assert_eq!(vine, [Some(2), None, Some(0)]);
