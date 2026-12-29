@@ -419,7 +419,8 @@ pub struct MessageWindow {
     origin: Option<(i32, i32)>,
     /// The message was placed in play ([`Self::place`]), so a question's
     /// choices draw where its form says (`Branch_disp`) rather than where
-    /// the font's [`crate::font::ChoiceLayout`] does.
+    /// the font's [`crate::font::ChoiceLayout`] does, and the page wait's
+    /// arrow at its place in play.
     in_play: bool,
     /// The yes/no's cue this tick, for RE2: the answer's or the choice's move.
     choice_cue: Option<ChoiceCue>,
@@ -514,7 +515,8 @@ impl MessageWindow {
     }
 
     /// Place the requested message at `origin` (its first line's x and y),
-    /// with a question's choices where its form puts them, for a request
+    /// with a question's choices and the page wait's arrow at their places in
+    /// play, for a request
     /// whose position isn't the font's (RE2's in-play messages, `Mess_set`'s
     /// attrs `0x100` and `0x300`).
     pub fn place(&mut self, origin: (i32, i32)) {
@@ -1287,8 +1289,10 @@ impl MessageWindow {
                 if self.char_timer & blink != 0 {
                     // RE 2's (`Mess_disp`, `0x4C927E`) is by the message's
                     // attr, which has `0x400` on the status and get-item
-                    // screens, and 2 left of it: the arrow's bearing in the
-                    // original's `width_tbl`, which the font leaves out.
+                    // screens, and 2 left of it: the arrow's bearing in
+                    // `width_tbl`, which the font leaves out. The original
+                    // skips the bearing here, but Classic REbirth's patch at
+                    // `0x4CAA54` has it always apply.
                     let (arrow_x, arrow_y) = match (self.re2_timing, self.in_play) {
                         (false, _) => (0x99, 0x1E),
                         (true, true) => (0x99 - 2, 0x1C),
