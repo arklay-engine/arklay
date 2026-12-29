@@ -679,6 +679,9 @@ pub struct Work {
     aimed_again: bool,
     /// `Timer3` of the turn to another target: the ticks it has left.
     switch_ticks: u8,
+    /// Where that target last stood: the turn goes on to a body that has gone,
+    /// whose work still holds its place.
+    switch_at: [i32; 3],
     /// `Key_trg`, as this tick's `Pad_set` left it ([`Tick::key_trg`]).
     key_trg: u16,
     /// `fg_status`'s `0x200000`: a `pl_br_*` saw the action key go down with
@@ -1890,6 +1893,7 @@ impl Default for Work {
             aim_target: None,
             aimed_again: false,
             switch_ticks: 0,
+            switch_at: [0; 3],
             key_trg: 0,
             check: false,
             be_flg: 1,
@@ -5155,12 +5159,14 @@ impl Mover<'_, '_> {
             _ => return,
         }
         if let Some(at) = self.aim_target().map(|target| target.pos) {
-            let [x, _, z] = self.player.pos;
-            let to = direction_ck(x, z, at[0], at[2]);
-            self.player.angle = goto(self.player.angle, to, AIM_SWITCH_TURN);
-            if crate::weapon2::faces(self.player.pos, self.player.angle, at, 0x10) {
-                self.aim_stage(1);
-            }
+            self.work.switch_at = at;
+        }
+        let at = self.work.switch_at;
+        let [x, _, z] = self.player.pos;
+        let to = direction_ck(x, z, at[0], at[2]);
+        self.player.angle = goto(self.player.angle, to, AIM_SWITCH_TURN);
+        if crate::weapon2::faces(self.player.pos, self.player.angle, at, 0x10) {
+            self.aim_stage(1);
         }
         if self.work.switch_ticks == 0 {
             self.aim_stage(1);
@@ -16413,6 +16419,22 @@ mod tests {
         }
         assert_eq!(ticks, 13);
         assert_eq!(setup.work.aim_target, Some(1));
+    }
+
+    /// A body that goes during the turn leaves its place in its work, and the
+    /// turn ends facing it.
+    #[test]
+    fn the_turn_to_another_target_goes_on_when_the_target_has_gone() {
+        let mut setup = switching(PISTOL);
+        setup.tick(locking(true), 200);
+        setup.tick(locking(false), 200);
+        assert_eq!(setup.player.angle, 0xD8);
+        setup.targets.pop();
+        setup.neck_targets.pop();
+        setup.tick(locking(false), 200);
+        assert_eq!((setup.work.routine[2], setup.player.angle), (5, 0x1B0));
+        setup.tick(locking(false), 200);
+        assert_eq!((setup.work.routine[2], setup.player.angle), (1, 0x288));
     }
 
     /// `Foot_set_pl` puts the foot back where the last draw left it, so an
