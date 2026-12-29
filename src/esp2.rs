@@ -878,6 +878,18 @@ pub struct Target {
     pub be_flg: u32,
 }
 
+/// The `M` of each body `FUN_004d8260` tests: the player's and the partner's.
+const BITTEN: [Anchor; 2] = [
+    Anchor {
+        body: Body::Player,
+        part: OWN_M,
+    },
+    Anchor {
+        body: Body::Partner,
+        part: OWN_M,
+    },
+];
+
 /// The body `FUN_004d8260` returns: the last one it hit, which is what a
 /// behaviour poisons or sounds by when it hit both.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1281,10 +1293,15 @@ impl Effects {
         Some(first)
     }
 
-    /// The parts the live slots were started on, each once: the `anchors` a
-    /// tick needs.
+    /// The parts the live slots were started on, each once, and the bodies'
+    /// own `M`s while a larva's bite flies (`bite_splash`): the
+    /// `anchors` a tick needs.
     pub fn anchors_in_use(&self) -> Vec<Anchor> {
+        let bites = |slot: &Slot| slot.flags != 0 && slot.anim == 0x4F;
         let mut anchors = Vec::new();
+        if self.slots.iter().any(bites) {
+            anchors.extend(BITTEN);
+        }
         for slot in &self.slots {
             if let (true, Some(anchor)) = (slot.flags != 0, slot.anchor)
                 && !anchors.contains(&anchor)
@@ -2433,9 +2450,8 @@ impl Effects {
             // within 600 loses 5 (`FUN_004d8260`) and it goes, the first of
             // the three (`+0x1b` 0) with a sound and a splash of blood
             // (`Esp_call3`, kind 3 row 0xF). Its `+0x1b` 3 only shrinks. The
-            // original starts the splash on the last body's `M` (`+0x24`) at
-            // the bite's offset from them, which turns it by their facing;
-            // here it's at the bite.
+            // splash starts on the last body's `M` (`+0x24`), at the bite's
+            // offset from them in the room, which `M` turns by their facing.
             0x4F => {
                 if slot.generation == 3 {
                     let this = &mut self.slots[index];
@@ -2445,11 +2461,11 @@ impl Effects {
                 }
                 let this = &mut self.slots[index];
                 this.scale[0] = (u32::from(this.scale[0]) * 0x67 / 100) as u16;
-                if self.hit_bodies(slot.last_pos, 600, 5).is_some() {
+                if let Some(hit) = self.hit_bodies(slot.last_pos, 600, 5) {
                     if slot.generation == 0 {
                         self.slots[index].generation = 0x80;
                         self.sounds.push((0x31D_0001, slot.pos));
-                        self.call(3, 0x0F, 0x1000, 0, slot.pos, true);
+                        self.bite_splash(hit, slot.pos);
                     }
                     let this = &mut self.slots[index];
                     this.anim = 0;
@@ -2762,6 +2778,19 @@ impl Effects {
             });
         }
         last
+    }
+
+    /// `Esp_4F`'s splash on the body [`Self::hit_bodies`] answers: at `pos`
+    /// less their place, on their `M`.
+    fn bite_splash(&mut self, hit: BodyHit, pos: [i16; 3]) {
+        let anchor = BITTEN[usize::from(hit.partner)];
+        let on = self.anchors.iter().find(|(other, _)| *other == anchor);
+        let Some(&(_, matrix)) = on else {
+            self.call(3, 0x0F, 0x1000, 0, pos, true);
+            return;
+        };
+        let point = std::array::from_fn(|axis| pos[axis].wrapping_sub(matrix.t[axis] as i16));
+        self.call_anchored(3, 0x0F, 0x1000, 0, anchor, matrix, point, true);
     }
 
     /// The poison a behaviour gives the body [`Self::hit_bodies`] answers:
@@ -6385,6 +6414,35 @@ pub(crate) mod tests {
                 .count(),
             1
         );
+    }
+
+    /// `Esp_4F`'s splash is on the bitten body's `M`, at the bite's offset in
+    /// the room: `larva_614_shots`' first bite, on a player who faces 1024.
+    #[test]
+    fn a_larva_bites_splash_is_turned_by_the_body() {
+        let mut block = [0u8; BLOCK_LEN];
+        block[0] = 0x4F;
+        block[18..20].copy_from_slice(&FLAGS_NEW.to_le_bytes());
+        let mut effects = Effects::default();
+        effects.enter_room(bank_kinds(&[(7, &[(0, &[block])]), (3, &[(7, &[block])])]));
+        effects.target = Some(Target {
+            pos: [-24056, 0, -1808],
+            ..player_at(0)
+        });
+        let bite = [-23977, -338, -1385];
+        let slot = effects.call(7, 0, 0x1000, 0, bite, false).unwrap();
+        assert_eq!(effects.anchors_in_use(), BITTEN);
+        let turned = crate::player2::Matrix {
+            m: crate::player2::rot_matrix([0, 1024, 0]),
+            t: [-24056, 0, -1808],
+        };
+        effects.anchors = vec![(BITTEN[0], turned)];
+        effects.slots[slot].last_pos = bite;
+        effects.slots[slot].pos = bite;
+        effects.behave(slot, 0x4F, None);
+        let splash = effects.slots.iter().find(|slot| slot.kind == 3).unwrap();
+        assert_eq!(splash.base, [-23633, -338, -1887]);
+        assert_eq!(splash.anchor, Some(BITTEN[0]));
     }
 
     /// `Esp_4C`: the moth's scales poison a player within 300.
