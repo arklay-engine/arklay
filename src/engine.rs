@@ -21674,6 +21674,19 @@ fn re2_torn_legs_shadow<'a>(
     )
 }
 
+/// The shadows of the legs the room's zombies left behind, by slot
+/// ([`re2_sorted_shadows`]).
+fn re2_torn_legs_shadows<'a>(
+    game: &game::GameState,
+    room: &RoomState,
+    tween: &mut tween::Tween,
+    texture: &'a Image,
+) -> Vec<render::Shadow<'a>> {
+    re2_sorted_shadows(game, room.current_cut)
+        .filter_map(|(slot, character)| re2_torn_legs_shadow(room, character, slot, tween, texture))
+        .collect()
+}
+
 /// Whether the original draws the shadow of a character of id `id` at all.
 /// `MulKage` (called from `Game_loop` for every enemy) clears the shadow's
 /// draw bit when `Be_flg` has 0x400: a body in water, or a spider on a wall
@@ -27711,9 +27724,7 @@ fn render_frame_on(
             );
             shadow_list.extend(shadow);
         }
-        for (slot, character) in re2_sorted_shadows(game, room.current_cut) {
-            shadow_list.extend(re2_torn_legs_shadow(room, character, slot, tween, texture));
-        }
+        shadow_list.extend(re2_torn_legs_shadows(game, room, tween, texture));
     } else if let Some(texture) = shadow_texture
         && game.entities[0].shadow_quad
         && shadow::visible(
@@ -30100,6 +30111,41 @@ mod tests {
         let alone = seen(-100, Some(1600));
         assert_eq!(alone, (true, Some((-20, 1600))), "the legs alone");
         assert_eq!(seen(1500, Some(3200)), (false, None), "the chest alone");
+    }
+
+    /// The legs' shadow is in the bodies' table, so `Kage_work_sort` leaves it
+    /// out too in cut 3 of Claire's room 410, and with a body not in play.
+    #[test]
+    fn torn_legs_lose_their_shadow_where_the_bodies_do() {
+        let mut room = effect_test_room();
+        room.cuts = vec![room.cuts[0].clone(); 4];
+        room.zones = (0..4)
+            .map(|cut| crate::state::Zone {
+                cam_from: cut,
+                cam_to: cut,
+                corners: [[-3000, 0], [-3000, 3000], [3000, 3000], [3000, 0]],
+            })
+            .collect();
+        let mut game = game::GameState::default();
+        (game.id.stage, game.id.room) = (4, 0x10);
+        let mut torn = crate::character2::tests::sherry(0);
+        torn.id = 0x10;
+        let mut zombie = crate::zombie2::Zombie::default();
+        zombie.leave_legs([0, -20, 1600], 0);
+        torn.zombie = Some(zombie);
+        game.re2.characters.0 = vec![None, Some(Box::new(torn))];
+        let page = solid_effect_page();
+        let mut shadows = |claire: bool, cut: usize, be_flg: u32| {
+            let status = crate::scd2::host::STATUS_PLAYER;
+            game.re2.set_flag(1, status, u8::from(claire));
+            room.current_cut = cut;
+            game.re2.characters.0[1].as_deref_mut().unwrap().be_flg = be_flg;
+            re2_torn_legs_shadows(&game, &room, &mut tween::Tween::default(), &page).len()
+        };
+        assert_eq!(shadows(false, 3, 1), 1);
+        assert_eq!(shadows(true, 2, 1), 1);
+        assert_eq!(shadows(true, 3, 1), 0);
+        assert_eq!(shadows(true, 2, 0), 0);
     }
 
     use crate::pack::PackWriter;

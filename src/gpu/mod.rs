@@ -4547,16 +4547,23 @@ mod tests {
     /// A torn frame ([`crate::render::torn_rows`]) on the GPU: its rows of
     /// bodies move left as the software renderer moves them, an object of the
     /// room's (below `mirror_from`) is drawn over the tear in its place, and
-    /// what lies past the tear keeps the depth of the draws before it. Skips
-    /// with no SDL video or no SPIR-V capable GPU.
+    /// what lies past the tear keeps the depth of the draws before it. The
+    /// same with a multisampled target. Skips with no SDL video or no SPIR-V
+    /// capable GPU.
     #[test]
     fn a_torn_scene_moves_its_bodies_rows_as_software() {
+        for msaa in [1, 4] {
+            check_torn_scene(msaa);
+        }
+    }
+
+    fn check_torn_scene(msaa: u32) {
         let _lock = crate::audio::test_lock::sdl();
         let Ok(_sdl) = crate::engine::SdlHandle::acquire() else {
             eprintln!("skipping: SDL video unavailable");
             return;
         };
-        let mut gpu = match GpuRenderer::offscreen(1) {
+        let mut gpu = match GpuRenderer::create((LAYER_WIDTH, LAYER_HEIGHT), 100, msaa) {
             Ok(gpu) => gpu,
             Err(err) => {
                 eprintln!("skipping: {err:#}");
@@ -4607,6 +4614,47 @@ mod tests {
         let object = draw(line, 1);
         assert_eq!(rows(&object.0, &whole.0), [0; 0], "software's object");
         assert_eq!(rows(&object.1, &whole.1), [0; 0], "the GPU's object");
+
+        // An object behind a body is drawn after the tear, against the depth
+        // the body wrote before it. Without that it would be the frame of the
+        // two the other way round, which has no tear.
+        let behind = with_near_plane_scene(&texture, |scene| {
+            let far = [Mat4x3 {
+                t: [0, 0, 150],
+                ..scene.meshes[0].joints[0]
+            }];
+            let object = EntityMesh {
+                joints: &far,
+                ..scene.meshes[0]
+            };
+            let meshes = [object, scene.meshes[0]];
+            let mut frame = |meshes: &[EntityMesh<'_>], torn_line: u8, mirror_from: usize| {
+                let scene = GameplayScene {
+                    meshes,
+                    torn_line,
+                    mirror_from,
+                    ..*scene
+                };
+                let mut software = Framebuffer::new();
+                scene.draw(&mut software);
+                gpu.record_scene(&scene, None).unwrap();
+                let hardware = gpu.read_scene().unwrap();
+                (shown_triangles(&software.rgba), shown_triangles(&hardware))
+            };
+            [frame(&meshes, line, 1), frame(&meshes[..1], 0, 1)]
+        });
+        let differ = |a: &[Option<usize>], b: &[Option<usize>]| {
+            a.iter().zip(b).filter(|(a, b)| a != b).count()
+        };
+        let [both, object] = behind;
+        let over = (both.0.iter().zip(&object.0)).filter(|(both, object)| {
+            // Where the object would show were it drawn over the body.
+            object.is_some() && both != object
+        });
+        let hidden = over.count();
+        let apart = differ(&both.0, &both.1);
+        assert!(hidden > 4000, "the body hides {hidden} of the object");
+        assert!(apart * 4 < hidden, "{apart} pixels apart, {hidden} hidden");
         gpu.retire();
     }
 

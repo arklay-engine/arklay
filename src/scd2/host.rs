@@ -6613,7 +6613,12 @@ mod tests {
         let (twice, once) = ([0b11, 0b1111], [0b1, 0b11]);
         assert_eq!(burst(0, 1000, 1, true), twice);
         assert_eq!(burst(0, 100, 1, true), once, "beside the glass");
-        assert_eq!(burst(2, 1000, 1, true), once, "no mirror across y");
+        assert_eq!(burst(2, 1000, 1, true), twice);
+        assert_eq!(
+            burst(2, 100, 1, true),
+            twice,
+            "a mirror across y has no span"
+        );
         assert_eq!(burst(0, 1000, 0, true), once, "not drawn, so not again");
         assert_eq!(burst(0, 1000, 1, false), once, "no mirror");
     }
