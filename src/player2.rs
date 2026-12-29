@@ -2321,6 +2321,9 @@ pub struct Weapon {
     /// `fg_system`'s `0x40`, ARRANGE MODE's (its `0x800`, tested with it, is
     /// up from `Init_system` on).
     pub free_aim: bool,
+    /// The handgun's first byte of `Self::frames`, as the process's loads
+    /// of it left it.
+    pub handgun: HandgunFrame,
 }
 
 impl Weapon {
@@ -2451,7 +2454,8 @@ impl Weapon {
             ROCKET => [0x9E, 0x9E, 0x5A],
             GATLING => [0x5A, 0x5A, 0x5A],
             CUSTOM_HANDGUN => [0x85, 0x87, 15],
-            // The handguns' and the Beretta's.
+            2 => [self.handgun.0, 0x87, 8],
+            // The other handguns' and the Beretta's.
             _ => [0x85, 0x87, 8],
         }
     }
@@ -5278,9 +5282,14 @@ impl Mover<'_, '_> {
                     }
                 }
             }
-            let hand = self
-                .part_point(HAND_PART, [0; 3])
-                .unwrap_or(self.player.pos);
+            // Leon's 8 and 0xA fire weapon 2 with one hand, and the other
+            // hangs (`0x4D5569`).
+            let part = if matches!(self.tick.id, 8 | 0xA) && self.tick.weapon.id == 2 {
+                SHOT_PART
+            } else {
+                HAND_PART
+            };
+            let hand = self.part_point(part, [0; 3]).unwrap_or(self.player.pos);
             self.work.shot_level = crate::weapon2::hit_scan_ck(
                 self.tick.id,
                 self.tick.weapon.id,
@@ -10991,6 +11000,7 @@ mod weapon_tests {
             infinite: false,
             manual: false,
             free_aim: false,
+            handgun: HandgunFrame::default(),
         }
     }
 
@@ -15350,6 +15360,7 @@ mod tests {
             infinite: false,
             manual: false,
             free_aim: false,
+            handgun: HandgunFrame::default(),
         };
         setup
     }
@@ -15858,6 +15869,71 @@ mod tests {
             }
             assert!(cut < shot, "weapon {id}: {cut} ticks of {shot}");
         }
+    }
+
+    /// `pl_mv05_w1_t2` (`0x4D5563`) hands `hit_scan_ck` part 0xB's height for
+    /// weapon 2 of player ids 8 and 0xA, who fire it with one hand, and part
+    /// 0xE's for every other id and weapon.
+    #[test]
+    fn leons_alternates_aim_the_handgun_by_the_hand_that_holds_it() {
+        let level = |id, weapon| {
+            let mut setup = armed_with_hands(true, true);
+            // Part 11 at the shoulder's height, part 14 hanging under it.
+            setup.skeleton.relative = vec![[0; 3]; 15];
+            setup.skeleton.relative[11] = [0, -2400, 0];
+            setup.skeleton.relative[14] = [0, 900, 0];
+            setup.id = id;
+            setup.weapon.id = weapon;
+            setup.work.routine = [MODE_MOVE, MOVE_AIM, 1, 1];
+            setup.work.status_flg = TILT_LEVEL;
+            setup.tick(aiming(true, true), 200);
+            setup.work.parts0_y = 0x1000;
+            setup.tick(aiming(true, false), 200);
+            assert!(setup.work.fired);
+            setup.work.shot_level
+        };
+        assert_eq!([level(8, 2), level(0xA, 2)], [1, 1]);
+        assert_eq!([level(0, 2), level(0xC, 2)], [0, 0]);
+        assert_eq!(level(8, 3), 0, "only weapon 2");
+    }
+
+    /// `Pl_weapon_ch` leaves 0x03 in the handgun's first byte for ids 8 and
+    /// 0xA: the raise tilts down two frames sooner, on the other foot.
+    #[test]
+    fn the_raise_tilts_down_past_the_frame_the_handguns_loads_left() {
+        let ticks = |handgun: HandgunFrame| {
+            let mut setup = armed(true, false);
+            // A raise long enough to reach the frame.
+            for clip in &mut setup.clips {
+                let last = clip.frames[clip.frames.len() - 1];
+                clip.frames.resize(60, last);
+            }
+            setup.weapon.handgun = handgun;
+            let down = Input {
+                down: true,
+                ..aiming(false, false)
+            };
+            setup.work.routine = [MODE_MOVE, MOVE_AIM, 0, 0];
+            let mut ticks = 0;
+            while setup.work.status_flg & 0xE000 != TILT_DOWN {
+                setup.tick(down, 200);
+                ticks += 1;
+                assert!(ticks < 40, "never tilted down");
+            }
+            ticks
+        };
+        let fresh = HandgunFrame::default();
+        let leon = ticks(fresh.equip(0, 2));
+        assert_eq!(ticks(fresh.equip(8, 2)), leon - 2);
+        assert_eq!(ticks(fresh.equip(8, 2).equip(0, 2)), leon - 2);
+        let gun = |id, handgun| Weapon {
+            id,
+            handgun,
+            ..Weapon::default()
+        };
+        let alternate = fresh.equip(8, 2);
+        assert_eq!(gun(2, alternate).foot_chain(8), &AIM_OTHER_FOOT_CHAIN);
+        assert_eq!(gun(3, alternate).foot_chain(8), &AIM_FOOT_CHAIN);
     }
 
     /// The Colt's shot, from the hold: its five calls and `Esp_call3D`'s
@@ -16764,6 +16840,7 @@ mod tests {
             infinite: false,
             manual: false,
             free_aim: false,
+            handgun: HandgunFrame::default(),
         };
         setup.work.routine = [MODE_MOVE, MOVE_AIM, 1, 1];
         setup.work.status_flg = TILT_LEVEL;
@@ -16923,6 +17000,7 @@ mod tests {
             infinite: false,
             manual: false,
             free_aim: false,
+            handgun: HandgunFrame::default(),
         };
         setup.work.routine = [MODE_MOVE, MOVE_AIM, 1, 1];
         setup.work.status_flg = TILT_LEVEL;

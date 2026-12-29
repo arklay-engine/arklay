@@ -432,6 +432,9 @@ pub struct Re2State {
     /// The save count's high byte: `0x98E9BC`'s low word is the count, of
     /// which the state byte [`crate::game::STATE_BYTE_SAVES`] is the low byte.
     pub saves_high: u8,
+    /// The handgun's first frame (`0x53A30B`) as the process's loads of it
+    /// have left it: the session's screen statics', put here each tick.
+    pub handgun: crate::player2::HandgunFrame,
     /// The zombies killed (`0x98E9B8`): `Em10_Die` counts each body once.
     pub kills: u16,
     /// The first aid sprays used (`0x98E9BA`, `St_com_use_equip`): the
@@ -1484,6 +1487,7 @@ impl Default for Re2State {
             partner_life: PARTNER_LIFE,
             partner_poisoned: false,
             pl_id: 0,
+            handgun: crate::player2::HandgunFrame::default(),
             pl_stash: PlStash::default(),
             ex_times: [0; 3],
             ex_door_words: Default::default(),

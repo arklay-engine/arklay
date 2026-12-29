@@ -1,0 +1,30 @@
+# room 118 as Leon in his third outfit (id 8), who fires the handgun with one hand (oracle/re2-regress.d/weapons.toml): wait out the zombie's hold as clairegun_118 does, fire level, up and down at the zombies, then raise the gun again with down held
+620 aim
+640 aim fire
+644 aim
+670 aim fire
+674 aim
+700 aim up
+715 aim up fire
+719 aim up
+745 aim up fire
+749 aim up
+775 aim down
+790 aim down fire
+794 aim down
+820 aim down fire
+824 aim down
+850
+880 aim down
+905 aim down fire
+909 aim down
+935
+965 aim up
+990 aim up fire
+994 aim up
+1020 aim
+1035 aim fire
+1039 aim
+1065 aim fire
+1069 aim
+1095

@@ -11020,6 +11020,7 @@ impl GameState {
                 crate::game::status2::BURST_FLAG,
             ),
             free_aim: self.re2.extras & 1 != 0 || self.re2.censorship_off,
+            handgun: self.re2.handgun,
         }
     }
 

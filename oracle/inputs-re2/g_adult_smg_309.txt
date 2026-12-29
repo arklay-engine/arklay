@@ -1,0 +1,45 @@
+# the G adult under the sub-machine gun (oracle/re2-regress.d/weapons.toml): EQUIP it from slot 2 as g_adult_equip_shots does, then from 510 fire 60-tick bursts every 80 ticks
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+480 aim
+510 aim fire
+570 aim
+590 aim fire
+650 aim
+670 aim fire
+730 aim
+750 aim fire
+810 aim
+830 aim fire
+890 aim
+910 aim fire
+970 aim
+990 aim fire
+1050 aim
+1070 aim fire
+1130 aim
+1150 aim fire
+1210 aim
+1230 aim fire
+1290 aim
+1310 aim fire
+1370 aim
+1390 aim fire
+1450 aim
+1470 aim fire
+1530 aim
+1550 aim fire
+1610 aim
+1630 aim fire
+1690 aim
+1710 aim fire
+1770 aim
+1800

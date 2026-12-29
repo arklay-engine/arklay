@@ -547,6 +547,9 @@ pub fn pl_bow(game: &mut GameState, sca: Option<&crate::state::Sca>) {
     let calls = std::mem::take(&mut game.re2.player.effects);
     esp_calls(game, calls, crate::esp2::Body::Player);
     let water = water_areas(game);
+    let origin = game.origin();
+    // `scd_var_stage` (from 0) and `scd_var_room` 4 and 9.
+    let shaft = (origin.re2_stage(), origin.room) == (5, 9);
     let re2 = &mut game.re2;
     let mut bodies = bow_bodies(re2);
     let quiver = re2.player.quiver.get_or_insert_with(Default::default);
@@ -556,6 +559,7 @@ pub fn pl_bow(game: &mut GameState, sca: Option<&crate::state::Sca>) {
         objects: &game.objects.records,
         water: &water,
         rnd: &mut re2.rnd,
+        shaft,
         calls: Vec::new(),
     };
     crate::bow2::pl_bow(quiver, &mut world);
@@ -4957,6 +4961,28 @@ pub(crate) mod tests {
         assert!(game.re2.player.effects.is_empty());
         let made = game.re2.effects.trace_field();
         assert!(made.contains(",1a,0,"), "{made}");
+    }
+
+    /// `pl_bow`'s bolts ride up off the arena in room 509 alone, on whatever
+    /// disc's stage the room is.
+    #[test]
+    fn room_509s_bolts_ride_up() {
+        let rise = |stage, room| {
+            let mut game = GameState::default();
+            (game.id.stage, game.id.room) = (stage, room);
+            game.equipped_weapon_id = crate::bow2::BOW;
+            pl_bow(&mut game, None);
+            let quiver = game.re2.player.quiver.as_mut().expect("the bowgun's");
+            quiver.bolts[0].state = 3;
+            quiver.bolts[0].world.t = [-9400, -3000, -15000];
+            pl_bow(&mut game, None);
+            game.re2.player.quiver.expect("the bowgun's").bolts[0]
+                .world
+                .t[1]
+                + 3000
+        };
+        assert_eq!([rise(5, 9), rise(14, 9)], [-0xB4, -0xB4]);
+        assert_eq!([rise(5, 8), rise(4, 9)], [0, 0]);
     }
 
     /// `FUN_00481f30`: the Super Tyrant's fire writes the third light of the

@@ -438,6 +438,7 @@ fn damage_table(id: u8, weapon: u8) -> Option<&'static Damage> {
         MOTH_ID => &MOTH_DAMAGE,
         LARVA_ID => &LARVA_DAMAGE,
         crate::zombie2::ROACH_ID => &ROACH_DAMAGE,
+        crate::zombie2::EM2D_ID => &EM2D_DAMAGE,
         _ => &DAMAGE,
     };
     table.get(usize::from(weapon).checked_sub(2)?)
@@ -673,6 +674,8 @@ fn smg_damage(id: u8) -> Option<&'static Damage> {
     );
     // `0x535F50`, `0x536250` and `0x5363D0`'s fifteenth rows.
     const EMBRYO: Damage = row(0x00A0_280A, 0x0285_0A0A, HANDGUN_HEIGHTS);
+    // `0x5360D0`'s: the embryo's damage with the shotgun's heights.
+    const ADULT: Damage = row(0x00A0_280A, 0x0285_0A0A, SHOTGUN_HEIGHTS);
     const ROACH: Damage = row(
         0x0070_1C07,
         0x0081_020A,
@@ -700,6 +703,7 @@ fn smg_damage(id: u8) -> Option<&'static Damage> {
         ALLIGATOR_ID => &ALLIGATOR,
         IVY_ID | VINE_ID | POISON_IVY_ID => &PLANT,
         crate::zombie2::EMBRYO_ID => &EMBRYO,
+        crate::zombie2::ADULT_ID => &ADULT,
         crate::zombie2::ROACH_ID => &ROACH,
         crate::zombie2::EM2D_ID => &EM2D,
         MOTH_ID => &MOTH,
@@ -1013,8 +1017,8 @@ const G2_DAMAGE: [Damage; 7] = [
     },
 ];
 
-/// The G embryos' and the G adult's rows, `Em_27`'s (`0x535f50`) and `Em_28`'s (`0x5360d0`), the same: every weapon's
-/// heights are the handgun's.
+/// The G embryos' rows for weapons 2 to 8, `Em_27`'s (`0x535f50`), which `Em_28`'s (`0x5360d0`) repeat for the G adult:
+/// every weapon's heights are the handgun's.
 const ADULT_DAMAGE: [Damage; 7] = [
     Damage {
         damage: 0x0120_4C14,
@@ -1052,6 +1056,27 @@ const ADULT_DAMAGE: [Damage; 7] = [
         heights: HANDGUN_HEIGHTS,
     },
 ];
+
+/// The same rows for `Em_2D` (`0x5363d0`), room 205's bodies in the walls: a shot
+/// aimed up reaches less far down than a zombie's lets it, so it passes over them.
+const EM2D_DAMAGE: [Damage; 7] = {
+    const fn row(damage: u32, stun: u32, up: i32) -> Damage {
+        Damage {
+            damage,
+            stun,
+            heights: [-5000, up, -3000, 2000, -500, 3000],
+        }
+    }
+    [
+        row(0x00E0_3C10, 0x0285_0A14, -3000),
+        row(0x00E0_3C10, 0x0285_0A14, -3000),
+        row(0x00E0_3C10, 0x0285_0A14, -3000),
+        row(0x12C4_B12C, 0x078F_1E0A, -3000),
+        row(0x12C4_B12C, 0x078F_1E0A, -3000),
+        row(0x0140_792C, 0x078F_1E0A, -2500),
+        row(0x01E0_C92C, 0x078F_1E0A, -2500),
+    ]
+};
 
 const G3_ID: u8 = crate::zombie2::G3_ID;
 const G3_HANDGUN: [i32; 6] = [-5000, -2000, -3000, 2000, -500, 3000];
@@ -2422,6 +2447,38 @@ mod tests {
         }
     }
 
+    /// A row of `Wp_dmg_tbl`'s tables as the executable has it: the damage
+    /// word, the stun word and six heights, little-endian.
+    fn hex_row(row: &Damage) -> String {
+        let words = [row.damage, row.stun].map(u32::to_le_bytes);
+        let heights = row.heights.map(|height| (height as i16).to_le_bytes());
+        let bytes = words.iter().flatten().chain(heights.iter().flatten());
+        bytes.map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    /// `Wp_dmg_tbl[0x2D]` (`0x5363D0`), room 205's bodies': rows 2 to 8, 0xD
+    /// and 0x13 as the executable has them (the Colt's and the Beretta's are
+    /// the handgun's).
+    #[test]
+    fn room_205s_bodies_take_their_own_rows() {
+        const HANDGUN: &str = "103ce000140a850278ec48f448f4d0070cfeb80b";
+        const MAGNUM: &str = "2cb1c4120a1e8f0778ec48f448f4d0070cfeb80b";
+        for (weapon, row) in [
+            (2, HANDGUN),
+            (3, HANDGUN),
+            (4, HANDGUN),
+            (5, MAGNUM),
+            (6, MAGNUM),
+            (7, "2c7940010a1e8f0778ec3cf648f4d0070cfeb80b"),
+            (8, "2cc9e0010a1e8f0778ec3cf648f4d0070cfeb80b"),
+            (COLT, HANDGUN),
+            (BERETTA, HANDGUN),
+        ] {
+            let table = damage_table(crate::zombie2::EM2D_ID, weapon).unwrap();
+            assert_eq!(hex_row(table), row, "weapon {weapon:#x}");
+        }
+    }
+
     /// `Wp_dmg_tbl[0x2B]` (`0x5366D0`), the Super Tyrant's rows from weapon 2
     /// to 0x13 as the executable has them: the damage word, the stun word
     /// and six heights, little-endian.
@@ -2657,6 +2714,11 @@ mod tests {
                 0x0081_020A,
                 [-3000, -2000, -3000, 2000, -500, 3000]
             )
+        );
+        // The adult's (`0x5360D0`): the embryo's with the shotgun's heights.
+        assert_eq!(
+            row(crate::zombie2::ADULT_ID),
+            (0x00A0_280A, 0x0285_0A0A, SHOTGUN_HEIGHTS)
         );
         assert_eq!(row(0x15), row(0x10));
         let records = shot_records(SMG).unwrap();

@@ -181,16 +181,12 @@ impl PageAssets {
 /// Leon's alternates 8 and 0xA, which plants the other foot and may tilt
 /// down past frame 3, and 0x83 after anyone else loads it again.
 pub fn page_frames(weapon: u8, handgun: HandgunFrame) -> [u8; 3] {
-    let frames = Weapon {
+    Weapon {
         id: weapon,
+        handgun,
         ..Weapon::default()
     }
-    .frames();
-    if weapon == 2 {
-        [handgun.0, frames[1], frames[2]]
-    } else {
-        frames
-    }
+    .frames()
 }
 
 /// `Foot_set_pl`'s chain for the weapon's frames: the leg the byte of the
