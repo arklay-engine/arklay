@@ -214,8 +214,9 @@ pub struct MapContext {
     /// `scd_var_last_rdt` (`0x98EB1A`, script variable 27): the room the
     /// last door left, its 1-based stage times 0x100 plus its room.
     pub word: u16,
-    /// `0x692FAC`, whose writer isn't known. Always 0.
-    pub byte: u8,
+    /// `0x692FAC` ([`crate::scd2::host::Re2State::status_cut`]): the cut
+    /// the last status task opened on.
+    pub cut: u8,
 }
 
 impl MapContext {
@@ -319,7 +320,7 @@ pub fn floor_of(stage: u8, room: u8, context: &MapContext, flag: impl Fn(u8, u8)
                     0xE
                 }
             }
-            0xE if context.byte == 1 => 0x11,
+            0xE if context.cut == 1 => 0x11,
             0xE => 0x10,
             0..=4 => 0xD,
             5 => 0xF,
@@ -566,7 +567,7 @@ impl GameState {
             extreme: self.re2.flag(0, crate::scd2::host::FG_SYSTEM_EXTREME),
             pld_odd: self.re2.pl_id & 1 != 0,
             word: self.re2.vars[crate::scd2::host::VAR_LAST_RDT],
-            byte: 0,
+            cut: self.re2.status_cut,
         }
     }
 
@@ -847,14 +848,14 @@ fn special_room(
             fill = if bit(0xC) {
                 piece(FILL, u, 0x50, 2)
             } else {
-                piece(PIECES, 0x20, 0, 1)
+                piece(PIECES, 0x20, 0, 2)
             };
         }
         if bit(9) {
             fill = if bit(0xB) {
                 piece(FILL, u, 0x98, 2)
             } else {
-                piece(PIECES, 0, 0, 1)
+                piece(PIECES, 0, 0, 2)
             };
         }
         fill
@@ -909,6 +910,28 @@ mod tests {
         game.re2_room_set();
         assert!(game.re2.flag(FLOOR_BANK, 0x10));
         assert!(!game.re2.flag(FLOOR_BANK, 0xD));
+    }
+
+    /// `Check_room_no`: room 60E is floor 0x11 once a status task has opened
+    /// on its cut 1 (`Status` keeps `scd_var_cut` in `0x692FAC`), and 0x10
+    /// from any other.
+    #[test]
+    fn room_60e_s_floor_follows_the_cut_the_status_task_opened_on() {
+        let floor = |game: &GameState| {
+            floor_of(5, 0xE, &game.re2_map_context(), |bank, index| {
+                game.re2.flag(bank, index)
+            })
+        };
+        let mut game = re2_game("60E0");
+        game.re2.shown_cut = 1;
+        assert_eq!(floor(&game), 0x10, "no status task yet");
+        game.start_re2_status_task();
+        assert_eq!(floor(&game), 0x11);
+        // The byte stays as the task left it.
+        game.re2.shown_cut = 0;
+        assert_eq!(floor(&game), 0x11);
+        game.start_re2_status_task();
+        assert_eq!(floor(&game), 0x10);
     }
 
     #[test]
@@ -1183,6 +1206,36 @@ mod tests {
         assert!(!shows(|_, _| false));
         assert!(shows(|bank, index| (bank, index) == (VISITED_BANK, 0x2C)));
         assert!(shows(|bank, index| (bank, index) == (HELD_BANK, 2)));
+    }
+
+    /// `0x4FAC2C`: with one half of room 20E seen, the half's piece takes
+    /// CLUT 2 while the player is in the room (`0x4FAC6A`, `0x4FACBE`) and 1
+    /// from elsewhere.
+    #[test]
+    fn room_20e_s_seen_half_is_red_with_the_player_in_it() {
+        let fill = |room: u8, up: &'static [u8]| {
+            map_view(
+                2,
+                1,
+                room,
+                [0, 0],
+                0,
+                &MapContext::default(),
+                |bank, index| {
+                    (bank, index) == (VISITED_BANK, 0x2C)
+                        || (bank == FILL_BANK && up.contains(&index))
+                },
+            )
+            .rooms
+            .iter()
+            .find(|room| room.record == 0xE)
+            .and_then(|room| room.fill)
+            .map(|fill| (fill.texture, fill.u, fill.clut))
+        };
+        assert_eq!(fill(0xE, &[8, 0xB]), Some((PIECES, 0x20, 2)));
+        assert_eq!(fill(0xE, &[9, 0xC]), Some((PIECES, 0, 2)));
+        assert_eq!(fill(1, &[8, 0xB]), Some((PIECES, 0x20, 1)));
+        assert_eq!(fill(1, &[9, 0xC]), Some((PIECES, 0, 1)));
     }
 
     /// A floor's map held doesn't make it a floor to change to: only

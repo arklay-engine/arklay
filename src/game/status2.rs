@@ -1023,19 +1023,6 @@ impl GameState {
         }
         // `Pad_rep_set(0xF01C, 0x60A)`, in `Status`'s start.
         self.pad_repeat.set(super::pad_repeat::STATUS_SETTING);
-        // The equipment `St_exit` put down after a used Valve Handle comes
-        // back.
-        if let Some((item, slot)) = self.re2.equip_stash.take() {
-            self.set_equipped(item);
-            self.equipped_slot = slot;
-        }
-        // `Sort_item` (`0x502690`), at the end of `Status`'s start: the
-        // slots after the first empty one move up one and the last is
-        // cleared. Only a start that leaves a gap (EASY's bullets in slot
-        // 3) shows it.
-        let size = self.inventory.len();
-        self.sort_re2_items();
-        self.inventory.resize(size, super::InventoryItem::default());
     }
 
     /// `Stage_init_item`'s (`0x500EE0`) EASY steps at a new game: Leon's
@@ -1400,7 +1387,7 @@ impl GameState {
                     if item == FIRST_AID_SPRAY {
                         self.re2.sprays = self.re2.sprays.wrapping_add(1);
                     }
-                    let max = super::RE2_MAX_HEALTH;
+                    let max = self.max_health;
                     page.amount = share.map_or(0, |shift| max >> shift);
                     page.panel.mode = mode;
                     if mode != 1 {
@@ -1433,10 +1420,9 @@ impl GameState {
                 page.page = 0;
             }
             4 if page.panel.mode == 0 => {
+                let max = self.max_health;
                 let health = &mut self.entities[0].health;
-                *health = health
-                    .saturating_add(page.amount)
-                    .min(super::RE2_MAX_HEALTH);
+                *health = health.saturating_add(page.amount).min(max);
                 let health = *health;
                 self.set_health_copy(health);
                 page.goto(2);

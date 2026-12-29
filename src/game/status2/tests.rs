@@ -14,6 +14,7 @@ fn game(slots: &[(u8, u8)]) -> GameState {
         .map(|&(id, quantity)| InventoryItem { id, quantity })
         .collect();
     game.re2.personal_item = [0x2F, 1];
+    game.max_health = 200;
     game.entities[0].health = 200;
     game.open_re2_items();
     game.init_re2_status();
@@ -167,6 +168,31 @@ fn a_herb_used_at_full_life_is_used_up() {
     assert_eq!(run.at(496).0, "0,0,0,0,2,2,3,0");
 }
 
+/// `St_com_use_equip` (`0x4F8620`) heals a share of the player's `Max_life`
+/// (`0x98A052`), and no further than it: TO-FU's is 400, so his green herb
+/// gives 100 and his blue one leaves a life above 200 alone.
+#[test]
+fn a_heal_is_a_share_of_the_players_own_maximum() {
+    for (item, max, life, healed) in [
+        (0x26, 400, 150, 250),
+        (0x26, 400, 350, 400),
+        (0x28, 400, 350, 350),
+        (0x23, 400, 150, 400),
+        (0x26, 200, 150, 200),
+        (0x26, 200, 100, 150),
+    ] {
+        let mut start = game(&[(0x02, 18), (0x01, 1), (item, 1), (0x27, 1)]);
+        start.max_health = max;
+        start.entities[0].health = life;
+        let mut run = Run::new(start, 399);
+        run.until(500, &[(400, DOWN), (420, CONFIRM), (440, CONFIRM)]);
+        assert_eq!(
+            run.game.entities[0].health, healed,
+            "item {item:#x} at {life} of {max}"
+        );
+    }
+}
+
 /// `St_com_use_equip` counts each first aid spray (`0x98E9BA`), which the
 /// results score, and no other heal: not green, red and blue mixed, which
 /// heals as much.
@@ -229,7 +255,6 @@ fn a_key_item_is_used_where_fg_use_has_it() {
 fn a_used_valve_handle_puts_the_weapon_down_until_the_next_screen() {
     const VALVE: u8 = 0x32;
     let mut game = game(&[(0x02, 10), (0x01, 1), (VALVE, 1)]);
-    game.max_health = 200;
     game.set_equipped(Some(0x02));
     game.re2.vars[crate::scd2::host::VAR_USED_ITEM] = 0x47;
     game.put_down_re2_equip();

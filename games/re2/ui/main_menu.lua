@@ -824,13 +824,12 @@ local function check_picture(api, d, page, y)
 end
 
 -- The condition (`0x502530`): poisoned, or by the life left against the
--- player's `Max_life` (`0x98A052`), 200 for both characters.
-local MAX_LIFE = 200
+-- player's `Max_life` (`0x98A052`).
 local function condition(api, page)
-    local health = api:player_health()
+    local health, max_life = api:player_health()
     if page.poisoned then
         return 4
-    elseif health > MAX_LIFE // 2 then
+    elseif health > max_life // 2 then
         return 0
     elseif health > 40 then
         return 1
