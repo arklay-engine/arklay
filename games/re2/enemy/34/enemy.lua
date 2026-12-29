@@ -2608,6 +2608,7 @@ local function death(e, seen)
         e:set_var(ROOT_Y, 0x1000)
         for _, part in ipairs(SHRINKING) do
             e:set_part_size(part, 0x1000, 0x1000, 0x1000)
+            e:size_parts(0x400, 1 << part, true)
         end
         two = 1
     end

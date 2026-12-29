@@ -19573,9 +19573,11 @@ mod tests {
             let (lua, _) = second("w.r = { [0] = 3, 6, 0, 0 } w.life = -20", 1, &[]);
             assert_ne!(eval::<i64>(&lua, "return w.vars[3] or 0"), 0);
             // The parts that will shrink are whole.
-            let whole = "return { #w.sizes, w.sizes[0][1], w.sizes[4] and 1 or 0, w.sizes[9][3] }";
-            let sizes: Vec<i64> = eval(&lua, whole);
-            assert_eq!(sizes[1..], [0x1000, 0, 0x1000]);
+            let whole = "return w.sizes[0][1], w.sizes[4] == nil, w.sizes[9][3]";
+            let sizes: (i64, bool, i64) = eval(&lua, whole);
+            assert_eq!(sizes, (0x1000, true, 0x1000));
+            // And drawn at their sizes: parts 0 to 3, 5 to 7 and 9.
+            assert_eq!(eval::<i64>(&lua, "return w.size_flags[0x400]"), 0x2EF);
             // The knife's is silent, and the scene's bits that are up stay up.
             let (lua, log) = second("w.r = { [0] = 3, 1, 0, 0 } FREE = 0x18", 1, &["sound"]);
             assert!(log.is_empty(), "{log:?}");

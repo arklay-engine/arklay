@@ -9139,8 +9139,8 @@ impl Mover<'_, '_> {
     /// falls on clip 0 of G4's second bank at 0x200, moving by the clip.
     /// Arm 0 takes the head: part 8 isn't drawn any more, and what bleeds
     /// off it does so 600 and 300 off G4's part 0x12. The first tick has
-    /// three gushes where the arm struck, and three more down the body for
-    /// arm 1; then each odd frame up to 0x3b bleeds, at part 8 and part 0 for
+    /// a gush and two sprays where the arm struck, and three more down the
+    /// body for arm 1; then each odd frame up to 0x3b bleeds, at part 8 and part 0 for
     /// arm 0 and at part 1 for arm 1. At the clip's end `Routine_2` 2 leaves
     /// them lying. The stains (`Be_flg`'s `0x80`) draw nothing, as
     /// `MarniOut` is empty.

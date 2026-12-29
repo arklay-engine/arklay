@@ -6323,6 +6323,42 @@ pub(crate) mod tests {
         assert_eq!(game.re2.effects.test_dirs(), [-0x10]);
     }
 
+    /// The head G4's arm takes hangs on G4's part 0x12 as its last draw left
+    /// that. Where there is no G4 any more it stays where it was.
+    #[test]
+    fn a_head_an_enemy_took_hangs_on_it() {
+        let at = |t: [i32; 3]| player2::Matrix {
+            m: player2::rot_matrix([0; 3]),
+            t,
+        };
+        let mut g4 = sherry(0);
+        g4.work.drawn_parts = vec![None; 0x13];
+        g4.work.drawn_parts[0x12] = Some(at([1000, -500, 0]));
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![None, Some(Box::new(g4))];
+        let player = &mut game.re2.player;
+        player.parts_at = Some([0; 3]);
+        player.parts_pose = player2::PoseTree::chain(9);
+        for local in &mut player.parts_pose.local {
+            *local = Some(at([0; 3]));
+        }
+        player.hung = Some(crate::zombie2::Hung {
+            part: 8,
+            on_slot: 1,
+            on_part: 0x12,
+            at: [0, 600, 300],
+            in_play: true,
+        });
+        hang_player_part(&mut game);
+        let parts = &game.re2.player.parts;
+        assert_eq!(parts[8].unwrap().t, [1000, 100, 300]);
+        assert_eq!(parts[7].unwrap().t, [0; 3]);
+        let hung = parts.clone();
+        game.re2.characters.0[1] = None;
+        hang_player_part(&mut game);
+        assert_eq!(game.re2.player.parts, hung);
+    }
+
     #[test]
     fn keep_joints_poses_the_characters_in_play() {
         let model = std::sync::Arc::new(posable_model());
