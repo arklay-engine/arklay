@@ -910,19 +910,90 @@ const TRANSLATED: [(u32, u32); 5] = [
     (0xc428_814d, 0xcff9_d54d),
 ];
 
-/// Append the English page's hash, with the same frame, after each candidate
-/// that names a Japanese page in [`TRANSLATED`].
+/// RE2's lab backgrounds under its green emergency light, as the hash of the
+/// lit picture ([`image_candidates`]'s main page) and the name an HD pack
+/// gives it. `Bg_colorize` (`0x43F750`) lights and uploads all 256 rows its
+/// stream decodes to, widening five bits with ones, and the last 16 hold
+/// what no other route shows and no game pack keeps, so the name can't be
+/// worked out from the picture. Cameras `60B:3`, `60C:8` and `610:5` have no
+/// HD picture.
+const LAB_LIT: [(u32, u32); 53] = [
+    // Room 609.
+    (0x098b_e935, 0xe66c_f10d),
+    (0x6f7f_ec9b, 0x969b_f66d),
+    (0xebac_e2a7, 0xc17a_c29f),
+    (0x418d_9f52, 0x9f51_46c0),
+    // Room 60A.
+    (0x48d7_a2e8, 0xd6d8_80a2),
+    (0x2555_0ce3, 0xeae4_ae68),
+    (0x2dc4_5a57, 0xc6e4_414e),
+    // Room 60B.
+    (0xe160_2349, 0x83d9_6fa9),
+    (0x9f8c_8fb6, 0xf257_8515),
+    (0x1316_c568, 0xdd26_612c),
+    (0x6c97_ddc6, 0xf9aa_00d5),
+    (0x5099_c9bb, 0x0b48_0869),
+    (0x120f_a9d4, 0x4e8b_4d5f),
+    (0x5513_3e1b, 0x2ced_a225),
+    (0xb9d0_9d71, 0x06b3_ed2c),
+    // Room 60C.
+    (0x875a_ba33, 0x8829_04a9),
+    (0xe9cb_e1a3, 0xe035_2a0b),
+    (0x93d9_0eff, 0x9a7c_f4c5),
+    (0x370e_999b, 0xe3a2_dae8),
+    (0x2c8a_48a8, 0x42d8_18b6),
+    (0x8aa9_0ffd, 0xd957_2cd8),
+    (0x2822_9301, 0x9f80_5a4f),
+    (0x76d4_43b5, 0xb299_5db9),
+    (0xda32_a468, 0x6e68_a0e6),
+    // Room 60E.
+    (0xeda8_440d, 0xae4b_a579),
+    (0x3f9a_d703, 0x025a_13f4),
+    // Room 60F.
+    (0x077e_52e7, 0xc5e2_7785),
+    (0x84f7_0243, 0x1183_426a),
+    (0x9a9d_a442, 0x728a_0349),
+    (0x8d17_d44a, 0x27b1_24f3),
+    (0xab8d_d935, 0x215c_c832),
+    // Room 610.
+    (0x6751_825e, 0x65c6_8c27),
+    (0xf279_3a22, 0xd291_4bf1),
+    (0xb5f0_dbf3, 0x20a5_8c56),
+    (0x4407_8ea9, 0xaeef_7d0f),
+    (0x7346_66e9, 0x07b8_3934),
+    (0xc9c0_593c, 0x8250_45de),
+    (0xfd24_878c, 0x73bf_3029),
+    (0x3b34_833e, 0x7426_eca7),
+    (0x2019_c8ac, 0x9dc4_3cda),
+    (0x4933_51df, 0x3bee_fba0),
+    // Room 616.
+    (0xa4cc_0c25, 0x892e_f7b8),
+    (0x1fc8_3f3f, 0xeaf0_0197),
+    (0xcf26_8aff, 0x74b3_ce63),
+    (0x82f5_6b97, 0x1add_674d),
+    (0xbfb9_3b2e, 0x8a74_231f),
+    (0xdd14_b0e5, 0x035d_a7af),
+    (0x7065_6ae1, 0xe585_61aa),
+    (0x8f6d_14ce, 0xeb1f_1f39),
+    (0x9464_991b, 0xb20a_702b),
+    (0x4b64_e362, 0xc905_92e2),
+    (0x3d00_2a4c, 0x8d42_722a),
+    (0x4cd7_63b7, 0x5f83_0158),
+];
+
+/// Append the name a pack knows a candidate by, with the same frame, for each
+/// one that names a Japanese page in [`TRANSLATED`] or a lit one in
+/// [`LAB_LIT`].
 fn add_translations(candidates: &mut Vec<Candidate>) {
-    let english: Vec<Candidate> = candidates
+    let named: Vec<Candidate> = candidates
         .iter()
         .filter_map(|candidate| {
-            TRANSLATED
-                .iter()
-                .find(|&&(japanese, _)| japanese == candidate.hash)
+            (TRANSLATED.iter().chain(&LAB_LIT))
+                .find(|&&(ours, _)| ours == candidate.hash)
                 .map(|&(_, hash)| Candidate { hash, ..*candidate })
         })
         .collect();
-    candidates.extend(english);
+    candidates.extend(named);
 }
 
 /// The hashes an RGBA image (background, mask page, effect sheet) may carry,
@@ -986,18 +1057,6 @@ pub fn image_candidates(image: &Image) -> Vec<Candidate> {
                 frame: size,
                 origin: [0, 0],
             });
-            // `Bg_colorize` (`0x43F750`) adds the lab's green light to the
-            // whole page, so its spare rows, and black, are green 2 of 31.
-            // No picture under it has less.
-            if (pixels.iter()).all(|&[r, g, b, _]| colour_of([r, g, b]) >> 5 & 31 >= 2) {
-                let spare = texel(2 << 5, Expand::Replicate);
-                candidates.push(Candidate {
-                    hash: replicated
-                        .window_crc(256, 256, |t| 0xff00_0000 | if t == 0 { spare } else { t }),
-                    frame: size,
-                    origin: [0, 0],
-                });
-            }
         }
     }
     candidates.push(Candidate {
@@ -1631,31 +1690,21 @@ mod tests {
     }
 
     #[test]
-    fn a_background_under_the_labs_green_light_hashes_lit_spare_rows() {
-        let lit = |x: u32, y: u32| [(x * 8) as u8, 0x10 | (y * 8) as u8, 0x80, 255];
-        let mut expected = Vec::new();
-        for y in 0..256 {
-            for x in 0..256 {
-                let [r, g, b, _] = if y < 240 {
-                    lit(x, y)
-                } else {
-                    [0, 0x10, 0, 255]
-                };
-                let texel = texel(colour_of([r, g, b]), Expand::Replicate) | 0xff00_0000;
-                expected.extend_from_slice(&texel.to_le_bytes());
-            }
-        }
-        let hash = crc32(&expected);
-        let named = |image: &Image| {
-            image_candidates(image)
-                .iter()
-                .any(|named| named.hash == hash)
+    fn a_lit_lab_background_takes_the_name_the_hd_pack_gives_it() {
+        // Room 609's camera 0, as arklay's lit picture hashes.
+        let lit = Candidate {
+            hash: 0x098b_e935,
+            frame: [320, 240],
+            origin: [0, 0],
         };
-        assert!(named(&image_of(320, 240, lit)));
-        // One texel darker than the light leaves any: the page isn't lit.
-        let mut image = image_of(320, 240, lit);
-        image.rgba[319 * 4 + 1] = 8;
-        assert!(!named(&image));
+        let other = Candidate { hash: 1, ..lit };
+        let mut candidates = vec![other, lit];
+        add_translations(&mut candidates);
+        let named = Candidate {
+            hash: 0xe66c_f10d,
+            ..lit
+        };
+        assert_eq!(candidates, [other, lit, named]);
     }
 
     #[test]

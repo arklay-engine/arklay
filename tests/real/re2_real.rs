@@ -485,9 +485,27 @@ fn the_hd_pack_names_most_backgrounds() {
         .iter()
         .filter_map(|path| u32::from_str_radix(path.file_stem()?.to_str()?.get(..8)?, 16).ok())
         .collect();
+    // The lab's green light (`Bg_colorize`) as the engine puts it on a
+    // picture: two levels of 31 more green, the rest widened with ones.
+    let light = |mut image: arklay::state::Image| {
+        let wide = |five: u8| if five == 0 { 0 } else { five << 3 | 7 };
+        for [r, g, b, _] in image.rgba.as_chunks_mut::<4>().0 {
+            (*r, *g, *b) = (wide(*r >> 3), wide(((*g >> 3) + 2).min(31)), wide(*b >> 3));
+        }
+        image
+    };
+    let lab = ["609", "60a", "60b", "60c", "60e", "60f", "610", "616"];
+    let mut lit = 0;
     let (mut matched, mut unmatched) = (0, Vec::new());
     for path in pack.paths().filter(|path| path.contains("/cut/")) {
         let image = arklay::bmp::decode(&pack.read(path).unwrap()).unwrap();
+        if lab
+            .iter()
+            .any(|id| path.starts_with(&format!("room/{id}0/")))
+        {
+            let named = arklay::hires::image_candidates(&light(image.clone()));
+            lit += usize::from(named.iter().any(|named| names.contains(&named.hash)));
+        }
         let candidates = arklay::hires::image_candidates(&image);
         if candidates
             .iter()
@@ -506,6 +524,7 @@ fn the_hd_pack_names_most_backgrounds() {
         matched * 10 >= (matched + unmatched.len()) * 9,
         "{matched} matched"
     );
+    assert_eq!(lit, 53, "the lab's lit backgrounds");
 }
 
 /// Every RE2 model of the pack: the enemy EMDs, the player PLDs (body and
