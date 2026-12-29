@@ -4146,7 +4146,6 @@ mod tests {
         }
         let mesh = Tmd {
             objects: vec![TmdObject {
-                eighths: Vec::new(),
                 vertices,
                 normals: faces.iter().map(|(_, normal)| *normal).collect(),
                 prims,
@@ -4215,7 +4214,6 @@ mod tests {
         }
         Tmd {
             objects: vec![TmdObject {
-                eighths: Vec::new(),
                 vertices,
                 normals: vec![[0, 0, -4096]],
                 prims,

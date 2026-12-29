@@ -575,11 +575,12 @@ impl RoomSource {
             &mut model_warnings,
         )?;
         let (omodel_slot_count, object_models) = if self.dialect == Dialect::Re2 {
+            let origin = pack.room_origins().of(id);
             let models = (0..usize::from(RE2_OBJECT_SLOTS)).filter_map(|slot| {
                 let stem = slot_stem(&kind("object"), slot);
                 let tim = pack.read(&format!("{stem}.tim")).ok()?;
                 let md1 = pack.read(&format!("{stem}.md1")).ok()?;
-                re2_object(id, slot, &tim, &md1)
+                re2_object(origin, slot, &tim, &md1)
                     .map_err(|error| model_warnings.push(format!("object {stem}: {error:#}")))
                     .ok()
             });
@@ -1105,10 +1106,18 @@ pub(super) const RE2_OBJECT_SLOTS: u8 = 32;
 ///
 /// `ObjTexture_set_tmd` (`0x43D190`) has room 301's object 0 and 40C's
 /// object 1 split as a door's parts are (its `0x201` and `0x30C` count the
-/// stage from 0).
-pub(super) fn re2_object(id: RoomId, slot: usize, tim: &[u8], md1: &[u8]) -> Result<ObjectAsset> {
+/// stage from 0); `origin` is the room the object's own is made from.
+pub(super) fn re2_object(
+    origin: RoomId,
+    slot: usize,
+    tim: &[u8],
+    md1: &[u8],
+) -> Result<ObjectAsset> {
     let mut model = crate::emd2::parse_md1(md1)?;
-    if matches!((id.re2_stage(), id.room, slot), (3, 0x01, 0) | (4, 0x0C, 1)) {
+    if matches!(
+        (origin.re2_stage(), origin.room, slot),
+        (3, 0x01, 0) | (4, 0x0C, 1)
+    ) {
         for object in &mut model.objects {
             *object = object.split_triangles();
         }

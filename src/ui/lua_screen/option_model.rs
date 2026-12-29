@@ -587,7 +587,6 @@ mod tests {
             uv_nudge: [0; 3],
         };
         let object = TmdObject {
-            eighths: Vec::new(),
             vertices: vec![[-300, 0, 0], [300, 0, 0], [0, -900, 0]],
             normals: vec![[0, 0, -4096]],
             prims: vec![prim([0, 1, 2]), prim([0, 2, 1])],
