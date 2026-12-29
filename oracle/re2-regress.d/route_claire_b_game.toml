@@ -1,0 +1,51 @@
+# Claire's scenario B in one run, from her prologue to her results, with no warp and no flag of its own (oracle/re2.md, "Claire B in one run")
+[[run]]
+name = "route_claire_b_game"
+ui = "title"
+offset = 189
+# recorded for 176998 ticks
+ticks = 176998
+compare_from = 1647
+setup_script = "route_claire_b_game.lua"
+input = "route_claire_b_game.txt"
+input_shift = 189
+input_drop_early = true
+saves_from = "result_leon_a_route"
+voice_from_ref = true
+keep_sound_3 = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,em,emspd,es,esspd,msg,hk,tw,scene,fl,om*,zm*,zp,zd,fgscn,fgstat,fgitem,fgitem2,fgroom,fgcom,fgkey,pc,movie,esp,spe,fguse,scv,atsce,res,pl,spl,spc,rfade"
+# the results: the original's trace has none of play's fields there
+late_fields = [175980, "room,rng,snd,bgm,res,rest,rfade,rmus"]
+# the reference is about 400 MB, too big for the shared store: `re2-regress.py record route_claire_b_game` makes it again
+# as the runner reads a trace's room, its digits taken as hex: 40E (`4:14`), 509, 616 (`6:22`) and 704; Mr. X dead for good, and the results' last step
+requires = ["room == 4:20", "room == 5:9", "room == 6:34", "room == 7:4", "fgcom bit 151", "res[3] == 7"]
+expect = "match"
+# every voice line holds for eight ticks, as the plan in arklay gave it. The draw is skipped up to 612's scene with Annette, which waits for it
+record = "--rush 145100 --voice-ticks route_claire_b_voice.txt"
+ignore = [
+    # 109: where the crow in slot 8 heads as it takes off, for the seven ticks to its next look: its search starts from row 255 of
+    # the guide areas, past the end of the table (oracle/re2-deviations.md, "A route search with no route"), and the original's memory has
+    # z 23 there where the room's file, and so arklay, has 900. What writes the 23 isn't known (#256)
+    [4475, 4481, "zd"],
+    # 205 from 206: 206's second sub plays once, and the door fades it only while it still plays. It has ended by then at 30 ticks a
+    # second, as arklay has it; the rushed record comes to the door 1.5 seconds after its start.
+    # So another recording may have other ticks here, or none
+    [20315, 20404, "bgm"],
+    # 307, while the player is Sherry: Claire's wall turn, its count and the touch count (`+0x220`, `+0x224`, `+0x223`), as Leon's in
+    # `route_leon_a`: they keep the memory's from her placing to the end of the visit, where arklay has 0
+    [56797, 58382, "spl[5,6,7]"],
+    # 20C from 20D: the stop of the main counts from 14 in the original and from 15 in arklay (#1414)
+    [74555, 74563, "bgm"],
+    # 309: G's first form's `Dest` in its scene, before its first move, which nothing reads: the original keeps what the slot held before,
+    # and arklay writes the player's place on its first tick (#256)
+    [90975, 91748, "zd"],
+    # 60B on the second visit: two vines' turn until their first move, and the vines' `L_spl`, as in `route_leon_a`
+    [147249, 147250, "zm3"], [147249, 147250, "zm4"], [147249, 147500, "spe"],
+    # 704, after G's fifth form dies: the blood off a body of his that stands off the map at (-32000, -32000), as its clip changes. The
+    # places its parts have there differ, and no camera sees them
+    [175348, 175363, "esp0"], [175348, 175363, "esp1"], [175348, 175363, "esp2"],
+    [175348, 175363, "esp3"], [175348, 175363, "esp4"], [175348, 175363, "esp5"],
+    [175349, 175363, "esp57"], [175349, 175363, "esp58"], [175349, 175363, "esp59"],
+    # the results' clear time: 1:30:50 in the original, 1:30:51 in arklay. Not explained yet (#724)
+    [175981, 176997, "res[12,13]"],
+]
