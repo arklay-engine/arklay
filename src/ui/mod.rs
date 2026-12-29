@@ -267,7 +267,7 @@ pub enum UiCue {
     /// loaded room's sound-table row, which only the session can resolve.
     RoomSound(u8),
     /// An RE 2 core-bank slot (`Snd_se_on(0x4nn0000)`), from the bank the
-    /// screen's game loaded (the title's `Snd_load_core(0x10)`).
+    /// screen's game loaded (the title's `Snd_load_core(0x11)`).
     Core(u8),
     /// `Snd_load_core(id)`: the core bank the later [`UiCue::Core`] cues
     /// play from (the 4th Survivor's title loads 0x12, To-fu's 0x13).

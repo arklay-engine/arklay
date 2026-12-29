@@ -12769,6 +12769,16 @@ impl ScdHost for ScdGameHost<'_> {
 }
 
 impl GameState {
+    /// `Snd_se_on`'s read, and write, of the room bank's tone for `id` where
+    /// the room's `rbj_reset` left the pointers; `None` with the bank's own.
+    pub fn read_room_tone(&mut self, id: crate::se2::SoundId) -> Option<crate::se2::RoomTone> {
+        let origin = self.origin();
+        let (id, level) =
+            crate::se2::room_case(origin.re2_stage(), origin.room, None, self.re2.pl_id, id);
+        let sound = self.re2.room_sound.as_mut()?;
+        Some(sound.read(&mut self.re2_heap, id.slot, level))
+    }
+
     /// What `sce_bgm_control` and a room's music ask about where they run.
     pub fn re2_music_place(&self) -> crate::bgm2::Place {
         let origin = self.origin();

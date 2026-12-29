@@ -97,7 +97,8 @@ impl GameSession {
             self.game.set_re2_game_seconds(seconds);
         }
         self.game.re2.set_key(crate::player2::key_word(input));
-        // No sound call runs.
+        // No sound call runs, and the DirectSound buffers play on
+        // ([`GameSession::play_on_re2_sound`]).
         self.re2_sounds.played.clear();
         // The frame held is the press's, overlay and all: until it has been
         // drawn (two ticks in one pass of the loop) the paused tick draws it.

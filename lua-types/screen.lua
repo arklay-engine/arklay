@@ -271,8 +271,9 @@ function ScreenModule.on_boot(api) end
 ---2). In the interactive game they are the player's settings: mono mixes
 ---every sound to both speakers alike, and places a 3D sound by its whole
 ---distance with no pan (in RE 2, as in the original, a sound keeps the
----channels it was loaded with till its next load); the quality is kept in the settings but doesn't change
----the mix. In a headless run they are the run's own, stereo and high
+---channels it was loaded with till its next load); the high quality has the
+---brightness over 11 kHz of the original's converter, and the other two sound
+---the same. In a headless run they are the run's own, stereo and high
 ---from the boot.
 ---@param api ScreenApi
 ---@param music integer The music volume, 0 to 100.
@@ -507,7 +508,7 @@ function ScreenApi:rcos(angle) end
 
 ---Load RE 2's core bank `id` for the later `core_sound` cues, the
 ---original's `Snd_load_core(id)` (the 4th Survivor's title loads 0x12,
----To-fu's 0x13, and the title's own is 0x10).
+---To-fu's 0x13, and the title's own is 0x11).
 ---@param id integer The core bank.
 function ScreenApi:core_bank(id) end
 

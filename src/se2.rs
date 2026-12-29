@@ -272,6 +272,17 @@ impl Edh {
     }
 }
 
+/// What [`RoomSound::read`] finds for a slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RoomTone {
+    /// The table's word is `ffffffff`: nothing plays.
+    Silent,
+    /// An unplaced sound's level.
+    Level(u16),
+    /// Its tone's byte is one the heap doesn't know.
+    Unknown,
+}
+
 /// The room bank's table and tones as `Snd_se_on` and `Snd_se_walk` read them
 /// after the room's `rbj_reset`: `Replace_rdt` leaves their pointers on what
 /// its compaction left after the kept animation banks, not on the sound
@@ -308,6 +319,38 @@ impl RoomSound {
         self.vh = replaced.vh;
         self.top = replaced.top;
         Some((self, replaced.flags))
+    }
+
+    /// What `Snd_se_on` finds for `slot` as it is called, and writes: its own
+    /// `level` goes into the tone before it is read, into `heap` too, for a
+    /// later room's works. (In a room with no `rbj_reset` that write isn't
+    /// followed.)
+    pub fn read(
+        self: &mut std::sync::Arc<Self>,
+        heap: &mut crate::heap2::Heap,
+        slot: u8,
+        level: Option<u8>,
+    ) -> RoomTone {
+        if !self.plays(slot) {
+            return RoomTone::Silent;
+        }
+        // A tone the pointers put at or past `Mem_top` is in what the room's
+        // later allocations left there, which the heap has.
+        let held = self.volume(slot);
+        if let Some(level) = level {
+            if let Some(at) = self.volume_at(slot) {
+                heap.write_byte(at, level);
+            }
+            if held.is_some() {
+                std::sync::Arc::make_mut(self).set_volume(slot, level);
+            }
+        }
+        level
+            .or(held)
+            .or_else(|| heap.byte(self.volume_at(slot)?))
+            .map_or(RoomTone::Unknown, |byte| {
+                RoomTone::Level(unplaced_level(byte))
+            })
     }
 
     /// Whether `Snd_se_on` and `Snd_se_walk` play `slot`: its table word
@@ -371,7 +414,13 @@ pub fn volume_millibels(volume: i32) -> i32 {
 
 /// The mixer gain of an SE volume (0-127).
 pub fn volume_gain(volume: u8) -> f32 {
-    crate::sfx::volume_gain(volume_millibels(i32::from(volume)))
+    scaled_gain(volume, 100)
+}
+
+/// [`volume_gain`] under a volume setting of `percent`: `SsSetVol` scales the
+/// level by `Bgm_vol` or `Sfx_vol` ahead of its curve.
+pub fn scaled_gain(volume: impl Into<i32>, percent: i32) -> f32 {
+    crate::sfx::volume_gain(volume_millibels(volume.into() * percent / 100))
 }
 
 /// A `Snd_se_on` sound id: the bank kind in the high byte, the slot in the

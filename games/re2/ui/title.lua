@@ -2946,7 +2946,7 @@ local function survivor_menu(api)
     if sub == 3 or sub == 4 then
         if sub == 3 and s.cur ~= 0 then
             s.sub2 = 4
-            api:core_bank(0x10)
+            api:core_bank(0x11)
         end
         -- `Title_bg_reload`.
         s.background = api:picture("ui/title/title_bg")
@@ -3442,7 +3442,7 @@ function ex.leave(api)
     s.fg_status = 0
     init_global()
     s.fg_system = s.fg_system & ~FG_EXTREME
-    api:core_bank(0x10)
+    api:core_bank(0x11)
     s.background = s.title_background
     fade_set(0x200, 0)
     fade_adjust(0x7C00)
@@ -3700,7 +3700,7 @@ local function boot_main(api)
         -- repeat (`Pad_rep_set`), after this tick's pad. Then
         -- `Capcom_logo`'s steps 0 and 4.
         s.rep_mask, s.rep_delay = 0x5000, 0x20A
-        api:core_bank(0x10)
+        api:core_bank(0x11)
         s.mv = 0
         s.init = 1
         s.sub = 5
@@ -3795,7 +3795,7 @@ end
 
 -- After Extreme Battle's end (`Result_exit`'s `BYTE_00989E90`): `Title`'s
 -- step 0 goes straight to `title_mv_state` 7, the records, with the
--- title's core bank (`Snd_load_core(0x10)`) and its picture loaded, and
+-- title's core bank (`Snd_load_core(0x11)`) and its picture loaded, and
 -- the records run their after-game page for `level` and `character` with
 -- the run's three stage `times` (0x989EC4.., which `Ex_trans_mv00` kept as
 -- each stage ended). The levels open are `FUN_004B73C0`'s 2, which nothing
@@ -3805,7 +3805,7 @@ local function ex_end_return(api, level, character, times)
     s.init, s.sub = 1, 0
     s.mv = 7
     s.levels = 2
-    api:core_bank(0x10)
+    api:core_bank(0x11)
     s.ex_after = { level = level, character = character, times = times }
 end
 

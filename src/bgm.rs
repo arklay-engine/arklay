@@ -151,11 +151,11 @@ fn advance_fade(game: &mut GameState) -> Option<i32> {
 }
 
 /// Hand one tick's fade sweep to the mixer's voice and one-shot banks,
-/// after resetting the bank tables the game reloaded. RE2 shares neither the
-/// fade nor RE1's bank tables, so an RE2 room holds no bank volume or pan.
+/// after resetting the bank tables the game reloaded. RE2 has neither the
+/// fade nor RE1's bank tables: its buffers keep their volume and pan until
+/// they are released ([`Mixer::stop_sfx_table`]) or made again.
 fn apply_bank_fade(mixer: &mut Mixer, game: &GameState, sweep: Option<i32>) {
     if game.is_re2_room {
-        mixer.forget_sfx_banks();
         return;
     }
     mixer.sync_sfx_bank_loads(game.sfx_bank_loads);
@@ -585,6 +585,7 @@ pub fn apply_live(
 ) {
     // The fade and the ramp step in [`step_fade`].
     if game.is_re2_room {
+        scale_re2_volumes(game);
         game.re2.music.tick_frame(game.re2.frame_steps());
         game.re2.music_stepped = true;
         measure_re2_tracks(game, cache, pack);
@@ -657,8 +658,7 @@ pub fn apply_levels(mixer: &mut Mixer, game: &GameState) {
     }
 }
 
-/// Give each RE2 music channel a newly named track's length in ticks at 30
-/// a second, which [`crate::bgm2::Music`] ends a buffer played once by. It
+/// Give each RE2 music channel a newly named track's length, which [`crate::bgm2::Music`] ends a buffer played once by. It
 /// comes from the pack whether or not a mixer plays it, so the music's state
 /// is the same with and without an audio device.
 fn measure_re2_tracks(game: &mut GameState, cache: &mut BgmCache, pack: &Pack) {
@@ -667,14 +667,10 @@ fn measure_re2_tracks(game: &mut GameState, cache: &mut BgmCache, pack: &Pack) {
             continue;
         }
         channel.measured = channel.track;
-        channel.ticks = channel
+        channel.length = channel
             .track
             .and_then(|track| cache.load(pack, track))
-            .and_then(|wav| {
-                let frames = wav.frame_count() as u64 * 30;
-                let rate = u64::from(wav.sample_rate.max(1));
-                u32::try_from(frames.div_ceil(rate)).ok()
-            });
+            .and_then(|wav| crate::bgm2::TrackLength::new(wav.frame_count(), wav.sample_rate));
     }
 }
 
@@ -690,6 +686,7 @@ fn apply_re2_music(mixer: &mut Mixer, game: &mut GameState, cache: &mut BgmCache
             if let Some(wav) = channel.track.and_then(|track| cache.load(pack, track)) {
                 mixer.load_bgm_channel(index, wav, true);
                 mixer.set_bgm_channel_summed(index, channel.mono);
+                mixer.set_bgm_channel_cut(index, channel.cut);
                 mixer.set_bgm_channel_kind(
                     index,
                     if index < BGM_CHANNELS {
@@ -715,13 +712,14 @@ fn apply_re2_music(mixer: &mut Mixer, game: &mut GameState, cache: &mut BgmCache
     apply_re2_levels(mixer, game);
 }
 
+/// Tell the music the percents the mixer scales its volumes by.
+pub fn scale_re2_volumes(game: &mut GameState) {
+    game.re2.music.scale.percent = crate::audio::music_percents();
+}
+
 fn apply_re2_levels(mixer: &mut Mixer, game: &GameState) {
-    // `Bgm_ck_room115` takes this off every volume in that room.
-    let origin = game.origin();
-    let quieter = origin.stage == 1 && origin.room == 0x15;
     for (index, channel) in game.re2.music.channels.iter().enumerate() {
-        let volume = channel.volume.saturating_sub(if quieter { 0xf } else { 0 });
-        mixer.set_bgm_channel_volume(index, crate::se2::volume_gain(volume));
+        mixer.set_bgm_channel_level(index, channel.volume, 1.0);
         mixer.set_bgm_channel_pan(index, sfx::pan_from_raw(i32::from(channel.pan) * 0x17));
     }
 }
@@ -1133,11 +1131,14 @@ mod tests {
         game.re2.music.channels[3].track = Some(0x105);
         let mut cache = BgmCache::default();
         apply_live(&mut None, &mut game, &mut cache, &pack);
-        assert_eq!(game.re2.music.channels[3].ticks, Some(60));
+        assert_eq!(
+            game.re2.music.channels[3].length,
+            crate::bgm2::TrackLength::new(44100, 22050)
+        );
         // No track, no length.
         game.re2.music.channels[3].track = None;
         apply_live(&mut None, &mut game, &mut cache, &pack);
-        assert_eq!(game.re2.music.channels[3].ticks, None);
+        assert_eq!(game.re2.music.channels[3].length, None);
     }
 
     #[test]
@@ -1206,13 +1207,13 @@ mod tests {
             let out = mixer.captured().unwrap();
             [0, 2].map(|at| f32::from(i16::from_le_bytes([out[at], out[at + 1]])))
         };
-        let gain = crate::se2::volume_gain(game.re2.music.channels[0].volume);
+        let gain = crate::se2::scaled_gain(game.re2.music.channels[0].volume, 100);
         let near = |got: [f32; 2], want: [f32; 2]| {
             let close = |side: usize| (got[side] - want[side] * gain).abs() < 1.5;
             assert!(close(0) && close(1), "{got:?}, {want:?} at {gain}");
         };
         near(played(&mut mixer), [4000.0; 2]);
-        game.re2.music.ss_init2();
+        game.re2.music.ss_init2(true);
         mixer.as_mut().unwrap().set_bgm_channel_summed(0, false);
         near(played(&mut mixer), [1000.0, 3000.0]);
     }
@@ -1242,7 +1243,7 @@ mod tests {
             mixer.take_captured();
             mixer.capture_frames(1, game.re2.mono);
             let out = mixer.captured().unwrap();
-            let gain = crate::se2::volume_gain(game.re2.music.channels[0].volume);
+            let gain = crate::se2::scaled_gain(game.re2.music.channels[0].volume, 100);
             [0, 2].map(|at| {
                 let sample = f32::from(i16::from_le_bytes([out[at], out[at + 1]]));
                 (sample / gain / 100.0).round() as i32 * 100
@@ -1541,9 +1542,9 @@ mod tests {
         assert_eq!(state.sfx_bank_gain(key), Some(sfx::volume_gain(-1000)));
     }
 
-    /// An RE2 room neither sweeps nor keeps RE1's bank volumes.
+    /// An RE2 room sweeps no bank volume, and leaves what one holds.
     #[test]
-    fn an_re2_room_keeps_no_faded_bank_volume() {
+    fn an_re2_room_sweeps_no_bank_volume() {
         use crate::audio::{Wav, sfx_bank_key};
         let (_path, pack) = empty_pack("fade-re2");
         let mut game = game_for(RoomId::parse("1000").unwrap());
@@ -1565,7 +1566,7 @@ mod tests {
         let mut cache = BgmCache::default();
         apply_live(&mut mixer, &mut game, &mut cache, &pack);
         let state = mixer.as_ref().unwrap().state();
-        assert_eq!(state.sfx_bank_volume(key), None);
+        assert_eq!(state.sfx_bank_volume(key), stepped);
         assert_eq!(state.sfx_bank_gain(key), gain, "no RE2 sweep");
     }
 

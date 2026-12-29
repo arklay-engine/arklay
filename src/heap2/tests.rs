@@ -658,6 +658,12 @@ fn an_inits_joints_are_followed_by_what_comes_next() {
         let joints = end + 8 * 4;
         assert_eq!(heap.top, Some(joints + size + 8 * 0x40), "{id:#x}");
         assert_eq!(heap.byte(joints), None);
+        // Ada's with her `Type`'s 0x80 takes nothing.
+        let (mut heap, _) = entered(true);
+        heap.no_joints(3);
+        heap.after_load();
+        heap.after_inits();
+        assert_eq!(heap.top, Some(joints + 8 * 0x40), "{id:#x}");
         assert!(heap.byte(joints + size + 8 * 0x40).is_some());
         // In play: at its own first move, and only then.
         let (mut heap, end) = entered(false);

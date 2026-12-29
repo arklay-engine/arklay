@@ -1,0 +1,3 @@
+# room 612 as Claire in scenario A: a walk from 614's door into the scene's area (area 5) in cut 0 (oracle/re2-regress.d/se_on_rooms.toml)
+350 up
+410

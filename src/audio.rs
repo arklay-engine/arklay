@@ -28,7 +28,7 @@ use sdl3_sys::audio::{
     SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, SDL_AUDIO_S16LE, SDL_AudioSpec, SDL_AudioStream,
     SDL_ClearAudioStream, SDL_DestroyAudioStream, SDL_GetAudioStreamQueued,
     SDL_GetCurrentAudioDriver, SDL_OpenAudioDeviceStream, SDL_PauseAudioStreamDevice,
-    SDL_PutAudioStreamData, SDL_ResumeAudioStreamDevice,
+    SDL_PutAudioStreamData, SDL_ResumeAudioStreamDevice, SDL_SetAudioStreamFormat,
 };
 use sdl3_sys::init::{SDL_INIT_AUDIO, SDL_InitSubSystem};
 
@@ -46,6 +46,22 @@ const TARGET_QUEUED_FRAMES: usize = 2048;
 const MAX_RENDER_FRAMES: usize = 8192;
 /// Bytes per output frame: two 16-bit channels.
 const BYTES_PER_FRAME: usize = 4;
+/// How many times an RE 2 mixer gives the device each frame ([`held`]).
+const HOLD: usize = 2;
+
+/// `pcm` with every stereo frame [`HOLD`] times. At the high quality
+/// (`MarniSnd_Frequency`, 44100) RE 2's `SsCreateBuffer` (`0x435930`) puts
+/// each 22050 Hz file through Windows' ACM converter, which holds every
+/// sample for two: the recordings' samples are equal in pairs. The images
+/// that leaves over 11 kHz, 6 dB under the band they mirror, are part of the
+/// game's sound, and SDL's resampler would filter them out.
+fn held(pcm: &[u8]) -> Vec<u8> {
+    pcm.as_chunks::<BYTES_PER_FRAME>()
+        .0
+        .iter()
+        .flat_map(|frame| std::iter::repeat_n(frame, HOLD).flatten().copied())
+        .collect()
+}
 
 /// The player's level for each kind of game sound, as linear gains applied
 /// on top of each sound's own. The master gain scales everything, the film
@@ -87,6 +103,11 @@ pub fn percent_gain(percent: u8) -> f32 {
     level * level
 }
 
+/// The setting [`percent_gain`] made `gain` of.
+fn gain_percent(gain: f32) -> i32 {
+    (gain.max(0.0).sqrt() * 100.0).round() as i32
+}
+
 /// The volumes every [`Mixer`] renders with, as `f32` bits (master, music,
 /// ambient, effects, voice, menu); 1.0 until [`set_volumes`].
 static VOLUMES: [AtomicU32; 6] = [const { AtomicU32::new(0x3F80_0000) }; 6];
@@ -107,6 +128,13 @@ pub fn set_volumes(volumes: Volumes) {
     }
 }
 
+/// The music's and the ambience's settings, in percent, as every mixer scales
+/// RE 2's music by them ([`Mixer::set_bgm_channel_level`]).
+pub fn music_percents() -> [u8; 2] {
+    let volumes = volumes();
+    [volumes.music, volumes.ambient].map(|gain| gain_percent(gain).clamp(0, 100) as u8)
+}
+
 /// Whether every mixer renders for one speaker (the original's MONO), off
 /// until [`set_mono`].
 static MONO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -120,6 +148,18 @@ pub fn set_mono(mono: bool) {
 
 fn mono() -> bool {
     MONO.load(Ordering::Relaxed)
+}
+
+/// Whether RE 2's SOUND page is below its high quality ([`set_high_quality`]).
+static COARSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// RE 2's sound quality: high (`Config_set_squal`, `0x50B9E0`) makes its
+/// buffers at 44100 Hz, which gives the device each frame twice (`held`).
+/// The lower two make them at the files' own rate. What is loaded keeps its
+/// own, so a mixer takes a change with its next music, a film's end or in
+/// silence.
+pub fn set_high_quality(high: bool) {
+    COARSE.store(!high, Ordering::Relaxed);
 }
 
 fn volumes() -> Volumes {
@@ -526,10 +566,53 @@ fn step_bank_volume(volume: i32, delta: i32) -> i32 {
     clamp_bank_volume(volume + delta)
 }
 
+/// A one-shot's or a voice line's samples at [`SAMPLE_RATE`].
+#[derive(Clone, Debug)]
+pub(crate) struct Pcm {
+    /// Mono samples, or interleaved left and right when `stereo`.
+    samples: Vec<i16>,
+    stereo: bool,
+}
+
+impl From<Vec<i16>> for Pcm {
+    fn from(samples: Vec<i16>) -> Self {
+        Self {
+            samples,
+            stereo: false,
+        }
+    }
+}
+
+impl Pcm {
+    /// The frames it holds.
+    fn frames(&self) -> usize {
+        if self.stereo {
+            self.samples.len() / 2
+        } else {
+            self.samples.len()
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.frames() == 0
+    }
+
+    /// The left and right samples of frame `pos`.
+    fn frame(&self, pos: usize) -> (f32, f32) {
+        let (left, right) = if self.stereo {
+            (self.samples[pos * 2], self.samples[pos * 2 + 1])
+        } else {
+            (self.samples[pos], self.samples[pos])
+        };
+        (f32::from(left), f32::from(right))
+    }
+}
+
 /// One playing buffer with its mix parameters.
 #[derive(Clone, Debug)]
 struct Voice {
-    pcm: Vec<i16>,
+    pcm: Pcm,
+    /// The position in frames.
     pos: usize,
     gain: f32,
     /// The voice channel's DirectSound volume in millibels, which the
@@ -543,12 +626,24 @@ struct Voice {
     /// restarts this voice instead of appending a new one; `None` voices (the
     /// unkeyed test/UI entries) never match.
     bank: Option<u64>,
-    /// A menu cue, at the menu volume rather than the effects volume.
-    menu: bool,
+    /// The player's level it plays at.
+    bus: SfxBus,
+}
+
+/// Which of the player's levels a one-shot follows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SfxBus {
+    /// The effects volume.
+    Effects,
+    /// A menu cue: the menu volume.
+    Menu,
+    /// None but the master: RE 2's `SsSetVol` has the effects volume in the
+    /// gain already, ahead of its curve.
+    InGain,
 }
 
 impl Voice {
-    fn new(pcm: Vec<i16>, gain: f32, pan: f32, looping: bool, seq: u64) -> Self {
+    fn new(pcm: Pcm, gain: f32, pan: f32, looping: bool, seq: u64) -> Self {
         Self {
             pcm,
             pos: 0,
@@ -558,13 +653,13 @@ impl Voice {
             looping,
             seq,
             bank: None,
-            menu: false,
+            bus: SfxBus::Effects,
         }
     }
 
     /// Re-arm this voice for `bank`: replace the buffer and mix parameters,
     /// seek to sample 0 and take the newest start order.
-    fn restart(&mut self, bank: u64, pcm: Vec<i16>, gain: f32, pan: f32, seq: u64) {
+    fn restart(&mut self, bank: u64, pcm: Pcm, gain: f32, pan: f32, seq: u64) {
         self.pcm = pcm;
         self.pos = 0;
         self.gain = gain.max(0.0);
@@ -573,12 +668,12 @@ impl Voice {
         self.looping = false;
         self.seq = seq;
         self.bank = Some(bank);
-        self.menu = false;
+        self.bus = SfxBus::Effects;
     }
 
     /// Whether a one-shot voice has played its whole buffer.
     fn finished(&self) -> bool {
-        !self.looping && self.pos >= self.pcm.len()
+        !self.looping && self.pos >= self.pcm.frames()
     }
 }
 
@@ -601,7 +696,13 @@ pub(crate) struct BgmChannel {
     /// ([`crate::bgm2::main_mono`]): its converter adds the two, and doesn't
     /// average them.
     summed: bool,
+    /// RE 2 loads it at 11025 Hz and 8 bits, in one channel
+    /// ([`crate::bgm2::main_cut`]).
+    cut: bool,
     gain: f32,
+    /// RE 2's level for `SsSetVol`, on top of `gain`: the player's volume
+    /// scales it ahead of the curve, not after, and 127 is then full volume.
+    level: Option<u16>,
     pan: f32,
     looping: bool,
     playing: bool,
@@ -616,11 +717,32 @@ impl BgmChannel {
             pos: 0,
             stereo: false,
             summed: false,
+            cut: false,
             gain: 1.0,
+            level: None,
             pan: 0.0,
             looping,
             playing: true,
             kind: TrackKind::Music,
+        }
+    }
+
+    /// The channel's gain with the player's `volumes`. `SsSetVol`
+    /// (`0x434AB0`) multiplies a level by `Bgm_vol`'s percent and puts the
+    /// result through its curve; a gain without a level has the player's
+    /// beside it. The two are apart, for the mix to take one after the other.
+    fn mixed_gain(&self, volumes: &Volumes) -> [f32; 2] {
+        let player = match self.kind {
+            TrackKind::Music => volumes.music,
+            TrackKind::Ambient => volumes.ambient,
+            TrackKind::Voice => volumes.voice,
+        };
+        match self.level {
+            Some(level) => [
+                self.gain * crate::se2::scaled_gain(level, gain_percent(player)),
+                1.0,
+            ],
+            None => [self.gain, player],
         }
     }
 
@@ -633,10 +755,33 @@ impl BgmChannel {
         }
     }
 
+    /// Sample `at` of the track at 11025 Hz and 8 bits. Windows' ACM
+    /// converter, which `SsCreateBuffer` (`0x435930`) goes through, adds the
+    /// channels, keeps the second of each two samples and drops its low byte.
+    fn cut_sample(&self, at: usize) -> f32 {
+        let at = at * 2 + 1;
+        let sample = if self.stereo {
+            self.pcm[at * 2].saturating_add(self.pcm[at * 2 + 1])
+        } else {
+            self.pcm[at]
+        };
+        f32::from(sample & !0xff)
+    }
+
     /// The left and right samples of the frame at `pos`. A stereo track
     /// loaded in one channel ([`Self::summed`]) plays its channels' sum on
-    /// both sides, held to 16 bits.
+    /// both sides, held to 16 bits. A [`Self::cut`] one plays the samples
+    /// left of it, with the middle of two between them.
     fn frame(&self) -> (f32, f32) {
+        if self.cut && self.frames() >= 2 {
+            let kept = self.frames() / 2;
+            let at = (self.pos / 2).min(kept - 1);
+            let mut sample = self.cut_sample(at);
+            if self.pos % 2 == 1 {
+                sample = (sample + self.cut_sample((at + 1) % kept)) / 2.0;
+            }
+            return (sample, sample);
+        }
         if self.stereo {
             let left = self.pcm[self.pos * 2];
             let right = self.pcm[self.pos * 2 + 1];
@@ -697,6 +842,8 @@ pub(crate) struct MixState {
     /// The sounds are RE 2's, whose MONO is made at each load
     /// ([`Wav::loaded`]) and each `SsSetPan`: the mix isn't folded.
     own_mono: bool,
+    /// RE 2's sound quality is below high ([`set_high_quality`]).
+    coarse: bool,
     /// The DirectSound volume and pan each one-shot bank holds. A
     /// `Play3DSnd` or `PlayEntitySnd` sets the volume, a `Snd_em` the pan, a
     /// fade steps the volume, and every cue plays at whatever the bank holds
@@ -722,6 +869,7 @@ impl MixState {
             volumes: Volumes::default(),
             mono: false,
             own_mono: false,
+            coarse: false,
             banks: HashMap::new(),
             bank_loads: [0; 4],
         }
@@ -762,7 +910,8 @@ impl MixState {
         }
     }
 
-    /// Drop every held bank volume and pan (an RE2 room keeps none).
+    /// Drop every held bank volume and pan (RE2's `SsInit2` makes every
+    /// buffer again).
     pub(crate) fn forget_sfx_banks(&mut self) {
         self.banks.clear();
     }
@@ -803,7 +952,7 @@ impl MixState {
         self.bgm_channels
             .get(index)
             .and_then(Option::as_ref)
-            .map(|channel| channel.gain)
+            .map(|channel| channel.mixed_gain(&Volumes::default()).iter().product())
     }
 
     /// The voice channel's gain.
@@ -845,6 +994,13 @@ impl MixState {
         }
     }
 
+    /// Play channel `index`'s track cut to 11025 Hz and 8 bits, or not.
+    pub(crate) fn set_bgm_channel_cut(&mut self, index: usize, cut: bool) {
+        if let Some(Some(channel)) = self.bgm_channels.get_mut(index) {
+            channel.cut = cut;
+        }
+    }
+
     /// [`MixState::load_bgm_channel`] for interleaved stereo `pcm`.
     pub(crate) fn load_bgm_channel_stereo(&mut self, index: usize, pcm: Vec<i16>, looping: bool) {
         if index >= Self::BGM_CHANNELS {
@@ -883,6 +1039,16 @@ impl MixState {
     pub(crate) fn set_bgm_channel_volume(&mut self, index: usize, gain: f32) {
         if let Some(channel) = self.bgm_channels.get_mut(index).and_then(Option::as_mut) {
             channel.gain = gain.max(0.0);
+            channel.level = None;
+        }
+    }
+
+    /// Set BGM channel `index` to RE 2's `level` (0-127), which the player's
+    /// volume scales ahead of `SsSetVol`'s curve, with `fade` on top.
+    pub(crate) fn set_bgm_channel_level(&mut self, index: usize, level: u16, fade: f32) {
+        if let Some(channel) = self.bgm_channels.get_mut(index).and_then(Option::as_mut) {
+            channel.gain = fade.max(0.0);
+            channel.level = Some(level);
         }
     }
 
@@ -927,7 +1093,8 @@ impl MixState {
     }
 
     /// Replace the voice (dialogue) buffer and start it from sample 0.
-    pub(crate) fn play_voice(&mut self, pcm: Vec<i16>, gain: f32, pan: f32) {
+    pub(crate) fn play_voice(&mut self, pcm: impl Into<Pcm>, gain: f32, pan: f32) {
+        let pcm = pcm.into();
         self.voice_finished = false;
         self.voice = (!pcm.is_empty()).then(|| Voice::new(pcm, gain.max(0.0), pan, false, 0));
     }
@@ -965,7 +1132,7 @@ impl MixState {
     /// the voice that has played the most of its buffer; voices tied on
     /// progress give way oldest-first, so a burst of new sounds can never
     /// evict the copy that was just started.
-    pub(crate) fn play_sfx_on_bank(&mut self, bank: u64, pcm: Vec<i16>, gain: f32, pan: f32) {
+    pub(crate) fn play_sfx_on_bank(&mut self, bank: u64, pcm: impl Into<Pcm>, gain: f32, pan: f32) {
         self.play_bank_cue(bank, pcm, Some(gain), Some(pan));
     }
 
@@ -978,10 +1145,11 @@ impl MixState {
     pub(crate) fn play_bank_cue(
         &mut self,
         bank: u64,
-        pcm: Vec<i16>,
+        pcm: impl Into<Pcm>,
         gain: Option<f32>,
         pan: Option<f32>,
     ) {
+        let pcm = pcm.into();
         if pcm.is_empty() {
             return;
         }
@@ -1006,16 +1174,28 @@ impl MixState {
     pub(crate) fn play_bank_loop(
         &mut self,
         bank: u64,
-        pcm: Vec<i16>,
+        pcm: impl Into<Pcm>,
         gain: Option<f32>,
         pan: Option<f32>,
     ) {
+        let pcm = pcm.into();
         if pcm.is_empty() {
             return;
         }
         self.play_bank_cue(bank, pcm, gain, pan);
         if let Some(voice) = self.sfx.iter_mut().find(|voice| voice.bank == Some(bank)) {
             voice.looping = true;
+        }
+    }
+
+    /// Set `bank`'s volume and pan ([`Mixer::set_sfx_bank`]).
+    pub(crate) fn set_sfx_bank(&mut self, bank: u64, gain: f32, pan: f32) {
+        let mix = self.banks.entry(bank).or_default();
+        mix.volume = Some(clamp_bank_volume(gain_millibels(gain)));
+        mix.pan = pan;
+        if let Some(voice) = self.sfx.iter_mut().find(|voice| voice.bank == Some(bank)) {
+            voice.gain = gain;
+            voice.pan = pan;
         }
     }
 
@@ -1026,14 +1206,15 @@ impl MixState {
 
     /// Stop every buffer of bank table `table` (the high byte of
     /// [`sfx_bank_key`]): the table's buffers are released (RE2's
-    /// `SsUnloadGroup`).
+    /// `SsUnloadGroup`), and what they held of a volume and a pan with them.
     pub(crate) fn stop_sfx_table(&mut self, table: u8) {
+        self.banks.retain(|bank, _| bank >> 8 != u64::from(table));
         self.sfx
             .retain(|voice| voice.bank.is_none_or(|bank| bank >> 8 != u64::from(table)));
     }
 
     /// Start or restart `bank`'s one-shot at `gain`.
-    fn start_sfx_on_bank(&mut self, bank: u64, pcm: Vec<i16>, gain: f32, pan: f32) {
+    fn start_sfx_on_bank(&mut self, bank: u64, pcm: Pcm, gain: f32, pan: f32) {
         let seq = self.next_sfx_seq;
         if let Some(voice) = self.sfx.iter_mut().find(|voice| voice.bank == Some(bank)) {
             self.next_sfx_seq += 1;
@@ -1062,7 +1243,8 @@ impl MixState {
     ///
     /// The UI cues and the offline tests use this path; the gameplay paths key
     /// their cues through [`MixState::play_sfx_on_bank`].
-    pub(crate) fn play_sfx(&mut self, pcm: Vec<i16>, gain: f32, pan: f32) {
+    pub(crate) fn play_sfx(&mut self, pcm: impl Into<Pcm>, gain: f32, pan: f32) {
+        let pcm = pcm.into();
         if pcm.is_empty() {
             return;
         }
@@ -1085,7 +1267,27 @@ impl MixState {
     pub(crate) fn play_menu_sfx(&mut self, pcm: Vec<i16>) {
         self.play_sfx(pcm, 1.0, 0.0);
         if let Some(voice) = self.sfx.last_mut() {
-            voice.menu = true;
+            voice.bus = SfxBus::Menu;
+        }
+    }
+
+    /// Start a one-shot whose `gain` has the player's effects volume in it.
+    pub(crate) fn play_scaled_sfx(&mut self, pcm: impl Into<Pcm>, gain: f32) {
+        let pcm = pcm.into();
+        if pcm.is_empty() {
+            return;
+        }
+        self.play_sfx(pcm, gain, 0.0);
+        if let Some(voice) = self.sfx.last_mut() {
+            voice.bus = SfxBus::InGain;
+        }
+    }
+
+    /// The gain `bank`'s sound plays at has the player's effects volume in
+    /// it: the mix leaves that out until the bank's next cue.
+    pub(crate) fn sfx_bank_is_scaled(&mut self, bank: u64) {
+        if let Some(voice) = self.sfx.iter_mut().find(|voice| voice.bank == Some(bank)) {
+            voice.bus = SfxBus::InGain;
         }
     }
 
@@ -1152,7 +1354,7 @@ impl MixState {
         self.paused_voice = self
             .voice
             .as_ref()
-            .is_some_and(|voice| voice.pos < voice.pcm.len());
+            .is_some_and(|voice| voice.pos < voice.pcm.frames());
         if self.paused_voice
             && let Some(voice) = &mut self.voice
         {
@@ -1181,6 +1383,13 @@ impl MixState {
         }
     }
 
+    /// Whether the device gets each frame [`HOLD`] times: the sounds are RE
+    /// 2's, at its high quality. A film's sound isn't one of `DirectSound`'s
+    /// buffers.
+    fn is_held(&self) -> bool {
+        self.own_mono && !self.coarse && self.movie.is_none()
+    }
+
     fn is_silent(&self) -> bool {
         if self.movie.is_some() {
             return false;
@@ -1202,12 +1411,19 @@ impl MixState {
         let mono = self.mono && !self.own_mono;
         // Under MONO every pan is centred.
         let pan_gains = |pan: f32| if mono { (1.0, 1.0) } else { pan_gains(pan) };
+        let bgm_gains = self.bgm_channels.each_ref().map(|channel| {
+            let channel = channel.as_ref();
+            channel.map_or([0.0; 2], |channel| channel.mixed_gain(&volumes))
+        });
         for _ in 0..frames {
             let mut left = 0.0f32;
             let mut right = 0.0f32;
 
             if !self.game_paused {
-                for channel in self.bgm_channels.iter_mut().flatten() {
+                for (channel, [gain, player]) in self.bgm_channels.iter_mut().zip(bgm_gains) {
+                    let Some(channel) = channel else {
+                        continue;
+                    };
                     if !channel.playing {
                         continue;
                     }
@@ -1219,15 +1435,10 @@ impl MixState {
                             continue;
                         }
                     }
-                    let player = match channel.kind {
-                        TrackKind::Music => volumes.music,
-                        TrackKind::Ambient => volumes.ambient,
-                        TrackKind::Voice => volumes.voice,
-                    };
                     let (sample_l, sample_r) = channel.frame();
                     let (l, r) = pan_gains(channel.pan);
-                    left += sample_l * channel.gain * player * l;
-                    right += sample_r * channel.gain * player * r;
+                    left += sample_l * gain * player * l;
+                    right += sample_r * gain * player * r;
                     channel.pos += 1;
                     if channel.pos >= channel.frames() {
                         if channel.looping {
@@ -1239,14 +1450,14 @@ impl MixState {
                 }
 
                 if let Some(voice) = &mut self.voice
-                    && voice.pos < voice.pcm.len()
+                    && voice.pos < voice.pcm.frames()
                 {
-                    let sample = f32::from(voice.pcm[voice.pos]) * voice.gain * volumes.voice;
+                    let (sample_l, sample_r) = voice.pcm.frame(voice.pos);
                     let (l, r) = pan_gains(voice.pan);
-                    left += sample * l;
-                    right += sample * r;
+                    left += sample_l * voice.gain * volumes.voice * l;
+                    right += sample_r * voice.gain * volumes.voice * r;
                     voice.pos += 1;
-                    if voice.pos >= voice.pcm.len() {
+                    if voice.pos >= voice.pcm.frames() {
                         self.voice_finished = true;
                     }
                 }
@@ -1255,20 +1466,20 @@ impl MixState {
                 }
 
                 for voice in &mut self.sfx {
-                    if voice.pos >= voice.pcm.len() {
+                    if voice.pos >= voice.pcm.frames() {
                         continue;
                     }
-                    let bus = if voice.menu {
-                        volumes.menu
-                    } else {
-                        volumes.effects
+                    let bus = match voice.bus {
+                        SfxBus::Effects => volumes.effects,
+                        SfxBus::Menu => volumes.menu,
+                        SfxBus::InGain => 1.0,
                     };
-                    let sample = f32::from(voice.pcm[voice.pos]) * voice.gain * bus;
+                    let (sample_l, sample_r) = voice.pcm.frame(voice.pos);
                     let (l, r) = pan_gains(voice.pan);
-                    left += sample * l;
-                    right += sample * r;
+                    left += sample_l * voice.gain * bus * l;
+                    right += sample_r * voice.gain * bus * r;
                     voice.pos += 1;
-                    if voice.looping && voice.pos >= voice.pcm.len() {
+                    if voice.looping && voice.pos >= voice.pcm.frames() {
                         voice.pos = 0;
                     }
                 }
@@ -1326,6 +1537,9 @@ pub struct Mixer {
     /// Stereo frames put into the stream since it was last cleared. The
     /// device-playback cursor is this minus what is still queued.
     written_frames: u64,
+    /// The stream takes each frame [`HOLD`] times, at that many times
+    /// [`SAMPLE_RATE`].
+    held: bool,
     /// A share of the SDL lifetime: declared last so [`Drop`] destroys the
     /// stream before this releases the ref, and `SDL_Quit` cannot tear the
     /// audio subsystem down under a live stream.
@@ -1341,6 +1555,7 @@ impl Mixer {
             state: MixState::new(),
             capture: Some(Vec::new()),
             written_frames: 0,
+            held: false,
             _sdl: None,
         }
     }
@@ -1392,11 +1607,14 @@ impl Mixer {
         if stream.is_null() {
             return None;
         }
+        let mut state = MixState::new();
+        state.coarse = COARSE.load(Ordering::Relaxed);
         Some(Mixer {
             stream,
-            state: MixState::new(),
+            state,
             capture: None,
             written_frames: 0,
+            held: false,
             _sdl: Some(SdlHandle::retain()),
         })
     }
@@ -1429,6 +1647,7 @@ impl Mixer {
     /// which RE 2's music uses; any other track loads as
     /// [`Mixer::play_bgm_channel`] loads it.
     pub fn load_bgm_channel(&mut self, index: usize, wav: Wav, looping: bool) {
+        self.take_quality();
         if wav.channels == 2 {
             let Some(stereo) = stereo_or_warn(&wav) else {
                 return;
@@ -1450,11 +1669,31 @@ impl Mixer {
         self.state.own_mono = true;
     }
 
+    /// `wav` for a one-shot or a voice line. RE 2's DirectSound buffers keep a
+    /// stereo file's two channels (`door98`'s, two of stage 8's voices), so an
+    /// RE 2 mixer does; any other mixes them down.
+    fn one_shot(&self, wav: &Wav) -> Option<Pcm> {
+        if self.state.own_mono && wav.channels == 2 {
+            let samples = stereo_or_warn(wav)?;
+            return Some(Pcm {
+                samples,
+                stereo: true,
+            });
+        }
+        mono_or_warn(wav).map(Pcm::from)
+    }
+
     /// Whether BGM channel `index`'s stereo track plays as one channel, the
     /// sum of its two, as RE 2 loads some of its mains
     /// ([`crate::bgm2::main_mono`]) and all its music under MONO.
     pub fn set_bgm_channel_summed(&mut self, index: usize, summed: bool) {
         self.state.set_bgm_channel_summed(index, summed);
+    }
+
+    /// Whether BGM channel `index`'s track plays at 11025 Hz and 8 bits, as
+    /// RE 2 loads three of its mains ([`crate::bgm2::main_cut`]).
+    pub fn set_bgm_channel_cut(&mut self, index: usize, cut: bool) {
+        self.state.set_bgm_channel_cut(index, cut);
     }
 
     /// Stop BGM channel `index`, rewinding it and keeping its buffer loaded.
@@ -1471,6 +1710,12 @@ impl Mixer {
     /// Set BGM channel `index`'s gain; negative values are clamped to zero.
     pub fn set_bgm_channel_volume(&mut self, index: usize, gain: f32) {
         self.state.set_bgm_channel_volume(index, gain);
+    }
+
+    /// Set BGM channel `index` to RE 2's `level`
+    /// (`MixState::set_bgm_channel_level`).
+    pub fn set_bgm_channel_level(&mut self, index: usize, level: u16, fade: f32) {
+        self.state.set_bgm_channel_level(index, level, fade);
     }
 
     /// Set BGM channel `index`'s pan (-1 left, 1 right).
@@ -1501,7 +1746,7 @@ impl Mixer {
             .bgm_channels
             .get(index)?
             .as_ref()
-            .map(|channel| channel.gain)
+            .map(|channel| channel.mixed_gain(&Volumes::default()).iter().product())
     }
 
     /// Whether BGM channel `index` has a loaded buffer.
@@ -1544,10 +1789,10 @@ impl Mixer {
 
     /// Replace the voice (dialogue) buffer and start it from sample 0.
     pub fn play_voice(&mut self, wav: Wav, gain: f32, pan: f32) {
-        let Some(mono) = mono_or_warn(&wav) else {
+        let Some(pcm) = self.one_shot(&wav) else {
             return;
         };
-        self.state.play_voice(mono, gain, pan);
+        self.state.play_voice(pcm, gain, pan);
         self.resume();
     }
 
@@ -1576,10 +1821,10 @@ impl Mixer {
     /// The unkeyed path always appends; the engine's gameplay cues use
     /// [`Mixer::play_sfx_on_bank`] instead.
     pub fn play_sfx(&mut self, wav: Wav, gain: f32, pan: f32) {
-        let Some(mono) = mono_or_warn(&wav) else {
+        let Some(pcm) = self.one_shot(&wav) else {
             return;
         };
-        self.state.play_sfx(mono, gain, pan);
+        self.state.play_sfx(pcm, gain, pan);
         self.resume();
         self.update();
     }
@@ -1595,14 +1840,48 @@ impl Mixer {
         self.update();
     }
 
+    /// Start a one-shot at an RE 2 effect's `gain`, which has the player's
+    /// effects volume in it (`MixState::play_scaled_sfx`).
+    pub fn play_scaled_sfx(&mut self, wav: Wav, gain: f32) {
+        let Some(pcm) = self.one_shot(&wav) else {
+            return;
+        };
+        self.state.play_scaled_sfx(pcm, gain);
+        self.resume();
+        self.update();
+    }
+
+    /// [`Mixer::play_bank_cue`] of an RE 2 effect, whose gain has the
+    /// player's effects volume in it, looping when `looped`.
+    pub fn play_scaled_cue(
+        &mut self,
+        bank: u64,
+        wav: Wav,
+        gain: Option<f32>,
+        pan: Option<f32>,
+        looped: bool,
+    ) {
+        let Some(pcm) = self.one_shot(&wav) else {
+            return;
+        };
+        if looped {
+            self.state.play_bank_loop(bank, pcm, gain, pan);
+        } else {
+            self.state.play_bank_cue(bank, pcm, gain, pan);
+        }
+        self.state.sfx_bank_is_scaled(bank);
+        self.resume();
+        self.update();
+    }
+
     /// Start a one-shot voice on `bank`, restarting that bank's voice when it
     /// is already sounding (the original's one DirectSound buffer per sound
     /// record).
     pub fn play_sfx_on_bank(&mut self, bank: u64, wav: Wav, gain: f32, pan: f32) {
-        let Some(mono) = mono_or_warn(&wav) else {
+        let Some(pcm) = self.one_shot(&wav) else {
             return;
         };
-        self.state.play_sfx_on_bank(bank, mono, gain, pan);
+        self.state.play_sfx_on_bank(bank, pcm, gain, pan);
         self.resume();
         self.update();
     }
@@ -1611,23 +1890,19 @@ impl Mixer {
     /// bank's volume and pan, and plays at what the bank holds of the rest
     /// (`MixState::play_bank_cue`).
     pub fn play_bank_cue(&mut self, bank: u64, wav: Wav, gain: Option<f32>, pan: Option<f32>) {
-        let Some(mono) = mono_or_warn(&wav) else {
+        let Some(pcm) = self.one_shot(&wav) else {
             return;
         };
-        self.state.play_bank_cue(bank, mono, gain, pan);
+        self.state.play_bank_cue(bank, pcm, gain, pan);
         self.resume();
         self.update();
     }
 
-    /// [`Mixer::play_bank_cue`] with the buffer looping
-    /// (`MixState::play_bank_loop`).
-    pub fn play_bank_loop(&mut self, bank: u64, wav: Wav, gain: Option<f32>, pan: Option<f32>) {
-        let Some(mono) = mono_or_warn(&wav) else {
-            return;
-        };
-        self.state.play_bank_loop(bank, mono, gain, pan);
-        self.resume();
-        self.update();
+    /// Set `bank`'s volume and pan without a play, as RE 2's `SsSetVol` and
+    /// `SsSetPan` do: its sounding one-shot takes them, and the next one with
+    /// none of its own.
+    pub fn set_sfx_bank(&mut self, bank: u64, gain: f32, pan: f32) {
+        self.state.set_sfx_bank(bank, gain, pan);
     }
 
     /// Stop `bank`'s buffer (`MixState::stop_sfx_bank`).
@@ -1683,7 +1958,7 @@ impl Mixer {
         }
         let queued = unsafe { SDL_GetAudioStreamQueued(self.stream) };
         let queued_frames = if queued > 0 {
-            queued as u64 / BYTES_PER_FRAME as u64
+            queued as u64 / self.device_frame_bytes() as u64
         } else {
             0
         };
@@ -1737,17 +2012,53 @@ impl Mixer {
         unsafe { CStr::from_ptr(driver) }.to_bytes() == b"dummy"
     }
 
+    /// The buffers are made again, by RE 2's sound quality of now
+    /// ([`set_high_quality`]): a load's, a film's end's, or in silence.
+    pub fn take_quality(&mut self) {
+        self.state.coarse = COARSE.load(Ordering::Relaxed);
+    }
+
+    /// The bytes the stream holds for each frame of the mix.
+    fn device_frame_bytes(&self) -> usize {
+        BYTES_PER_FRAME * if self.held { HOLD } else { 1 }
+    }
+
+    /// Start or stop giving the device each frame [`HOLD`] times. What is
+    /// queued goes, so the queue is always in one format: the change comes
+    /// with the first sound, with a load after a change of the quality, or
+    /// with a film's start or end, which clear the queue themselves.
+    fn set_held(&mut self, held: bool) {
+        if self.held == held {
+            return;
+        }
+        let rate = SAMPLE_RATE as usize * if held { HOLD } else { 1 };
+        let spec = SDL_AudioSpec {
+            format: SDL_AUDIO_S16LE,
+            channels: 2,
+            freq: rate as c_int,
+        };
+        if unsafe { SDL_SetAudioStreamFormat(self.stream, &spec, ptr::null()) } {
+            self.clear_stream();
+            self.held = held;
+        }
+    }
+
     /// Render and queue enough samples to keep the device fed; call once per
     /// frame. A no-op when no voice is active.
     pub fn update(&mut self) {
-        if self.stream.is_null() || self.state.is_silent() {
+        if self.stream.is_null() {
             return;
         }
+        if self.state.is_silent() {
+            self.take_quality();
+            return;
+        }
+        self.set_held(self.state.is_held());
         let queued = unsafe { SDL_GetAudioStreamQueued(self.stream) };
         if queued < 0 {
             return;
         }
-        let queued_frames = queued as usize / BYTES_PER_FRAME;
+        let queued_frames = queued as usize / self.device_frame_bytes();
         let frames = TARGET_QUEUED_FRAMES
             .saturating_sub(queued_frames)
             .min(MAX_RENDER_FRAMES);
@@ -1759,6 +2070,9 @@ impl Mixer {
         self.state.volumes = volumes();
         self.state.mono = mono();
         self.state.render(frames, &mut pcm);
+        if self.held {
+            pcm = held(&pcm);
+        }
         let Ok(len) = c_int::try_from(pcm.len()) else {
             return;
         };
@@ -2470,7 +2784,10 @@ mod tests {
         state.play_sfx_on_bank(7, vec![2000i16; 8], 1.0, 0.0);
         assert_eq!(state.active_sfx(), 1, "the second cue appended a voice");
         assert_eq!(state.sfx[0].pos, 0, "the bank voice did not seek to zero");
-        assert_eq!(state.sfx[0].pcm[0], 2000, "the buffer was not replaced");
+        assert_eq!(
+            state.sfx[0].pcm.samples[0], 2000,
+            "the buffer was not replaced"
+        );
 
         let mut out = Vec::new();
         state.render(1, &mut out);
@@ -2538,11 +2855,11 @@ mod tests {
         state.play_sfx(vec![999; 32], 1.0, 0.0);
         assert_eq!(state.active_sfx(), MAX_SFX_VOICES);
         assert!(
-            !state.sfx.iter().any(|voice| voice.pcm[0] == 111),
+            !state.sfx.iter().any(|voice| voice.pcm.samples[0] == 111),
             "the furthest voice was not the one stolen"
         );
-        assert!(state.sfx.iter().any(|voice| voice.pcm[0] == 999));
-        assert!(state.sfx.iter().any(|voice| voice.pcm[0] == 15));
+        assert!(state.sfx.iter().any(|voice| voice.pcm.samples[0] == 999));
+        assert!(state.sfx.iter().any(|voice| voice.pcm.samples[0] == 15));
     }
 
     #[test]
@@ -2556,11 +2873,11 @@ mod tests {
         state.play_sfx(vec![999; 8], 1.0, 0.0);
         assert_eq!(state.active_sfx(), MAX_SFX_VOICES);
         assert!(
-            !state.sfx.iter().any(|voice| voice.pcm[0] == 0),
+            !state.sfx.iter().any(|voice| voice.pcm.samples[0] == 0),
             "the oldest voice was not the one stolen"
         );
-        assert!(state.sfx.iter().any(|voice| voice.pcm[0] == 15));
-        assert_eq!(state.sfx.last().unwrap().pcm[0], 999);
+        assert!(state.sfx.iter().any(|voice| voice.pcm.samples[0] == 15));
+        assert_eq!(state.sfx.last().unwrap().pcm.samples[0], 999);
     }
 
     #[test]
@@ -2648,6 +2965,67 @@ mod tests {
         // channel: it saturates at the rail and never wraps negative. The
         // unused channel keeps only the far-channel attenuation tail.
         assert_eq!(out_samples(&out), vec![i16::MAX, 1]);
+    }
+
+    /// RE 2's output holds each 22050 Hz frame for two at 44100 Hz; RE 1's
+    /// and a film's go to SDL as they are mixed.
+    #[test]
+    fn re2_frames_are_held_for_the_device() {
+        let twice = [1, 2, 3, 4, 1, 2, 3, 4, 5, 6, 7, 8, 5, 6, 7, 8];
+        assert_eq!(held(&[1, 2, 3, 4, 5, 6, 7, 8]), twice);
+        let mut state = MixState::new();
+        assert!(!state.is_held());
+        state.own_mono = true;
+        assert!(state.is_held());
+        state.load_movie_audio(vec![0; 64]);
+        assert!(!state.is_held());
+        state.stop_movie_audio();
+        assert!(state.is_held());
+        state.coarse = true;
+        assert!(!state.is_held(), "the lower qualities keep the files' rate");
+    }
+
+    /// An RE 2 mixer's first sound turns its stream to 44100 Hz, with the
+    /// same time queued as RE 1's.
+    #[test]
+    #[ignore = "requires an audio device or SDL dummy driver"]
+    fn dummy_driver_takes_re2_frames_twice() {
+        let _sdl = crate::audio::test_lock::sdl();
+        let _ = unsafe { SDL_SetHint(SDL_HINT_AUDIO_DRIVER, c"dummy".as_ptr()) };
+        let mut mixer = Mixer::open().expect("dummy audio device should open");
+        let _ = unsafe { SDL_ResetHint(SDL_HINT_AUDIO_DRIVER) };
+        mixer.set_own_mono();
+        mixer
+            .play_bgm(Wav::from_s16(&[1000; 44100], 1, SAMPLE_RATE))
+            .unwrap();
+        mixer.update();
+        assert!(mixer.held);
+        let queued = unsafe { SDL_GetAudioStreamQueued(mixer.stream) } as usize;
+        assert!(queued > 0 && queued <= TARGET_QUEUED_FRAMES * BYTES_PER_FRAME * HOLD);
+        mixer.load_movie_audio(vec![0; 4096]);
+        mixer.update();
+        assert!(!mixer.held);
+    }
+
+    /// A volume and pan set with no play go to the bank's sounding voice, and
+    /// to the next one that sets none.
+    #[test]
+    fn a_bank_is_set_without_a_play() {
+        let mut state = MixState::new();
+        state.set_sfx_bank(7, 0.5, -0.25);
+        state.play_bank_cue(7, vec![1000; 64], None, None);
+        assert!((state.sfx_bank_gain(7).unwrap() - 0.5).abs() < 0.001);
+        assert_eq!(state.sfx_bank_pan(7), Some(-0.25));
+        state.set_sfx_bank(7, 1.0, 0.0);
+        assert_eq!(state.sfx_bank_gain(7), Some(1.0));
+        assert_eq!(state.sfx_bank_pan(7), Some(0.0));
+        // Held until its table's buffers go.
+        state.set_sfx_bank(7, 0.5, -0.25);
+        state.stop_sfx_table(1);
+        assert_eq!(state.sfx_bank_held_pan(7), -0.25);
+        state.stop_sfx_table(0);
+        assert_eq!(state.sfx_bank_volume(7), None);
+        assert_eq!(state.sfx_bank_held_pan(7), 0.0);
     }
 
     #[test]
@@ -2879,6 +3257,87 @@ mod tests {
         assert_eq!(level(&mut state), 250, "the master scales the rest");
     }
 
+    /// `SsSetVol` (`0x434AB0`) scales RE 2's levels by the setting ahead of
+    /// its curve, so a quieter sound loses more: half of level 100 is 50,
+    /// 9 dB down, and half of 50 is 25, 31 dB down.
+    #[test]
+    fn re2_levels_are_scaled_ahead_of_the_curve() {
+        for percent in 0..=100 {
+            assert_eq!(gain_percent(percent_gain(percent)), i32::from(percent));
+        }
+        let mut state = MixState::new();
+        let half = percent_gain(50);
+        state.volumes = Volumes {
+            music: half,
+            ambient: 1.0,
+            effects: half,
+            ..Volumes::default()
+        };
+        let sample = |state: &mut MixState| {
+            let mut out = Vec::new();
+            state.render(1, &mut out);
+            f32::from(out_samples(&out)[0])
+        };
+        let near = |got: f32, gain: f32| {
+            let want = gain * 30000.0;
+            assert!((got - want).abs() <= 1.0, "{got}, {want}");
+        };
+        state.play_bgm_channel(0, vec![30000; 8], true);
+        state.set_bgm_channel_level(0, 100, 1.0);
+        near(sample(&mut state), crate::se2::volume_gain(50));
+        state.set_bgm_channel_level(0, 50, 1.0);
+        near(sample(&mut state), crate::se2::volume_gain(25));
+        state.set_bgm_channel_level(0, 100, 0.5);
+        near(sample(&mut state), crate::se2::volume_gain(50) * 0.5);
+        state.set_bgm_channel_kind(0, TrackKind::Ambient);
+        state.set_bgm_channel_level(0, 50, 1.0);
+        near(sample(&mut state), crate::se2::volume_gain(50));
+        // A plain gain has the setting beside it, as RE 1's do.
+        state.set_bgm_channel_kind(0, TrackKind::Music);
+        state.set_bgm_channel_volume(0, 0.5);
+        near(sample(&mut state), 0.125);
+        state.stop_all_bgm();
+        // An effect's gain has it already, until the bank's next cue.
+        state.play_bank_cue(7, vec![30000; 8], Some(0.5), None);
+        near(sample(&mut state), 0.125);
+        state.sfx_bank_is_scaled(7);
+        near(sample(&mut state), 0.5);
+        state.play_bank_cue(7, vec![30000; 8], None, None);
+        near(sample(&mut state), 0.125);
+        state.stop_all_sfx();
+        state.play_scaled_sfx(vec![30000; 8], 0.5);
+        near(sample(&mut state), 0.5);
+    }
+
+    /// RE 2's stereo effects and voices keep their two channels, and a pan
+    /// lowers one of them; any other game's are mixed down.
+    #[test]
+    fn re2_stereo_one_shots_keep_their_channels() {
+        let samples = [1000, 3000].repeat(64);
+        let wav = || Wav::from_s16(&samples, 2, SAMPLE_RATE);
+        let first = |mixer: &mut Mixer| {
+            mixer.capture_frames(4, false);
+            let out = out_samples(&mixer.take_captured().unwrap());
+            [out[0], out[1]]
+        };
+        let mut mixer = Mixer::capture();
+        mixer.play_sfx_on_bank(1, wav(), 1.0, 0.0);
+        assert_eq!(first(&mut mixer), [2000, 2000], "averaged");
+        let mut mixer = Mixer::capture();
+        mixer.set_own_mono();
+        mixer.play_sfx_on_bank(1, wav(), 1.0, 0.0);
+        assert_eq!(first(&mut mixer), [1000, 3000]);
+        mixer.capture_frames(100, false);
+        assert_eq!(mixer.active_sfx(), 0, "over after its 64 frames");
+        mixer.take_captured();
+        mixer.play_sfx_on_bank(1, wav(), 1.0, 1.0);
+        let [left, right] = first(&mut mixer);
+        assert!(left < 10 && right == 3000, "{left} {right}");
+        mixer.stop_all_sfx();
+        mixer.play_voice(wav(), 1.0, 0.0);
+        assert_eq!(first(&mut mixer), [1000, 3000]);
+    }
+
     #[test]
     fn volume_percent_is_a_squared_curve() {
         assert_eq!(percent_gain(0), 0.0);
@@ -2953,5 +3412,39 @@ mod tests {
         channel.stereo = true;
         channel.summed = true;
         assert_eq!(channel.frame(), (32767.0, 32767.0));
+    }
+
+    /// `SsLoadHack`'s three mains: the second of each two frames, its
+    /// channels added and its low byte gone, with the middle of two between
+    /// them, and the last leading into the first.
+    #[test]
+    fn re2_a_cut_track_plays_at_half_the_rate_and_8_bits() {
+        let left = [9999, 0x1234, 9999, -0x1234, 9999, 30000];
+        let pcm = left.iter().flat_map(|&left| [left, left / 2]).collect();
+        let mut channel = BgmChannel::new(pcm, true);
+        channel.stereo = true;
+        channel.cut = true;
+        let frames: Vec<f32> = (0..6)
+            .map(|pos| {
+                channel.pos = pos;
+                let (left, right) = channel.frame();
+                assert_eq!(left, right);
+                left
+            })
+            .collect();
+        // 0x1234 + 0x91A is 0x1B4E; its negative's low byte goes downwards.
+        let kept = [f32::from(0x1B00i16), f32::from(-0x1C00i16), 32512.0];
+        let between = |a: usize, b: usize| (kept[a] + kept[b]) / 2.0;
+        assert_eq!(
+            frames,
+            [
+                kept[0],
+                between(0, 1),
+                kept[1],
+                between(1, 2),
+                kept[2],
+                between(2, 0)
+            ]
+        );
     }
 }

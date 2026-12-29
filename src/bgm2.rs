@@ -160,6 +160,27 @@ impl RoomMusic {
     }
 }
 
+/// The rooms, by stage from 1 and room, whose subs start silent, as their
+/// scripts raise them. The executable's `Snd_bgm_sub` starts every sub silent
+/// but in rooms 100 and 104 (`Bgm_ck_room`); Classic REbirth calls a test of
+/// its own there (`0x4ED205`), which finds the room in this list (the DLL's
+/// `0x102C89B4`, for an install with no `sbgm_disable.xml`).
+const SILENT_SUB_ROOMS: [(u8, u8); 13] = [
+    (1, 0x01),
+    (1, 0x0a),
+    (1, 0x14),
+    (2, 0x0c),
+    (2, 0x0e),
+    (2, 0x11),
+    (3, 0x00),
+    (3, 0x03),
+    (4, 0x00),
+    (4, 0x04),
+    (4, 0x07),
+    (4, 0x0a),
+    (5, 0x05),
+];
+
 /// The channels `Music` drives: the main's three, then the sub's two.
 pub const CHANNELS: usize = 3 + SUB_CHANNELS;
 /// The sequences `Seq_ctr` tracks: the main, and each sub channel.
@@ -180,7 +201,8 @@ const STATE_ROOM_FADE: u8 = 0xf;
 const STATE_SCRIPT_FADE: u8 = 0x32;
 /// `Snd_bgm_ck`'s `Fade_time`, the tick the fade to a new main stops at 1.
 const DOOR_FADE_TICKS: u8 = 0x5a;
-/// The ticks `SsSeqSetDecrescendo` lowers a sequence for, a step of 1 a tick.
+/// The ticks a room's or a script's `SsSeqSetDecrescendo` lowers a sequence
+/// for, a step of 1 a tick.
 const FADE_TICKS: u8 = 0x5a;
 /// The ticks from `Snd_bgm_ck` to the door's `Snd_bgm_set`.
 const DOOR_WAIT_TICKS: u8 = 0x5b;
@@ -195,6 +217,35 @@ const SYSTEM_MAIN_ONCE: u32 = 0x100_0000;
 /// `fg_system`'s bit that plays a sub through once.
 const SYSTEM_SUB_ONCE: u32 = 0x20_0000;
 
+/// A track's length, as its samples and their rate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrackLength {
+    /// 30 times the samples: a tick at 30 a second plays `rate` of these.
+    parts: u64,
+    rate: u64,
+}
+
+impl TrackLength {
+    /// `frames` samples at `rate` a second; `None` for none.
+    pub fn new(frames: usize, rate: u32) -> Option<Self> {
+        (frames > 0).then(|| Self {
+            parts: frames as u64 * 30,
+            rate: u64::from(rate.max(1)),
+        })
+    }
+
+    /// The first tick to find the pass that plays at tick `at` over.
+    fn pass_end(self, at: u32) -> u64 {
+        let pass = u64::from(at) * self.rate / self.parts;
+        ((pass + 1) * self.parts).div_ceil(self.rate)
+    }
+
+    #[cfg(test)]
+    pub fn ticks(ticks: u32) -> Option<Self> {
+        Self::new(ticks as usize, 30)
+    }
+}
+
 /// One channel's wanted state, for the mixer to catch up with.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Channel {
@@ -202,6 +253,8 @@ pub struct Channel {
     pub track: Option<u16>,
     /// It is loaded in one channel, its file's two added ([`main_mono`]).
     pub mono: bool,
+    /// It is loaded at 11025 Hz and 8 bits too ([`main_cut`]).
+    pub cut: bool,
     /// `track` changed and wants loading.
     pub load: bool,
     /// `SsPlay`, with its loop flag: it starts a stopped channel and leaves a
@@ -209,15 +262,15 @@ pub struct Channel {
     pub play: Option<bool>,
     /// `SsStopGroup`.
     pub stop: bool,
-    /// `SsSetVol`, 0-127.
-    pub volume: u8,
+    /// The buffer's volume as `SsSetVol` last set it: its argument, less
+    /// what room 115 took off then. The mixer scales it.
+    pub volume: u16,
     /// `SsSetPan`'s argument.
     pub pan: u8,
-    /// The loaded track's length in ticks at 30 a second, once
-    /// [`crate::bgm`] has read it from the pack, with or without a mixer;
-    /// `None` for a missing track.
-    pub ticks: Option<u32>,
-    /// The track `ticks` was read for.
+    /// The loaded track's length, once [`crate::bgm`] has read it from the
+    /// pack, with or without a mixer; `None` for a missing track.
+    pub length: Option<TrackLength>,
+    /// The track `length` was read for.
     pub measured: Option<u16>,
 }
 
@@ -253,6 +306,69 @@ struct Sequence {
     /// when `SsClose` stopped it.
     closed: bool,
 }
+
+/// What `SsSetVol` (`0x434AB0`) does to a music volume ahead of its curve.
+/// Reading the buffer's volume back (`SsGetVolume`, `0x434CF0`) undoes the
+/// percent, but for its rounding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Scale {
+    /// `Bgm_vol`, in percent: the player's music volume for the main's
+    /// channels and their ambience volume for the subs', as the mixer has
+    /// them.
+    pub percent: [u8; 2],
+    /// `Bgm_ck_room115`'s, off every volume set in that room.
+    off: u16,
+}
+
+impl Default for Scale {
+    fn default() -> Self {
+        Self {
+            percent: [100; 2],
+            off: 0,
+        }
+    }
+}
+
+impl Scale {
+    fn percent(self, index: usize) -> u16 {
+        u16::from(self.percent[usize::from(index >= 3)])
+    }
+
+    /// The level a channel's `volume` is in its buffer and at `0x693B30`.
+    fn level(self, index: usize, volume: u16) -> u16 {
+        (u32::from(volume) * u32::from(self.percent(index)) / 100) as u16
+    }
+
+    /// `SsGetVolume` of a channel's `volume`. The setting is 1 to 100 in the
+    /// original; at 0, which is silent, the volume is as it was set.
+    fn read_back(self, index: usize, volume: u16) -> u16 {
+        let level = self.level(index, volume).min(0x7f) * 100;
+        level.checked_div(self.percent(index)).unwrap_or(volume)
+    }
+
+    /// The volume of a new buffer, which no `SsSetVol` has lowered.
+    fn full(self, index: usize) -> u16 {
+        (0x7f * 100_u16).div_ceil(self.percent(index).max(1))
+    }
+}
+
+/// `Main_vol` with nothing fading.
+const MAIN_VOL: u8 = 0x7f;
+
+/// `Main_vol` a tick further into a fade of `Snd_bgm_fade_ON`'s kind `0x18`:
+/// `Snd_se_call` gives it to every music buffer on each. It is silent after
+/// 84 ticks.
+fn fade_main_vol(volume: u8) -> u8 {
+    (u16::from(volume) * 0x62 / 100) as u8
+}
+
+/// `Main_vol` `ticks` into such a fade.
+pub fn main_vol_after(ticks: u16) -> u8 {
+    (0..ticks).fold(MAIN_VOL, |volume, _| fade_main_vol(volume))
+}
+
+/// What room 612's scene takes off the music ([`Music::step_scene_bars`]).
+const SCENE_BARS_VOLUME: u16 = 0x19;
 
 /// Where `sce_bgm_control` runs, which some of its cases ask.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -293,6 +409,17 @@ pub struct Music {
     /// A door across a stage change: its `Snd_bgm_ck` runs on the next
     /// frame, ahead of that frame's `Snd_se_call`.
     ck_next: Option<(RoomMusic, u32)>,
+    /// `0x689850`: the first main plays [`SCENE_BARS_VOLUME`] lower under a
+    /// scene's bars ([`Self::step_scene_bars`]).
+    lowered: bool,
+    /// The fade is of the kind that `Main_vol` goes down with
+    /// ([`Self::fade_out`]).
+    main_fade: bool,
+    main_vol: u8,
+    /// The volumes `SsSetVol` last gave the main's buffers, which it keeps
+    /// at `0x693B30` when [`Self::ss_init2`] makes them again.
+    set_volumes: [u16; 3],
+    pub scale: Scale,
     deferred: Vec<Deferred>,
     pub channels: [Channel; CHANNELS],
     /// The speakers are on MONO ([`crate::scd2::host::Re2State::set_mono`]):
@@ -323,6 +450,11 @@ impl Default for Music {
             door_wait: 0,
             door_free: false,
             ck_next: None,
+            lowered: false,
+            main_fade: false,
+            main_vol: MAIN_VOL,
+            set_volumes: [0; 3],
+            scale: Scale::default(),
             deferred: Vec::new(),
             channels: Default::default(),
             one_speaker: false,
@@ -363,8 +495,34 @@ impl Music {
 
     fn set_volume(&mut self, sequence: usize, volume: u8) {
         for index in sequence_channels(sequence) {
-            self.channels[index].volume = volume;
+            self.set_channel_volume(index, volume.into());
         }
+    }
+
+    /// `SsSetVol` on channel `index`, in the room of now.
+    pub fn set_channel_volume(&mut self, index: usize, volume: u16) {
+        let volume = volume.saturating_sub(self.scale.off);
+        self.channels[index].volume = volume;
+        if let Some(set) = self.set_volumes.get_mut(index) {
+            *set = volume;
+        }
+    }
+
+    /// `SsGetVolume` of channel `index`.
+    fn read_volume(&self, index: usize) -> u16 {
+        self.scale.read_back(index, self.channels[index].volume)
+    }
+
+    #[cfg(test)]
+    pub fn quieter(&self) -> u16 {
+        self.scale.off
+    }
+
+    /// `scd_var_stage`, from 0, and `scd_var_room` are set, by a door as it
+    /// places the player or by a load. `Bgm_ck_room115` (`0x4EEF50`) asks
+    /// them on each `SsSetVol` from then on.
+    pub fn set_place(&mut self, stage: u8, room: u8) {
+        self.scale.off = if (stage, room) == (0, 0x15) { 0xf } else { 0 };
     }
 
     /// `SsPlay`: case 6 calls only the buffer's `Play`, with no `Stop` and
@@ -395,10 +553,8 @@ impl Music {
     fn ended(&self, sequence: usize) -> bool {
         let state = &self.sequences[sequence];
         let channel = sequence_channels(sequence).start;
-        match (state.since, state.once_from, self.channels[channel].ticks) {
-            (Some(since), Some(from), Some(length)) if length > 0 => {
-                since >= (from / length + 1) * length
-            }
+        match (state.since, state.once_from, self.channels[channel].length) {
+            (Some(since), Some(from), Some(length)) => u64::from(since) >= length.pass_end(from),
             _ => false,
         }
     }
@@ -448,17 +604,24 @@ impl Music {
     /// `FUN_004eee40`, the end of `SsInit2`: each marked sequence without its
     /// fade flag starts again from its first sample, looping, and every fade
     /// flag goes down. A marked sequence whose flag was up stays stopped and
-    /// marked. Returns the sequences it started.
-    pub fn ss_init2(&mut self) -> [bool; SEQUENCES] {
+    /// marked. With the `music` off (`fg_system`'s `0x2000`) it does none of
+    /// that. The buffers are new, at full volume. A main that starts takes
+    /// `0x693B30`'s level, which has the scale in it already; a sub stays at
+    /// full, for its `SsSetVol` takes a stale index. Returns the sequences it
+    /// started.
+    pub fn ss_init2(&mut self, music: bool) -> [bool; SEQUENCES] {
         let mut started = [false; SEQUENCES];
         // `SsInit2` makes every main's and sub's buffer again from its file,
         // past `SsLoadBanks` (`0x435865`): by the speakers' mode of now,
-        // whatever the main.
-        for channel in &mut self.channels {
+        // whatever the main, and in the centre until a script pans it again.
+        for (index, channel) in self.channels.iter_mut().enumerate() {
             channel.mono = self.one_speaker;
+            channel.cut = false;
+            channel.pan = 0;
+            channel.volume = self.scale.full(index);
         }
         // `SsInit2` calls it only when a main or sub bank is named.
-        if !self.sequences.iter().any(|state| state.loaded) {
+        if !music || !self.sequences.iter().any(|state| state.loaded) {
             return started;
         }
         for (sequence, state) in self.sequences.iter_mut().enumerate() {
@@ -471,6 +634,11 @@ impl Music {
         }
         for state in &mut self.sequences {
             state.faded = false;
+        }
+        if started[0] {
+            for (index, volume) in self.set_volumes.into_iter().enumerate() {
+                self.set_channel_volume(index, self.scale.level(index, volume));
+            }
         }
         started
     }
@@ -488,14 +656,16 @@ impl Music {
         self.channels[index] = Channel {
             track: track.and_then(crate::convert_re2::bgm_track),
             mono: false,
+            cut: false,
             load: true,
             play: None,
             stop: true,
-            volume,
+            volume: 0,
             pan: 0,
-            ticks: None,
+            length: None,
             measured: None,
         };
+        self.set_channel_volume(index, volume.into());
     }
 
     /// `Snd_bgm_main`: the room's main replaces what's loaded. It succeeds
@@ -512,6 +682,7 @@ impl Music {
             let audible = main_audible(id, index) || system & SYSTEM_ALL_AUDIBLE != 0;
             self.load(index, track, if audible { base } else { 0 });
             self.channels[index].mono = main_mono(id, index);
+            self.channels[index].cut = main_cut(id, index);
         }
         let sequence = &mut self.sequences[0];
         sequence.state = 0;
@@ -522,7 +693,7 @@ impl Music {
     }
 
     /// `Snd_bgm_sub`: the room's sub replaces what's loaded. Its channels start
-    /// silent, but in two rooms of the first stage. Like [`Music::load_main`]
+    /// at their sequences' volumes but in [`SILENT_SUB_ROOMS`]. Like [`Music::load_main`]
     /// it succeeds when the id's `.BGM` bank loads ([`sub_bank`]).
     fn load_sub(&mut self, word: u8, place: Place) -> bool {
         let bank = word != 0xff && sub_bank(word & 0x3f);
@@ -531,7 +702,7 @@ impl Music {
         } else {
             [None; SUB_CHANNELS]
         };
-        let audible = place.stage == 0 && matches!(place.room, 0 | 4);
+        let audible = sub_audible(place);
         for (channel, &track) in tracks.iter().enumerate() {
             let base = self.sequences[1 + channel].volume;
             self.load(3 + channel, track, if audible { base } else { 0 });
@@ -544,8 +715,10 @@ impl Music {
         bank
     }
 
-    fn fade(&mut self, sequence: usize) {
-        self.sequences[sequence].fade = FADE_TICKS;
+    /// `SsSeqSetDecrescendo`: a step of 1 on each of `ticks`, none of the
+    /// game's being so few that a step is more.
+    fn fade(&mut self, sequence: usize, ticks: u8) {
+        self.sequences[sequence].fade = ticks;
     }
 
     /// `Snd_bgm_ck`'s first test of a door's next room (`0x4ECC49`): `word`,
@@ -563,12 +736,7 @@ impl Music {
         }
         self.door_wait = DOOR_WAIT_TICKS;
         if self.main_changes(word) {
-            self.door_fade = DOOR_FADE_TICKS;
-            for sequence in 0..SEQUENCES {
-                if self.sequences[sequence].state == STATE_PLAYING {
-                    self.fade(sequence);
-                }
-            }
+            self.fade_on(DOOR_FADE_TICKS, system);
         } else if (word.sub ^ self.current.sub) & 0x3f != 0 {
             // A sub fades only while its channel's buffer plays (`0x4347B0`'s
             // status bit 0 for BGM channel `sequence - 1`): a sub sequence
@@ -577,7 +745,7 @@ impl Music {
             // does one whose track played once to its end.
             for sequence in 1..SEQUENCES {
                 if self.sequences[sequence].state == STATE_PLAYING && self.sub_playing(sequence) {
-                    self.fade(sequence);
+                    self.fade(sequence, FADE_TICKS);
                     self.sequences[sequence].state = STATE_SCRIPT_FADE;
                 }
             }
@@ -597,6 +765,7 @@ impl Music {
     /// `Snd_bgm_set` and `Snd_bgm_play_ck`, as a room loads: `word` is the
     /// table's word for it.
     pub fn enter_room(&mut self, word: RoomMusic, place: Place) {
+        self.set_place(place.stage, place.room);
         if self.waiting() {
             self.deferred.push(Deferred::Enter(word, place));
             return;
@@ -608,7 +777,24 @@ impl Music {
         self.play_ck();
     }
 
-    /// `Snd_bgm_fade_ON(time, 0x18)` (`0x4ED260`), as the results start: the
+    /// `Snd_bgm_fade_ON(time, 0x18)`, as the results start: [`Self::fade_on`]
+    /// with every buffer at `Main_vol`, whatever it was at, which the fade
+    /// takes down.
+    pub fn fade_out(&mut self, time: u8, system: u32) {
+        self.fade_on(time, system);
+        if system & SYSTEM_NO_MUSIC == 0 {
+            self.main_fade = true;
+        }
+    }
+
+    fn set_main_vol(&mut self, volume: u8) {
+        self.main_vol = volume;
+        for index in 0..CHANNELS {
+            self.set_channel_volume(index, volume.into());
+        }
+    }
+
+    /// `Snd_bgm_fade_ON(time, kind)` (`0x4ED260`) of any other kind: the
     /// sequences that play fade, and `Snd_se_call` stops them all once
     /// `Fade_time` is down to 1 and frees their banks a tick later. Nothing
     /// under the demo's bit, or with no sound device (the caller's).
@@ -617,9 +803,10 @@ impl Music {
             return;
         }
         self.door_fade = time;
+        self.main_fade = false;
         for sequence in 0..SEQUENCES {
             if self.sequences[sequence].state == STATE_PLAYING {
-                self.fade(sequence);
+                self.fade(sequence, time);
             }
         }
     }
@@ -677,8 +864,8 @@ impl Music {
     /// `Snd_bgm_sub` with a table word of its own (the word's second byte,
     /// `id`) and `Seq_ctr[1]` and `[2]` at 0 with holds of 0 and volumes of 100, as a
     /// scenario B's results play the credits: the subs stop and go, and sub
-    /// `id` loads, audible in rooms 0 and 4 of the first stage
-    /// (`Bgm_ck_room`).
+    /// `id` loads, audible by the room the game ended in
+    /// (`sub_audible`).
     pub fn play_sub(&mut self, id: u8, place: Place) {
         if place.system & SYSTEM_NO_MUSIC != 0 {
             return;
@@ -706,6 +893,7 @@ impl Music {
     /// frame before the room's load: the banks load, and [`Music::play_ck`]
     /// starts them with the load.
     pub fn set_room(&mut self, word: RoomMusic, place: Place) {
+        self.set_place(place.stage, place.room);
         if place.system & SYSTEM_NO_MUSIC != 0 {
             return;
         }
@@ -722,15 +910,15 @@ impl Music {
                 self.sequences[0].hold = 0;
             }
         } else if !matches!(self.sequences[0].state, 0 | 0xff) {
-            self.fade(0);
+            self.fade(0, FADE_TICKS);
             self.sequences[0].state = STATE_ROOM_FADE;
         }
         if (word.sub ^ self.current.sub) & 0x3f == 0 && !main_changed {
             if word.sub & 0x40 != 0 && self.sequences[1].state != 0 {
-                self.fade(1);
+                self.fade(1, FADE_TICKS);
             }
             if word.sub & 0x80 != 0 && self.sequences[2].state != 0 {
-                self.fade(2);
+                self.fade(2, FADE_TICKS);
             }
         } else if self.load_sub(word.sub, place) {
             self.sequences[1].hold = (word.sub >> 6) & 1;
@@ -805,7 +993,7 @@ impl Music {
         match op {
             1 => {
                 if sequence == 0 {
-                    self.channels[0].volume = state.volume;
+                    self.set_channel_volume(0, state.volume.into());
                 } else {
                     self.set_volume(sequence, state.volume);
                 }
@@ -832,7 +1020,7 @@ impl Music {
                 self.sequences[sequence].state = STATE_MUTED;
             }
             5 => {
-                self.fade(sequence);
+                self.fade(sequence, FADE_TICKS);
                 self.sequences[sequence].state = STATE_SCRIPT_FADE;
             }
             _ => {}
@@ -850,7 +1038,7 @@ impl Music {
         if volume != 0 {
             for (offset, index) in targets.clone().enumerate() {
                 let level = main_room8_volume(sequence, channel, offset, place);
-                self.channels[index].volume = level.unwrap_or(volume - 1);
+                self.set_channel_volume(index, level.unwrap_or(volume - 1).into());
             }
         }
         if pan != 0 {
@@ -860,9 +1048,37 @@ impl Music {
         }
     }
 
+    /// `System_trans`'s last part (`0x4C4CD0`), on each frame after the bars'
+    /// step: in room 612's cut 0, outside scenario B, a scene's bars lower
+    /// the first main's volume, and it stays so in the scene's other cuts
+    /// until the bars are gone. Returns whether it changed.
+    pub fn step_scene_bars(&mut self, bars: bool, place: Place, scenario_b: bool) -> bool {
+        let room = (place.stage, place.room, place.cut) == (5, 0x12, 0) && !scenario_b;
+        let volume = self.read_volume(0);
+        let volume = if bars && !self.lowered && room {
+            volume.saturating_sub(SCENE_BARS_VOLUME)
+        } else if !bars && self.lowered {
+            volume + SCENE_BARS_VOLUME
+        } else {
+            return false;
+        };
+        self.set_channel_volume(0, volume);
+        self.lowered = bars;
+        true
+    }
+
     /// One of play's 30 frames a second.
     pub fn tick(&mut self) {
         self.tick_frame(1);
+    }
+
+    /// The buffers play for `steps` of play's ticks, by the clock.
+    pub fn play_on(&mut self, steps: u8) {
+        for sequence in &mut self.sequences {
+            if let Some(since) = sequence.since.as_mut() {
+                *since = since.saturating_add(u32::from(steps));
+            }
+        }
     }
 
     /// One frame of `Snd_se_call`'s fades, which count frames at any rate.
@@ -871,6 +1087,24 @@ impl Music {
     pub fn tick_frame(&mut self, steps: u8) {
         if let Some((word, system)) = self.ck_next.take() {
             self.leave_room(word, system);
+        }
+        for sequence in 0..SEQUENCES {
+            if let Some(since) = self.sequences[sequence].since.as_mut() {
+                *since = since.saturating_add(u32::from(steps));
+            }
+            if self.sequences[sequence].fade > 0 {
+                self.sequences[sequence].fade -= 1;
+                for index in sequence_channels(sequence) {
+                    let volume = self.read_volume(index);
+                    self.set_channel_volume(index, volume.saturating_sub(1));
+                }
+                // The main's flag goes up with every step; a sub's when its
+                // `SsSetVol` finds a buffer.
+                let channel = sequence_channels(sequence).start;
+                if sequence == 0 || self.channels[channel].track.is_some() {
+                    self.sequences[sequence].faded = true;
+                }
+            }
         }
         if std::mem::take(&mut self.door_free) {
             // The banks go and their names with them; the frame does nothing
@@ -884,21 +1118,6 @@ impl Music {
             return;
         }
         for sequence in 0..SEQUENCES {
-            if let Some(since) = self.sequences[sequence].since.as_mut() {
-                *since = since.saturating_add(u32::from(steps));
-            }
-            if self.sequences[sequence].fade > 0 {
-                self.sequences[sequence].fade -= 1;
-                for index in sequence_channels(sequence) {
-                    self.channels[index].volume = self.channels[index].volume.saturating_sub(1);
-                }
-                // The main's flag goes up with every step; a sub's when its
-                // `SsSetVol` finds a buffer.
-                let channel = sequence_channels(sequence).start;
-                if sequence == 0 || self.channels[channel].track.is_some() {
-                    self.sequences[sequence].faded = true;
-                }
-            }
             if self.door_fade == 0 && self.sequences[sequence].state > 5 {
                 self.sequences[sequence].state -= 1;
                 if self.sequences[sequence].state == 5 {
@@ -914,6 +1133,9 @@ impl Music {
         }
         if self.door_fade > 0 {
             self.door_fade -= 1;
+            if self.main_fade {
+                self.set_main_vol(fade_main_vol(self.main_vol));
+            }
             if self.door_fade == 1 {
                 self.door_fade = 0;
                 for sequence in 0..SEQUENCES {
@@ -921,6 +1143,9 @@ impl Music {
                         self.sequences[sequence].state = 0;
                         self.stop(sequence);
                     }
+                }
+                if self.main_fade {
+                    self.set_main_vol(MAIN_VOL);
                 }
                 self.door_free = true;
             }
@@ -1079,6 +1304,20 @@ pub fn main_mono(id: u8, channel: usize) -> bool {
         .is_some_and(|name| MONO.contains(name))
 }
 
+/// Whether `SsLoadBanks` loads main id `id`'s `channel` at 11025 Hz and 8 bits
+/// too: `SsLoadHack` (`0x436420`) names three of [`main_mono`]'s. It names
+/// subs as well (`sub14`, `33` and `34`), but the loader's sub half only keeps
+/// the rate and depth and puts them back. Room 617's recording has `main12`
+/// so: next to its low end it holds half of the file at 5.2 kHz, a tenth at 8
+/// and none at 10.
+pub fn main_cut(id: u8, channel: usize) -> bool {
+    const CUT: [i8; 3] = [0x0a, 0x10, 0x12];
+    MAIN_TRACKS
+        .get(usize::from(id))
+        .and_then(|row| row.get(channel))
+        .is_some_and(|name| CUT.contains(name))
+}
+
 /// The track names sub id `id` plays on its two channels.
 pub fn sub_tracks(id: u8) -> [Option<&'static str>; SUB_CHANNELS] {
     let row = SUB_TRACKS.get(usize::from(id)).copied().unwrap_or([-1; 3]);
@@ -1105,6 +1344,12 @@ pub fn main_bank(id: u8) -> bool {
 /// Whether `Snd_bgm_sub` loads sub id `id`.
 pub fn sub_bank(id: u8) -> bool {
     id < 64 && SUB_BANKS >> id & 1 != 0
+}
+
+/// Whether a sub loaded in `place`'s room starts at its sequences' volumes
+/// ([`SILENT_SUB_ROOMS`]).
+fn sub_audible(place: Place) -> bool {
+    !SILENT_SUB_ROOMS.contains(&(place.stage + 1, place.room))
 }
 
 /// Whether main id `id`'s `channel` starts audible ([`MAIN_AUDIBLE`]).
@@ -1158,12 +1403,20 @@ mod tests {
     fn the_results_fade_the_music_out_then_play_their_main() {
         let mut music = Music::default();
         music.enter_room(word(0, 1), street());
-        music.fade_on(0xB4, 0);
-        let mut rtn = Vec::new();
+        music.channels[1].volume = 0;
+        music.fade_out(0xB4, 0);
+        let (mut rtn, mut volumes) = (Vec::new(), Vec::new());
         for _ in 0..180 {
             music.tick();
             rtn.push(music.fade_rtn());
+            let [first, rest @ ..] = music.channels.map(|channel| channel.volume);
+            assert_eq!(rest, [first; 4], "`Main_vol`, the silent one's too");
+            volumes.push(first);
         }
+        assert_eq!(volumes[..3], [124, 121, 118]);
+        assert_eq!(volumes.iter().position(|&volume| volume == 0), Some(83));
+        assert_eq!(main_vol_after(83), 1);
+        assert_eq!(main_vol_after(84), 0);
         assert_eq!(rtn[0], (1, 179));
         assert_eq!(rtn[178], (2, 1));
         assert!(music.sequences.iter().all(|sequence| sequence.state == 0));
@@ -1195,6 +1448,112 @@ mod tests {
         music.play_sub(0x33, street());
         assert_eq!(music.sequences[1].hold, 0);
         assert_eq!(music.sequences[2].hold, 0);
+    }
+
+    /// Room 612's scene (Claire A): lowered from cut 0 on, once, through its
+    /// other cuts, and put back when the bars are gone.
+    #[test]
+    fn room_612s_scene_lowers_the_main_under_its_bars() {
+        let at = |room, cut| Place {
+            stage: 5,
+            room,
+            cut,
+            ..Place::default()
+        };
+        let mut music = Music::default();
+        music.channels[0].volume = 110;
+        music.channels[3].volume = 110;
+        let mut step = |bars, place, b| {
+            let changed = music.step_scene_bars(bars, place, b);
+            assert_eq!(music.channels[3].volume, 110, "the main's alone");
+            (changed, music.channels[0].volume)
+        };
+        assert_eq!(step(false, at(0x12, 0), false), (false, 110));
+        for (place, b) in [
+            (at(0x12, 1), false),
+            (at(0x11, 0), false),
+            (at(0x12, 0), true),
+        ] {
+            assert_eq!(step(true, place, b), (false, 110));
+        }
+        assert_eq!(step(true, at(0x12, 0), false), (true, 85));
+        assert_eq!(step(true, at(0x12, 0), false), (false, 85));
+        assert_eq!(step(true, at(0x12, 6), false), (false, 85));
+        assert_eq!(step(false, at(0x12, 6), false), (true, 110));
+        music.channels[0].volume = 20;
+        assert!(music.step_scene_bars(true, at(0x12, 0), false));
+        assert_eq!(music.channels[0].volume, 0);
+        assert!(music.step_scene_bars(false, at(0x12, 0), false));
+        assert_eq!(music.channels[0].volume, 25);
+    }
+
+    /// A fade's step reads the buffer's volume back, so at half the music
+    /// volume each takes two of the volume's own, and room 115's 15 comes
+    /// off with every one.
+    #[test]
+    fn a_fade_steps_from_the_volume_it_reads_back() {
+        let silent = |percent, sequence: usize, room, leave: bool| {
+            let mut music = Music::default();
+            music.scale.percent = percent;
+            music.set_place(0, room);
+            let index = sequence_channels(sequence).start;
+            music.set_channel_volume(index, 110);
+            if leave {
+                music.set_place(0, 0x14);
+            }
+            music.sequences[sequence].fade = 200;
+            (1..200).find(|_| {
+                music.tick();
+                music.scale.level(index, music.channels[index].volume) == 0
+            })
+        };
+        assert_eq!(silent([100; 2], 0, 0, false), Some(110));
+        assert_eq!(silent([50, 100], 0, 0, false), Some(55));
+        assert_eq!(silent([70, 100], 0, 0, false), Some(44));
+        assert_eq!(silent([50, 100], 1, 0, false), Some(110), "the ambience's");
+        assert_eq!(silent([100, 50], 1, 0, false), Some(55));
+        assert_eq!(silent([100, 0], 1, 0, false), Some(1));
+        assert_eq!(silent([100; 2], 0, 0x15, false), Some(6));
+        // A door sets the room as it places the player, before the fade.
+        assert_eq!(silent([100; 2], 0, 0x15, true), Some(95));
+    }
+
+    /// `SsInit2` makes the buffers again, at full volume whatever `Bgm_vol`,
+    /// and only a main it starts takes a level: its last, in which the
+    /// percent and room 115's 15 are already, less them once more.
+    #[test]
+    fn a_film_s_end_leaves_new_buffers_at_full_volume() {
+        for percent in [1, 30, 50, 70, 100] {
+            let mut music = Music::default();
+            music.scale.percent = [percent; 2];
+            music.set_place(0, 0x15);
+            music.sequences[1].loaded = true;
+            music.sequences[1].closed = true;
+            music.channels[3].volume = 20;
+            assert_eq!(music.ss_init2(true), [false, true, false]);
+            for (index, channel) in music.channels.iter().enumerate() {
+                assert_eq!(music.scale.level(index, channel.volume), 0x7f, "{percent}");
+            }
+        }
+        let mut music = Music::default();
+        music.scale.percent = [50, 100];
+        music.set_place(0, 0x15);
+        music.set_channel_volume(0, 115);
+        music.sequences[0].loaded = true;
+        music.sequences[0].closed = true;
+        assert!(music.ss_init2(true)[0]);
+        assert_eq!(music.channels[0].volume, 35);
+        assert_eq!(music.channels[3].volume, 127);
+        // One it doesn't start is at full volume, whatever the player then
+        // makes of theirs, and the next film's end finds its level again.
+        music.scale.percent = [1; 2];
+        assert!(!music.ss_init2(true)[0]);
+        assert_eq!(music.channels[0].volume, 12700);
+        music.scale.percent = [100; 2];
+        assert_eq!(music.read_volume(0), 127);
+        music.sequences[0].closed = true;
+        assert!(music.ss_init2(true)[0]);
+        assert_eq!(music.channels[0].volume, 20);
     }
 
     #[test]
@@ -1298,15 +1657,35 @@ mod tests {
         // A film's end reloads it in stereo, until the next load of it, and
         // under MONO all of them in one channel.
         music.one_speaker = true;
-        music.ss_init2();
+        music.ss_init2(true);
         assert!(music.channels.iter().all(|channel| channel.mono));
         music.one_speaker = false;
-        music.ss_init2();
+        music.ss_init2(true);
         assert!(!music.channels[0].mono);
         music.set_room(word(5, 0x26), street());
         assert!(!music.channels[0].mono);
         music.set_room(word(6, 0x26), street());
         assert!(music.channels[0].mono);
+    }
+
+    /// `SsLoadHack`'s mains lose half their rate and 8 bits, until a film's end
+    /// makes their buffers again past the loader; a sub on one's track doesn't.
+    #[test]
+    fn the_mains_ss_load_hack_names_are_cut() {
+        for id in 0..0x40 {
+            let cut = [0xA, 0x10, 0x12].contains(&id);
+            assert_eq!(main_cut(id, 0), cut, "main {id:#x}");
+            assert!(!cut || main_mono(id, 0), "main {id:#x}");
+        }
+        let mut music = Music::default();
+        music.set_room(word(0x12, 0x26), street());
+        assert_eq!(
+            music.channels.map(|channel| channel.cut),
+            [true, false, false, false, false]
+        );
+        music.one_speaker = true;
+        music.ss_init2(true);
+        assert!(!music.channels[0].cut && music.channels[0].mono);
     }
 
     /// A held door's `Set_room` gets through `Snd_bgm_set` a frame before the
@@ -1408,18 +1787,83 @@ mod tests {
         assert_eq!(music.channels[0].play, Some(true));
     }
 
+    /// A track of 31.25 ticks played on without its loop at tick 63 is in
+    /// its third pass, whose end is tick 93.75's.
+    #[test]
+    fn a_pass_ends_by_the_track_s_own_length() {
+        let length = TrackLength::new(3125, 3000).unwrap();
+        assert_eq!(length.pass_end(0), 32);
+        assert_eq!(length.pass_end(62), 63);
+        assert_eq!(length.pass_end(63), 94);
+        // The tick a pass begins on is the new one's.
+        let five = TrackLength::ticks(5).unwrap();
+        assert_eq!((five.pass_end(4), five.pass_end(5)), (5, 10));
+        assert_eq!(TrackLength::new(0, 22050), None);
+    }
+
+    /// A film's end makes the buffers again: centred, and what it starts
+    /// again loops. With the music off nothing starts, but they are new.
+    #[test]
+    fn a_film_s_end_centres_the_music_and_loops_it() {
+        for music_on in [true, false] {
+            let mut music = Music::default();
+            music.enter_room(word(0xff, 5), street());
+            music.control([1, 3, 0, 0, 30], street());
+            assert_eq!(music.channels[3].pan, 29);
+            music.channels[3].length = TrackLength::ticks(5);
+            music.ss_close();
+            assert_eq!(music.ss_init2(music_on)[1], music_on);
+            assert_eq!(music.channels[3].pan, 0);
+            assert_eq!(music.sequences[1].closed, !music_on);
+            assert_eq!(music.sequences[1].once_from, None);
+        }
+    }
+
     #[test]
     fn a_sub_loads_on_its_own_channels_and_holds_by_its_flags() {
         let mut music = Music::default();
         let id = (0..0x38)
             .find(|&id| sub_tracks(id).iter().all(Option::is_some))
             .unwrap();
-        music.enter_room(word(0xff, id | 0x80), street());
+        // Room 10A's sub starts silent.
+        let room_10a = Place {
+            room: 0x0a,
+            ..street()
+        };
+        music.enter_room(word(0xff, id | 0x80), room_10a);
         assert_eq!(music.channels[3].play, Some(true));
         assert_eq!(music.channels[4].play, None);
         assert_eq!(music.channels[3].volume, 0);
-        music.control([1, 0, 1, 81, 0], street());
+        music.control([1, 0, 1, 81, 0], room_10a);
         assert_eq!(music.channels[3].volume, 80);
+    }
+
+    /// Room 107's rain (sub 5) sounds from the door with no script's word, as
+    /// Classic REbirth has it; a room of its list starts silent.
+    #[test]
+    fn a_sub_starts_audible_but_in_the_rooms_of_the_list() {
+        for (stage, room, volume) in [
+            (0, 0x07, 110),
+            (0, 0x03, 110),
+            (3, 0x08, 110),
+            (4, 0x01, 110),
+        ]
+        .into_iter()
+        .chain(SILENT_SUB_ROOMS.map(|(stage, room)| (stage - 1, room, 0)))
+        {
+            let place = Place {
+                stage,
+                room,
+                ..street()
+            };
+            let mut music = Music::default();
+            music.sequences[1].volume = 110;
+            assert!(music.load_sub(5, place));
+            assert_eq!(
+                music.channels[3].volume, volume,
+                "stage {stage} room {room:02X}"
+            );
+        }
     }
 
     /// `Snd_bgm_ck` on a new sub fades the sub sequences whose channel
@@ -1465,7 +1909,7 @@ mod tests {
         music.enter_room(RoomMusic::from_word(0x0501), Place::default());
         assert!(music.buffer_playing(1));
         music.ss_close();
-        let started = music.ss_init2();
+        let started = music.ss_init2(true);
         assert!(!started[0] && !started[1]);
         assert!(!music.faded(0) && !music.faded(1));
         music.leave_room(RoomMusic::from_word(0x0201), 0);
@@ -1474,7 +1918,7 @@ mod tests {
         // With no fade since, the next film starts the sub again and a door
         // fades it.
         music.ss_close();
-        assert!(music.ss_init2()[1]);
+        assert!(music.ss_init2(true)[1]);
         music.leave_room(RoomMusic::from_word(0x0301), 0);
         assert_eq!(music.sequences[1].state, STATE_SCRIPT_FADE);
     }
@@ -1505,11 +1949,11 @@ mod tests {
         assert!(music.sequences[1].fade > 0);
         music.tick();
         assert!(music.faded(1), "the fade's next step");
-        music.ss_init2();
+        music.ss_init2(true);
         assert!(!music.faded(1));
         let mut empty = Music::default();
         empty.sequences[1].faded = true;
-        empty.ss_init2();
+        empty.ss_init2(true);
         assert!(
             empty.faded(1),
             "no bank: SsInit2 doesn't reach FUN_004eee40"
@@ -1551,7 +1995,7 @@ mod tests {
             music.enter_room(RoomMusic::from_word(0x0500), room_107);
             music.control([1, 3, 0, 0, 0], room_107);
             assert_eq!(music.channels[3].play, Some(false), "once");
-            music.channels[3].ticks = Some(5);
+            music.channels[3].length = TrackLength::ticks(5);
             for _ in 0..ticks {
                 music.tick();
             }
@@ -1580,7 +2024,7 @@ mod tests {
         };
         music.enter_room(RoomMusic::from_word(0x0500), room_107);
         music.control([1, 3, 0, 0, 0], room_107);
-        music.channels[3].ticks = Some(5);
+        music.channels[3].length = TrackLength::ticks(5);
         music.fade_on(100, 0);
         for frame in 1..=10 {
             assert!(music.sub_playing(1), "frame {frame}");
@@ -1602,7 +2046,7 @@ mod tests {
         };
         music.enter_room(RoomMusic::from_word(0x0500), room_107);
         music.control([1, 3, 0, 0, 0], room_107);
-        music.channels[3].ticks = Some(9);
+        music.channels[3].length = TrackLength::ticks(9);
         music.fade_on(100, 0);
         for frame in 1..=5 {
             assert!(music.sub_playing(1), "frame {frame}");
@@ -1624,7 +2068,7 @@ mod tests {
         };
         let mut music = Music::default();
         music.enter_room(RoomMusic::from_word(0x0500), room_107);
-        music.channels[3].ticks = Some(10);
+        music.channels[3].length = TrackLength::ticks(10);
         // Into its second pass, then op 3.
         for _ in 0..14 {
             music.tick();

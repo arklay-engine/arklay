@@ -509,6 +509,11 @@ impl FadeWrite {
     }
 }
 
+/// [`Re2State::se_vol_level`] with `effects` as `Sfx_vol`.
+pub fn scaled_level(volume: u16, effects: u8) -> u8 {
+    (u32::from(volume) * u32::from(effects) / 100).min(0x7f) as u8
+}
+
 /// One sound `se_on` asked for, and where.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SoundRequest {
@@ -523,6 +528,13 @@ pub struct SoundRequest {
     /// Played by `Snd_se_enem` rather than `Snd_se_on`, which leaves out
     /// `Snd_se_on`'s per-room levels ([`crate::se2::positional_volume`]).
     pub enemy: bool,
+    /// What a script's `se_on` found in the room bank after an `rbj_reset`,
+    /// before the script's next instruction ([`GameState::read_room_tone`]).
+    /// Every other sound reads it as it plays.
+    pub tone: Option<crate::se2::RoomTone>,
+    /// `Sfx_vol` as a script's `se_on` found it, which a `se_vol` later in
+    /// the same pass doesn't change ([`Re2State::sfx_vol`]).
+    pub effects: Option<u8>,
 }
 
 impl SoundRequest {
@@ -532,6 +544,8 @@ impl SoundRequest {
             pos,
             cut: None,
             enemy: false,
+            tone: None,
+            effects: None,
         }
     }
 
@@ -737,6 +751,28 @@ pub struct VoiceLine {
     /// The bit came down on this tick. `Xa_control` runs after the tasks, so
     /// `Die` sees it up until the next.
     pub ended: bool,
+}
+
+impl VoiceLine {
+    /// `Xa_control`'s steps from the frame that finds the line's buffer
+    /// stopped: that one, and the next, which takes the bit down.
+    const LAST_STEPS: u32 = 2;
+
+    /// The line's buffer plays on for `steps` with no `Xa_control` to find it
+    /// over.
+    pub fn play_on(&mut self, steps: u32) {
+        if self.ticks > Self::LAST_STEPS {
+            self.ticks = self.ticks.saturating_sub(steps).max(Self::LAST_STEPS);
+        }
+    }
+
+    /// `SsStopAll` has stopped the line's buffer: the next `Xa_control` finds
+    /// it over. A recording's own count has the stop in it.
+    pub fn stop_buffer(&mut self) {
+        if !self.frames {
+            self.ticks = self.ticks.min(Self::LAST_STEPS);
+        }
+    }
 }
 
 /// The enemy slots' characters. A save doesn't hold them: the room's scripts
@@ -3041,13 +3077,11 @@ impl Re2State {
     }
 
     /// What `SsSetVol` (`0x434AB0`) makes of an effect's level `volume`
-    /// under the scripts' `se_vol`, up to 0x7F: the run's own volume isn't
-    /// in it, since the mixer's effects volume applies that, by its own
-    /// curve and not `SsSetVol`'s. The level is
+    /// under [`Self::sfx_vol`], up to 0x7F, ahead of the curve. The level is
     /// scaled before it is held to 0x7F, so one from a stray tone
     /// ([`crate::se2::unplaced_level`]) stays at full.
     pub fn se_vol_level(&self, volume: u16) -> u8 {
-        (u32::from(volume) * u32::from(self.se_vol.now) / 100).min(0x7f) as u8
+        scaled_level(volume, self.sfx_vol())
     }
 
     /// Whether `room` (stage and room) is one of [`LAB_LIGHT_ROOMS`] with the
@@ -3870,6 +3904,9 @@ impl GameHost<'_> {
         if id == crate::zombie2::VINE_ID && at(3) as u8 == 0 {
             self.game.re2_heap.vine_joints(slot);
         }
+        if matches!(id, 0x41 | 0x43) && at(3) as u8 & 0x80 != 0 {
+            self.game.re2_heap.no_joints(slot);
+        }
         if slot != SPLAYER_SLOT {
             self.game.re2.enemies = self.game.re2.enemies.wrapping_add(1);
         }
@@ -4112,11 +4149,16 @@ impl GameHost<'_> {
             _ => player,
         };
         let offset = [at(3) as i32, at(4) as i32, at(5) as i32];
+        let tone = (id.kind == crate::se2::Kind::Room)
+            .then(|| self.game.read_room_tone(id))
+            .flatten();
         self.game.re2.sounds.push(SoundRequest {
             id,
             pos: std::array::from_fn(|axis| origin[axis] + offset[axis]),
             cut: self.game.re2.var_cut,
             enemy: false,
+            tone,
+            effects: Some(self.game.re2.sfx_vol()),
         });
     }
 
@@ -9398,16 +9440,19 @@ mod tests {
         exec(&mut game, "se_vol", &[40]);
         assert_eq!(game.re2.sfx_vol(), 20);
         assert_eq!(game.re2.volumes, Some([90, 50]));
-        assert_eq!(game.re2.se_vol_level(100), 40, "of what the run's gives");
+        assert_eq!(game.re2.se_vol_level(100), 20, "40% of the run's 50%");
         // The player's setting moves under it.
         game.re2.volumes = Some([90, 10]);
         assert_eq!(game.re2.sfx_vol(), 4);
-        assert_eq!(game.re2.se_vol_level(100), 40);
+        assert_eq!(game.re2.se_vol_level(100), 4);
         game.re2.volumes = Some([90, 50]);
         exec(&mut game, "se_vol", &[40]);
         assert_eq!(game.re2.sfx_vol(), 50);
+        // A `se_on` before one keeps the volume it found.
+        exec(&mut game, "se_on", &[2, 1, 0, 0, 0, 0]);
         // A level past 0x7F is scaled first, as `SsSetVol` does.
         exec(&mut game, "se_vol", &[20]);
+        assert_eq!(game.re2.sounds[0].effects, Some(50));
         assert_eq!(game.re2.se_vol_level(0xFFDB), 0x7f);
         // A room's load loses the kept volume and not the lowered one: the
         // next call lowers again, and the one after puts that back.
