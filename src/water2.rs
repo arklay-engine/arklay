@@ -216,6 +216,49 @@ pub fn cell_corners(object: &TmdObject, cell: usize, turned: u128) -> Option<[[i
     Some(cell_quad(object, cell, turned >> cell & 1 != 0)?.map(|(place, _)| place))
 }
 
+/// Whether a cell's two triangles are the halves of one quad.
+fn is_quad(object: &TmdObject, cell: usize, turned: u128) -> Option<bool> {
+    let [first, second] = object.prims.get(cell * 2..cell * 2 + 2)? else {
+        return None;
+    };
+    let from = usize::from(turned >> cell & 1 != 0);
+    let (first, second) = (first.vertices, second.vertices);
+    Some(first[1 - from] == second[from] && first[2] == second[2])
+}
+
+/// Whether `Mizu_trans` draws a surface of `kind` at all: not when every cell
+/// of its model faces away on the screen (`Mizu_ck_visible`, 0x43EC30), as
+/// they do from below, but for one with a corner behind the eye, which
+/// `RotTransPers` turns over. The cells in `turned` ([`turn_cells`]) count as
+/// the file has them: they are the ones that would show from there.
+pub fn surface_shows(
+    object: &TmdObject,
+    kind: u16,
+    turned: u128,
+    camera: &crate::render::Camera,
+    world: &crate::anim::Mat4x3,
+) -> bool {
+    let count = cells(usize::from(kind)).count();
+    // Room 204's object isn't all cells: its file has 48 triangles before its
+    // 30 quads. The test is on the quads, and in each of the room's cuts six
+    // or more of those pass.
+    if count == 0 || (0..count).any(|cell| !is_quad(object, cell, turned).unwrap_or(true)) {
+        return true;
+    }
+    let place = crate::player2::Matrix::of_drawn(world);
+    let view = camera.set_view().comp(&place);
+    (0..count).any(|cell| {
+        let Some(corners) = cell_corners(object, cell, turned) else {
+            return false;
+        };
+        let [[x0, y0], [x1, y1], [x2, y2], _] = corners.map(|corner| {
+            let (at, _) = camera.rot_trans_pers(&view, corner.map(i32::from));
+            at.map(i64::from)
+        });
+        (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0) > 0
+    })
+}
+
 /// `Mizu_sub1` and `Mizu_sub2` on each cell whose bit in `turned` isn't as
 /// `hidden` has it: two corners of its triangles trade places, so a hidden
 /// one faces away and the cull drops it.
@@ -326,7 +369,7 @@ mod tests {
         seen.into_inner()
     }
 
-    /// Every room's surface has two triangles a cell.
+    /// Every room's surface has two triangles a cell, but room 204's.
     #[test]
     fn a_grid_has_as_many_cells_as_its_model_has_quads() {
         let counts: Vec<usize> = (0..15).map(|kind| cells(kind, 0).len()).collect();
@@ -403,6 +446,71 @@ mod tests {
             quad: None,
             uv_nudge: [0; 3],
         }
+    }
+
+    /// A surface shows from above and not from below, whichever of its cells
+    /// are turned away, and is seen by any one cell.
+    #[test]
+    fn a_surface_seen_from_below_is_not_drawn() {
+        use crate::render::Camera;
+        // Each cell's corners in the files' order.
+        let mut object = TmdObject {
+            vertices: [0, 1800]
+                .into_iter()
+                .flat_map(|z| {
+                    [
+                        [0, 0, z],
+                        [0, 0, z + 1800],
+                        [1800, 0, z],
+                        [1800, 0, z + 1800],
+                    ]
+                })
+                .collect(),
+            prims: [[0, 1, 2], [1, 3, 2], [4, 5, 6], [5, 7, 6]]
+                .map(|vertices| crate::model::TmdPrim {
+                    vertices,
+                    ..prim(0)
+                })
+                .to_vec(),
+            ..TmdObject::default()
+        };
+        let world = crate::anim::Mat4x3 {
+            r: [[4096, 0, 0], [0, 4096, 0], [0, 0, 4096]],
+            t: [-900, -3000, 2000],
+        };
+        // Y runs down.
+        let from = |y| Camera::from_re2_view([0, y, -4000], [0, -3000, 4000], 208);
+        let mut turned = 0;
+        for hidden in [0b00, 0b01, 0b10, 0b11] {
+            turn_cells(&mut object, &mut turned, hidden);
+            let shows = |y| surface_shows(&object, 10, turned, &from(y), &world);
+            assert_eq!([shows(-6000), shows(-1000)], [true, false], "{hidden:b}");
+        }
+        turn_cells(&mut object, &mut turned, 0);
+        // Behind the eye every corner is turned over, and so is the test.
+        let behind = crate::anim::Mat4x3 {
+            t: [-900, -3000, -9000],
+            ..world
+        };
+        let shows = |y| surface_shows(&object, 10, 0, &from(y), &behind);
+        assert_eq!([shows(-6000), shows(-1000)], [false, true]);
+        // A kind the game hasn't got has no cells to go by.
+        assert!(surface_shows(&object, 99, 0, &from(-1000), &world));
+        // The first cell the other way round: one cell that shows is enough.
+        let own = [0, 1].map(|half| object.prims[half].vertices);
+        object.prims[0].vertices = [1, 0, 3];
+        object.prims[1].vertices = [0, 2, 3];
+        assert!(surface_shows(&object, 10, 0, &from(-6000), &world));
+        assert!(surface_shows(&object, 10, 0, &from(-1000), &world));
+        // Triangles that aren't a cell's don't tell.
+        object.prims[0].vertices = own[0];
+        object.prims[1].vertices = own[1];
+        assert!(!surface_shows(&object, 10, 0, &from(-1000), &world));
+        object.prims[1].vertices = [4, 5, 6];
+        assert!(surface_shows(&object, 10, 0, &from(-1000), &world));
+        // A model with fewer cells than its kind has.
+        object.prims.clear();
+        assert!(!surface_shows(&object, 10, 0, &from(-6000), &world));
     }
 
     /// `Mizu_trans`' calls of `Mizu_sub0`, by the room and the cut.
