@@ -1,0 +1,5 @@
+# The 4th Survivor in room 207, from 205's door: HUNK stands, then runs along the plants.
+440 up run
+500 up left run
+512 up run
+598

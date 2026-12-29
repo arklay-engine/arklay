@@ -1,0 +1,20 @@
+# Room 207, HUNK: 205's door. The extras' branch places two 0x39 ivies there with their vines, which stand close to the
+# camera (#876): for the pictures (0.11 measured, the worst after the first 0.14).
+[[run]]
+name = "extras_4th_207"
+room = "207"
+player = 0
+character = 0
+sound = false
+setup_script = "extras_4th_207.lua"
+input = "extras_4th_207.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 600
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp"
+frames = [344, 599]
+frame_stride = 8
+frame_max_mean = 0.2
+requires = ["pl[0] == 12", "zm0.id == 0x39"]
+expect = "match"
+record = "--flag 0:28 --flag 1:6 --flag 1:4 --var 32:12 --var 35:240 --warp 207:-25640:0:-16590:0:1 --warp-from 205 --give 0:2:18 --give 1:7:5 --give 2:5:8 --give 3:20:150 --give 4:21:15 --give 5:22:8 --give 6:43:1 --give 7:43:1 --life 200"

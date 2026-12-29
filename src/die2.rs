@@ -296,15 +296,20 @@ pub fn text_entry(player: u8) -> &'static str {
 }
 
 /// The texture of a `died*.die`, whose first TIM is what `Die_spr_init` uploads.
+/// A black texel is transparent, whatever its STP bit: `Blt` (`0x412580`) looks
+/// at the colour alone.
 pub fn text_sheet(data: &[u8]) -> anyhow::Result<Image> {
-    let texture = crate::tim::decode_8bpp(data)?;
+    let texture = crate::tim::decode_8bpp_widened(data, crate::tim::Widen::Seven)?;
     Ok(Image {
         width: texture.width,
         height: texture.height,
         rgba: texture
             .indices
             .iter()
-            .flat_map(|&index| texture.palette(0, index))
+            .flat_map(|&index| match texture.palette(0, index) {
+                [0, 0, 0, _] => [0; 4],
+                colour => colour,
+            })
             .collect(),
     })
 }
@@ -1031,11 +1036,7 @@ impl DieText {
             .enumerate()
             .rev()
             .filter_map(|(layer, row)| {
-                let mut image = Image {
-                    width: 320,
-                    height: 240,
-                    rgba: vec![0; 320 * 240 * 4],
-                };
+                let mut image = clear_screen();
                 let step = count - row.start;
                 if step < 0 {
                     return None;
@@ -1095,14 +1096,17 @@ impl DieText {
         Some((layers, blend))
     }
 
-    /// `AddPolyGT4`'s sum of the mesh on the `sheet` (`died*.die`'s texture),
-    /// into a transparent `image`.
-    pub fn draw(&self, sheet: &Image, image: &mut Image) {
+    /// The mesh on the `sheet` (`died*.die`'s texture) as `AddPolyGT4` adds
+    /// it, to blend over the frame in turn at [`QUEUED_ALPHA`]: the last cell
+    /// is drawn first, and where a later one covers it again, that goes on
+    /// the next image.
+    pub fn draw(&self, sheet: &Image) -> Vec<Image> {
+        let mut images = Vec::new();
         if !self.drawn {
-            return;
+            return images;
         }
-        for row in 0..CELLS {
-            for column in 0..CELLS {
+        for row in (0..CELLS).rev() {
+            for column in (0..CELLS).rev() {
                 let reds = self.colours[self.front][row][column];
                 let corners: [Corner; 4] = std::array::from_fn(|corner| {
                     let (right, down) = CORNERS[corner];
@@ -1115,10 +1119,11 @@ impl DieText {
                         red: f32::from(reds[corner]),
                     }
                 });
-                add_triangle(image, sheet, [corners[0], corners[1], corners[2]]);
-                add_triangle(image, sheet, [corners[1], corners[3], corners[2]]);
+                text_triangle(&mut images, sheet, [corners[0], corners[1], corners[2]]);
+                text_triangle(&mut images, sheet, [corners[1], corners[3], corners[2]]);
             }
         }
+        images
     }
 }
 
@@ -1177,6 +1182,29 @@ pub enum BloodBlend {
     Half,
 }
 
+/// The size the text and the blood are drawn at.
+const SCREEN: [u32; 2] = [320, 240];
+
+fn clear_screen() -> Image {
+    let [width, height] = SCREEN;
+    Image {
+        width,
+        height,
+        rgba: vec![0; (width * height * 4) as usize],
+    }
+}
+
+/// The alpha of a semi-transparent polygon whose `tag & 3` is 0, the text's
+/// and the late blood's: Marni's `0x100000` gives its corners 0x80, and it
+/// blends by that over what is under it (`FUN_0040A830`, `FUN_0040AB60`).
+pub const QUEUED_ALPHA: u8 = 0x80;
+
+/// What a vertex colour's channel multiplies a texel by: `AddPolyFT4_2` and
+/// `AddPolyGT4` cap it at 0x80, and Marni doubles it to at most 0xFF.
+fn vertex_light(channel: f32) -> f32 {
+    (channel * 2.0).min(255.0) / 255.0
+}
+
 /// One triangle of a blood strip: the sheet's texel under the strip's red
 /// alone (`r0`; its green and blue are 0), over what the layer has.
 fn blood_triangle(image: &mut Image, sheet: &Image, corners: [Corner; 3]) {
@@ -1223,15 +1251,7 @@ fn blood_triangle(image: &mut Image, sheet: &Image, corners: [Corner; 3]) {
                 continue;
             }
             let at = (y as usize * image.width as usize + x as usize) * 4;
-            // `AddPolyFT4_2` caps the red at 0x80; Marni draws the texel's
-            // level as `c * 8 + 7`, as the recordings show.
-            let level = colour[0] >> 3;
-            let texel = if level == 0 {
-                0.0
-            } else {
-                f32::from(level * 8 + 7)
-            };
-            let red = (texel * corners[0].red.min(128.0) / 128.0) as u8;
+            let red = (f32::from(colour[0]) * vertex_light(corners[0].red)) as u8;
             image.rgba[at..at + 4].copy_from_slice(&[red, 0, 0, 0xFF]);
         }
     }
@@ -1244,9 +1264,10 @@ struct Corner {
     red: f32,
 }
 
-/// One triangle of the mesh. A pixel on an edge two triangles share goes to one
-/// of them, so that the sum shows no seams.
-fn add_triangle(image: &mut Image, sheet: &Image, corners: [Corner; 3]) {
+/// One triangle of the mesh, each pixel on the first of `images` that has
+/// nothing there. A pixel on an edge two triangles share goes to one of them,
+/// so that the blend shows no seams.
+fn text_triangle(images: &mut Vec<Image>, sheet: &Image, corners: [Corner; 3]) {
     let [a, b, c] = corners.map(|corner| corner.at);
     let edge = |from: [i32; 2], to: [i32; 2], x: i32, y: i32| {
         (to[0] - from[0]) * (2 * y + 1 - 2 * from[1])
@@ -1257,7 +1278,7 @@ fn add_triangle(image: &mut Image, sheet: &Image, corners: [Corner; 3]) {
         return;
     }
     let sign = area.signum();
-    let (width, height) = (image.width as i32, image.height as i32);
+    let (width, height) = (SCREEN[0] as i32, SCREEN[1] as i32);
     let (left, right) = (
         a[0].min(b[0]).min(c[0]).max(0),
         a[0].max(b[0]).max(c[0]).min(width - 1),
@@ -1300,16 +1321,20 @@ fn add_triangle(image: &mut Image, sheet: &Image, corners: [Corner; 3]) {
             if colour[3] == 0 {
                 continue;
             }
-            let at = (y as usize * image.width as usize + x as usize) * 4;
+            let at = (y as usize * SCREEN[0] as usize + x as usize) * 4;
+            let layer = images
+                .iter()
+                .position(|image| image.rgba[at + 3] == 0)
+                .unwrap_or_else(|| {
+                    images.push(clear_screen());
+                    images.len() - 1
+                });
             let lit = [red, f32::from(COLOUR_START), f32::from(COLOUR_START)];
+            let pixel = &mut images[layer].rgba[at..at + 4];
             for channel in 0..3 {
-                // A vertex colour reaches the screen at half, as with the pool
-                // of blood, measured against the original.
-                let sum = f32::from(image.rgba[at + channel])
-                    + f32::from(colour[channel]) * lit[channel] / 256.0;
-                image.rgba[at + channel] = sum.min(255.0) as u8;
+                pixel[channel] = (f32::from(colour[channel]) * vertex_light(lit[channel])) as u8;
             }
-            image.rgba[at + 3] = 0xFF;
+            pixel[3] = 0xFF;
         }
     }
 }
@@ -1398,38 +1423,42 @@ mod tests {
     }
 
     #[test]
-    fn a_triangle_pair_adds_each_pixel_once() {
+    fn a_triangle_pair_covers_each_pixel_once_and_a_polygon_over_it_goes_on_the_next_image() {
         let sheet = Image {
             width: 1,
             height: 1,
             rgba: vec![0x80, 0, 0, 0xFF],
         };
-        let mut image = Image {
-            width: 8,
-            height: 8,
-            rgba: vec![0; 8 * 8 * 4],
+        let mut images = Vec::new();
+        let corner = |red: u8| {
+            move |x, y| Corner {
+                at: [x, y],
+                uv: [0.0, 0.0],
+                red: f32::from(red),
+            }
         };
-        let corner = |x, y| Corner {
-            at: [x, y],
-            uv: [0.0, 0.0],
-            red: 0x80 as f32,
-        };
-        add_triangle(
-            &mut image,
-            &sheet,
-            [corner(1, 1), corner(5, 1), corner(1, 5)],
-        );
-        add_triangle(
-            &mut image,
-            &sheet,
-            [corner(5, 1), corner(5, 5), corner(1, 5)],
-        );
+        let full = corner(0x80);
+        let pair = [
+            [full(1, 1), full(5, 1), full(1, 5)],
+            [full(5, 1), full(5, 5), full(1, 5)],
+        ];
+        for corners in pair {
+            text_triangle(&mut images, &sheet, corners);
+        }
+        assert_eq!(images.len(), 1);
+        let at = |x: usize, y: usize| (y * 320 + x) * 4;
         for y in 1..5 {
             for x in 1..5 {
-                assert_eq!(image.rgba[(y * 8 + x) * 4], 0x40, "{x},{y}");
+                assert_eq!(images[0].rgba[at(x, y)], 0x80, "{x},{y}");
             }
         }
-        assert_eq!(image.rgba[0], 0);
+        assert_eq!(images[0].rgba[at(0, 0) + 3], 0);
+        let dim = corner(0x40);
+        text_triangle(&mut images, &sheet, [dim(1, 1), dim(5, 1), dim(1, 5)]);
+        assert_eq!(images.len(), 2);
+        assert_eq!(images[0].rgba[at(1, 1)], 0x80);
+        assert_eq!(images[1].rgba[at(1, 1)], 0x40);
+        assert_eq!(images[1].rgba[at(4, 4) + 3], 0);
     }
 
     #[test]
@@ -1792,6 +1821,109 @@ mod tests {
         assert_eq!(die.light().unwrap().colours[1], [0x84; 3]);
     }
 
+    /// The smallest TIM `text_sheet` takes: a 4 x 1 picture through four
+    /// colours.
+    fn sheet_tim(colours: [u16; 4]) -> Vec<u8> {
+        let mut data = Vec::new();
+        let mut words = |words: &[u16]| {
+            for word in words {
+                data.extend_from_slice(&word.to_le_bytes());
+            }
+        };
+        words(&[0x10, 0, 9, 0]);
+        words(&[12 + 8, 0, 0, 0, 4, 1]);
+        words(&colours);
+        words(&[12 + 4, 0, 0, 0, 2, 1]);
+        words(&[0x0100, 0x0302]);
+        data
+    }
+
+    #[test]
+    fn the_sheets_black_is_transparent_and_a_level_widens_by_seven() {
+        // 0, red 19, black under the STP bit, and 0 again past entry 0.
+        let sheet = text_sheet(&sheet_tim([0, 0x13, 0x8000, 0])).unwrap();
+        assert_eq!((sheet.width, sheet.height), (4, 1));
+        let texels = sheet.rgba.as_chunks::<4>().0;
+        assert_eq!(texels[0], [0; 4]);
+        assert_eq!(texels[1], [159, 0, 0, 0xFF]);
+        assert_eq!(texels[2], [0; 4]);
+        assert_eq!(texels[3], [0; 4]);
+    }
+
+    /// Cells that cover a pixel twice are drawn last cell first, row by row:
+    /// the last is on the first image, and the one before it on the next.
+    #[test]
+    fn the_texts_last_cell_is_drawn_first() {
+        // A texel's red is its cell's number, from 1.
+        let mut sheet = blood_sheet();
+        let cell = |row: usize, column: usize| (row * CELLS + column + 1) as u8;
+        for (texel, colour) in sheet.rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let (u, v) = (texel % 256, texel / 256);
+            *colour = [cell((v / 4).min(CELLS - 1), u / 16), 0, 0, 0xFF];
+        }
+        let (mut text, _) = text_at(0x100);
+        assert!(text.drawn);
+        text.colours[text.front] = [[[0x80; 4]; CELLS]; CELLS];
+        let red = |image: &Image, [x, y]: [i32; 2]| {
+            let at = ((y * 320 + x) * 4) as usize;
+            image.rgba[at]
+        };
+        // Rows 4 and 5 of the cells over each other: the vertices of row 5
+        // well below row 4's, and row 6's back at row 4's.
+        for column in 0..GRID {
+            (text.y[column], text.z[column]) = ([0; GRID], [0; GRID]);
+            text.z[column][5] = 60;
+        }
+        let images = text.draw(&sheet);
+        let column = 9;
+        let corners = [
+            text.screen(column, 4),
+            text.screen(column + 1, 4),
+            text.screen(column, 5),
+            text.screen(column + 1, 5),
+        ];
+        let middle = [0, 1].map(|axis| corners.iter().map(|at| at[axis]).sum::<i32>() / 4);
+        assert_eq!(red(&images[0], middle), cell(5, column));
+        assert_eq!(red(&images[1], middle), cell(4, column));
+    }
+
+    /// The text is one polygon a cell, blended in turn: a pixel is the texel
+    /// under its colour, whole, on the first image that has nothing there,
+    /// and a keyed texel is on none.
+    #[test]
+    fn the_text_is_drawn_whole_to_be_blended_and_keyed_texels_are_left_out() {
+        let mut sheet = blood_sheet();
+        for (texel, colour) in sheet.rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            // `u` 0 to 127 is keyed, the rest red 159.
+            *colour = if texel % 256 < 128 {
+                [0; 4]
+            } else {
+                [159, 0, 0, 0xFF]
+            };
+        }
+        let (mut text, _) = text_at(0x100);
+        assert!(text.drawn);
+        // The red the corners stop at.
+        text.colours[text.front] = [[[COLOUR_DRAWN; 4]; CELLS]; CELLS];
+        let images = text.draw(&sheet);
+        assert!(!images.is_empty());
+        let count = |image: &Image| {
+            let texels = image.rgba.as_chunks::<4>().0;
+            texels.iter().filter(|texel| texel[3] != 0).count()
+        };
+        assert!(count(&images[0]) > 1000);
+        for (x, y) in (0..320).flat_map(|x| (0..240).map(move |y| (x, y))) {
+            let at = (y * 320 + x) * 4;
+            let pixel = &images[0].rgba[at..at + 4];
+            // The mesh's middle column is at the screen's middle.
+            assert!(pixel[3] == 0 || x >= 160, "{x},{y}");
+            assert!(pixel[0] <= 159);
+        }
+        // Full red shows the texel itself: the half is the blend's.
+        let most = images[0].rgba.iter().step_by(4).max();
+        assert_eq!(most, Some(&159));
+    }
+
     /// A sheet whose blood rows (v 64 to 191) are red level 8.
     fn blood_sheet() -> Image {
         let mut rgba = vec![0; 256 * 256 * 4];
@@ -1802,7 +1934,7 @@ mod tests {
             .skip(256 * 64)
             .take(256 * 128)
         {
-            texel.copy_from_slice(&[(8 << 3) | 2, 0, 0, 0xFF]);
+            texel.copy_from_slice(&[(8 << 3) | 7, 0, 0, 0xFF]);
         }
         Image {
             width: 256,
@@ -1853,7 +1985,7 @@ mod tests {
         let mut sheet = blood_sheet();
         for (texel, colour) in sheet.rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             if colour[3] != 0 {
-                colour[0] = ((texel % 256 / 8).max(1) as u8) << 3;
+                colour[0] = ((texel % 256 / 8).max(1) as u8) << 3 | 7;
             }
         }
         sheet
