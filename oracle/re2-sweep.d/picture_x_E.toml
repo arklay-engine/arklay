@@ -64,6 +64,9 @@ entry = "camera 7"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-7920, 0, -13920], angle = 1846, health = 200, rnd = 6114, camera = 7, flags = [[0, 7], [1, 17]], vars = [[30, 0], [31, 3]] }
+setup = { pos = [-7920, 0, -13920], angle = 1846, health = 200, rnd = 6114, camera = 7, flags = [[0, 7], [1, 17]], vars = [[30, 0], [31, 3]], enemy_dest = [[0, 3902, -3011]], enemy_speed = [[0, -27, 724, -465]] }
 requires = ["room == 5:8"]
 record = "--rush 328 --warp E08:-7920:0:-13920:1846:7 --flag 0:7 --flag 1:17 --var 30:0 --var 31:3"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
