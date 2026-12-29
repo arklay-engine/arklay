@@ -2732,10 +2732,11 @@ struct GameSession {
     /// A door loaded a room and its autosave has not been taken yet: the app
     /// takes it once the player has control ([`GameSession::take_autosave`]).
     autosave_pending: bool,
-    /// Consecutive ticks the pending autosave has been ready for, with the
-    /// same event slots running ([`GameSession::autosave_events`]).
+    /// Consecutive ticks the pending autosave has been ready for since an
+    /// event last held it up ([`GameSession::take_autosave`]).
     autosave_settle: u32,
-    /// The active event slots when the settle count started.
+    /// The active event slots (RE 2's tasks) as the settle count last saw
+    /// them.
     autosave_events: u32,
     /// A save the in-game menu's LOAD GAME picked, taken once by the app.
     load_requested: Option<LoadRequest>,
@@ -10833,7 +10834,7 @@ impl GameSession {
 
     /// The autosave a door's room load armed, once the destination is live
     /// and the player has had control for [`AUTOSAVE_SETTLE_TICKS`] with no
-    /// event starting or ending; `None` until then. Taking it clears the
+    /// event starting (or, in RE 1, ending); `None` until then. Taking it clears the
     /// request, so one room load yields at most one autosave.
     ///
     /// The settle window keeps a scene that starts a few ticks after the
@@ -10856,7 +10857,8 @@ impl GameSession {
             return None;
         }
         let last = self.autosave_events;
-        let (events, changed) = match self.game.re2.vm.as_ref() {
+        let re2_vm = self.game.re2.vm.as_ref();
+        let (events, changed) = match re2_vm.filter(|_| self.game.is_re2_room) {
             // RE 2's rooms run their scripts as tasks of their own machine,
             // the first of which starts over every tick. Room 204 has one
             // that comes and goes for as long as the player stays, so an end
@@ -13615,7 +13617,7 @@ struct App {
 }
 
 /// Ticks (one second) the player must keep control, with no event starting
-/// or ending, before a door's room load writes its autosave.
+/// (or, in RE 1, ending), before a door's room load writes its autosave.
 const AUTOSAVE_SETTLE_TICKS: u32 = 30;
 /// Floor distance within which a live monster holds the autosave back.
 const AUTOSAVE_HOSTILE_RANGE: i64 = 3000;
