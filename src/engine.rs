@@ -6235,7 +6235,13 @@ impl GameSession {
                 .set_flag(0, crate::scd2::host::FG_SYSTEM_DIE, 0);
             self.game.re2.player.die_start = true;
         }
+        // `scd_var_cut` against the live cut, and no load pending
+        // (`BYTE_0098f07b`): with a cut changed on this very tick (a zone the
+        // player was thrown into, a script's `cut_chg`) `Die` waits for it.
+        let cut_shown = usize::from(self.game.re2.scd_var_cut()) == self.game.camera.current_cut
+            && !self.game.re2.bg_load;
         if self.re2_die.is_none()
+            && cut_shown
             && self.game.re2.player.die_start
             && !self.game.re2.clock.stopped
             && !self.game.re2.player.die_held_back
@@ -37946,6 +37952,38 @@ proc main_00 { evt_end(0); }",
         session.game.re2.player.die_start = true;
         re2_tick(&mut session, &pack, UiInput::default());
         assert!(session.re2_die.is_some() && session.transition.is_some());
+    }
+
+    /// `Game_loop` starts `Die` once `scd_var_cut` is the live cut and nothing
+    /// is left to load, so a cut that changes on the tick of the kill, by a
+    /// zone or by a script, puts it and the end of the room's scripts off by
+    /// one.
+    #[test]
+    fn re2_die_waits_for_a_changed_cuts_load() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        for (zone, script) in [(false, false), (true, false), (false, true)] {
+            let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+            session.game.is_re2_room = true;
+            session.room_fade = transition::Fade::inactive();
+            let (room, _) = re2_two_zone_room();
+            session.loaded.room.cuts = room.cuts;
+            session.loaded.room.zones = room.zones;
+            session.loaded.room.zone_gates = room.zone_gates;
+            let from = if zone { 2 } else { 1 };
+            session.loaded.room.current_cut = from;
+            session.game.set_camera_cut(from);
+            session.game.entities[0].pos = [50, 0, 50];
+            session.game.re2.player.die_start = true;
+            session.game.re2.bg_load = script;
+            let mut stops = Vec::new();
+            for _ in 0..3 {
+                re2_tick(&mut session, &pack, UiInput::default());
+                assert_eq!(session.loaded.room.current_cut, 1);
+                stops.push(*session.game.re2.fg_stop_mut() & 0x0200_0000 != 0);
+            }
+            assert_eq!(stops, [!zone && !script, true, true], "{zone} {script}");
+        }
     }
 
     /// A door's darkening frames: the frames a cut's load skips count down on
