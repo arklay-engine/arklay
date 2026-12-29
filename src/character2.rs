@@ -8228,7 +8228,7 @@ pub(crate) mod tests {
             let script = format!("function update(e) {script} end");
             let mut game = GameState::default();
             let work = tick_on(&mut game, 0x10, &script, &mut zombie, &posable_model());
-            culled.push(work.own_view_parts);
+            culled.push((work.own_view_parts, work.own_light_parts));
             let waist = zombie.torn_waist().map(|(part, at)| (part, at.t));
             let [chest, drawn] = [0, 1].map(|part| zombie.drawn_part(part).unwrap());
             (chest.t, drawn, waist.map(|(part, _)| part))
@@ -8251,7 +8251,10 @@ pub(crate) mod tests {
         let (.., waist) = places("e:hold_waist(50, false) e:reset_parts()");
         assert_eq!(waist, None);
         // `Be_flg |= 0x9000` on the waist and the legs, each tick it holds them.
-        assert_eq!(culled, [0, 0xFE, 0xFE, 0xFE, 0, 0]);
+        assert_eq!(
+            culled,
+            [0, 0xFE, 0xFE, 0xFE, 0, 0].map(|parts| (parts, parts))
+        );
     }
 
     /// `MulKage` runs in the torn legs' move, before `Game_loop` finds the

@@ -957,6 +957,11 @@ pub struct Zombie {
     left_below: u32,
     /// Those of them that had `Be_flg`'s `0x8000`.
     left_own_view: u32,
+    /// And its `0x1000`.
+    left_own_light: u32,
+    /// The parts `Parts_ryu` has dropped in this tick's draw, a bit for each:
+    /// that drew them on the body.
+    just_dropped: u32,
     /// Parts off the skeleton that a script places itself (`Be_flg`'s
     /// `0x40` alone): the Super Tyrant's, blown apart.
     pub loose: Vec<LoosePart>,
@@ -1259,6 +1264,8 @@ impl Zombie {
         self.reflected_draws.clear();
         self.left_below = 0;
         self.left_own_view = 0;
+        self.left_own_light = 0;
+        self.just_dropped = 0;
         self.melting.clear();
         self.running.clear();
         self.sizes = PartSizes::default();
@@ -1463,6 +1470,8 @@ impl Zombie {
         self.reflected_draws.clear();
         self.left_below = 0;
         self.left_own_view = 0;
+        self.left_own_light = 0;
+        self.just_dropped = 0;
         for thrown in &mut self.thrown {
             if off.contains(&thrown.part) {
                 kept.push(false);
@@ -1554,11 +1563,14 @@ impl Zombie {
         }
         let running = self.running.clone();
         let undrawn = work.hidden_parts | work.unseen_parts;
-        let own_view = work.own_view_parts;
+        let (own_view, own_light) = (work.own_view_parts, work.own_light_parts);
+        let just_dropped = self.just_dropped;
         self.parts_down(work, of, rnd, effects, sca);
+        self.just_dropped |= just_dropped;
         let own = draws.iter().fold(0, |own, draw| own | 1 << draw.part);
         self.left_below = work.hidden_parts & !undrawn & !own;
         self.left_own_view = self.left_below & own_view;
+        self.left_own_light = self.left_below & own_light;
         for draw in &mut draws {
             let mut again = self.thrown_draws.iter();
             let again = again.find(|again| again.part == draw.part);
@@ -1654,7 +1666,10 @@ impl Zombie {
             thrown.below = below;
             match falling {
                 Some(at) => self.thrown[at] = thrown,
-                None => self.thrown.push(thrown),
+                None => {
+                    self.just_dropped |= 1 << part;
+                    self.thrown.push(thrown);
+                }
             }
         }
     }
@@ -1713,8 +1728,11 @@ impl Zombie {
         }
     }
 
-    /// Whether `Parts_down` has this part, or had it in this tick's draw.
+    /// Whether `Parts_down` had this part in this tick's draw.
     pub fn flung(&self, part: u8) -> bool {
+        if self.just_dropped & 1 << part != 0 {
+            return false;
+        }
         let mut falling = self.thrown.iter().filter(|thrown| thrown.takes_below());
         let mut landed = self.thrown_draws.iter().filter(|d| d.burst.is_none());
         falling.any(|thrown| thrown.part == part) || landed.any(|draw| draw.part == part)
@@ -2097,10 +2115,11 @@ impl Zombie {
             })
     }
 
-    /// The parts this tick drew for the last time with `Be_flg`'s `0x1000`.
+    /// The parts this tick drew for the last time with `Be_flg`'s `0x1000`,
+    /// those that went with one that ended in the mirror's pass among them.
     pub(crate) fn last_own_light(&self) -> u32 {
         let last = self.thrown_draws.iter().filter(|draw| draw.own_light);
-        last.fold(0, |parts, draw| parts | 1 << draw.part)
+        last.fold(self.left_own_light, |parts, draw| parts | 1 << draw.part)
     }
 
     /// `Bomb_Parts_SortGT`'s parts, each with what it has done to it, this
@@ -6929,9 +6948,11 @@ mod tests {
         assert_eq!((thrown.velocity, thrown.gravity), ([0; 3], 0x1E));
         assert_eq!(thrown.rest, player2::rot_matrix([0, 0x300, 0x400]));
         assert_eq!(thrown.below, [11]);
+        assert!(!zombie.flung(10), "drawn on the body");
         // It starts above the ground: two ticks of falling, then the landing.
         zombie.thrown[0].matrix.t[1] = -100;
         draw(&mut zombie, &mut work);
+        assert!(zombie.flung(10));
         draw(&mut zombie, &mut work);
         assert_eq!(zombie.thrown[0].matrix.t[1], -100 + 0x1E + 0x3C);
         assert_eq!(work.hidden_parts, 0);
@@ -6989,23 +7010,26 @@ mod tests {
             ..Zombie::default()
         };
         let mut work = player2::Work::default();
-        // The hand goes by its own place in the view.
-        player2::set_part_flags(&mut work, 11, 0x8001);
+        // The hand goes by its own place in the view and has its light there.
+        player2::set_part_flags(&mut work, 11, 0x9001);
         let mut effects = crate::esp2::Effects::default();
         let mut rnd = Rnd::default();
         let of = DrawnBody::default();
         zombie.parts_down(&mut work, &of, &mut rnd, &mut effects, None);
         assert_eq!((work.hidden_parts, zombie.left_below()), (0, 0));
         assert_eq!(zombie.last_draw_flags(), (0, 0));
+        assert_eq!(zombie.last_own_light(), 0);
         assert_eq!(zombie.gone_from_mirror(), None);
         zombie.reflected_parts_down(&mut work, &of, &mut rnd, &mut effects, None);
         assert_eq!(work.hidden_parts, 1 << 10 | 1 << 11);
         assert_eq!(zombie.left_below(), 1 << 11);
         assert_eq!(zombie.gone_from_mirror(), Some(1 << 11));
         assert_eq!(zombie.last_draw_flags(), (0, 1 << 11), "it still does");
+        assert_eq!(zombie.last_own_light(), 1 << 11);
         zombie.parts_down(&mut work, &of, &mut rnd, &mut effects, None);
         assert_eq!(zombie.left_below(), 0);
         assert_eq!(zombie.last_draw_flags(), (0, 0));
+        assert_eq!(zombie.last_own_light(), 0);
     }
 
     /// The mirror's pass moves the parts on: the room's own view keeps where
