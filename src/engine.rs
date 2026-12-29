@@ -27490,12 +27490,18 @@ fn visible_objects<'a>(
     usize,
 )> {
     let view = room.cuts.get(camera).map(Camera::from_cut);
+    let origin = room.origin();
+    let undrawn = ((origin.re2_stage(), origin.room, camera) == (6, 0x16, 3)).then_some(1);
     let mut visible = Vec::new();
     for (slot, record) in objects.records.iter().enumerate() {
         if !record.active() {
             continue;
         }
         if re2 && record.be_flg & 0x80000 != 0 {
+            continue;
+        }
+        // `Om_trans` leaves object 1 out of room 616's cut 3 (`0x4CD186`).
+        if re2 && undrawn == Some(slot) {
             continue;
         }
         // RE 1 has no `Super_set`: a record on a joint or a character's
@@ -31353,6 +31359,21 @@ mod tests {
             assert_eq!(visible.len(), 1, "{parent:?}");
             assert_eq!(visible[0].2.t, [2100, -800, 2400], "{parent:?}");
         }
+        // Room 616's cut 3 leaves out object 1 alone.
+        let mut plate = room.clone();
+        (plate.stage, plate.room) = (6, 0x16);
+        plate.cuts.resize(4, plate.cuts[0].clone());
+        for cam_from in [2, 3] {
+            let zone = plate.zones[0];
+            plate.zones.push(crate::state::Zone { cam_from, ..zone });
+        }
+        let shown = |room: &RoomState, objects: &ObjectTable, cut| {
+            visible_objects(room, objects, cut, [0, 0, 0], 0, true).len()
+        };
+        assert_eq!([2, 3].map(|cut| shown(&plate, &objects, cut)), [1, 1]);
+        let mut second = objects.clone();
+        second.records.insert(0, Default::default());
+        assert_eq!([2, 3].map(|cut| shown(&plate, &second, cut)), [1, 0]);
         // `Om_trans` skips an object with `Be_flg`'s `0x80000`.
         objects.record_mut(0).unwrap().be_flg = 0x80001;
         assert!(visible_objects(&room, &objects, 0, [0, 0, 0], 0, true).is_empty());
