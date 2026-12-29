@@ -854,6 +854,8 @@ impl GunLight {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Target {
     pub pos: [i32; 3],
+    /// The turn of its own `M` (`+0x24`), whose place is `pos`.
+    pub turn: [[i16; 3]; 3],
     /// `Atd[0]`'s `Ofs_y` and `At_h`: the height range is from `Ofs_y`
     /// above the feet, `At_h` either way.
     pub ofs_y: i16,
@@ -886,9 +888,18 @@ struct BodyHit {
     partner: bool,
     /// Its `Be_flg`.
     be_flg: u32,
+    /// Its own `M` (`+0x24`).
+    own_m: crate::player2::Matrix,
 }
 
 impl Target {
+    fn own_m(&self) -> crate::player2::Matrix {
+        crate::player2::Matrix {
+            m: self.turn,
+            t: self.pos,
+        }
+    }
+
     /// `FUN_004d8260`'s first body, the player ([`Effects::hit_bodies`]): it's
     /// in reach of `pos` across, and inside their height range, and still
     /// alive, and no hit reaction is running (`+0x1d3`).
@@ -2433,9 +2444,9 @@ impl Effects {
             // within 600 loses 5 (`FUN_004d8260`) and it goes, the first of
             // the three (`+0x1b` 0) with a sound and a splash of blood
             // (`Esp_call3`, kind 3 row 0xF). Its `+0x1b` 3 only shrinks. The
-            // original starts the splash on the last body's `M` (`+0x24`) at
-            // the bite's offset from them, which turns it by their facing;
-            // here it's at the bite.
+            // splash is on the last body's `M` (`+0x24`) at the bite's
+            // offset from them in the world, which `M` turns by their
+            // facing.
             0x4F => {
                 if slot.generation == 3 {
                     let this = &mut self.slots[index];
@@ -2445,11 +2456,21 @@ impl Effects {
                 }
                 let this = &mut self.slots[index];
                 this.scale[0] = (u32::from(this.scale[0]) * 0x67 / 100) as u16;
-                if self.hit_bodies(slot.last_pos, 600, 5).is_some() {
+                if let Some(hit) = self.hit_bodies(slot.last_pos, 600, 5) {
                     if slot.generation == 0 {
                         self.slots[index].generation = 0x80;
                         self.sounds.push((0x31D_0001, slot.pos));
-                        self.call(3, 0x0F, 0x1000, 0, slot.pos, true);
+                        let body = if hit.partner {
+                            Body::Partner
+                        } else {
+                            Body::Player
+                        };
+                        let on = Anchor { body, part: OWN_M };
+                        let place = hit.own_m.t;
+                        let offset = std::array::from_fn(|axis| {
+                            slot.pos[axis].wrapping_sub(place[axis] as i16)
+                        });
+                        self.call_anchored(3, 0x0F, 0x1000, 0, on, hit.own_m, offset, true);
                     }
                     let this = &mut self.slots[index];
                     this.anim = 0;
@@ -2751,6 +2772,7 @@ impl Effects {
             last = Some(BodyHit {
                 partner: false,
                 be_flg: player.be_flg,
+                own_m: player.own_m(),
             });
         }
         if let Some(partner) = self.partner.as_mut()
@@ -2759,6 +2781,7 @@ impl Effects {
             last = Some(BodyHit {
                 partner: true,
                 be_flg: partner.be_flg,
+                own_m: partner.own_m(),
             });
         }
         last
@@ -5945,6 +5968,7 @@ pub(crate) mod tests {
     fn player_at(x: i32) -> Target {
         Target {
             pos: [x, 0, 0],
+            turn: crate::player2::rot_matrix([0; 3]),
             ofs_y: -0x5FA,
             at_h: 0x5FA,
             life: 200,
@@ -6223,6 +6247,37 @@ pub(crate) mod tests {
         assert_eq!((partner.life, partner.routine), (145, Some(2)));
         assert!(!effects.slots[slot].live());
         assert_eq!(effects.sounds.len(), 1);
+    }
+
+    /// `Esp_4F`'s splash is on the last body's own `M` at the bite's offset
+    /// from them in the world, which their facing turns (`0x4BDFC4`).
+    #[test]
+    fn a_larva_bites_splash_turns_with_the_body() {
+        let splash = |angle: i16| {
+            let mut effects = Effects::default();
+            let blocks = [fire_block(), [0; BLOCK_LEN]];
+            let kinds: &[(u8, Rows<'_>)] = &[(3, &[(0x0F, &blocks)]), (7, &[(0, &blocks)])];
+            effects.enter_room(bank_kinds(kinds));
+            let slot = effects
+                .call(7, 0, 0x1000, 0, [400, -500, 0], false)
+                .unwrap();
+            effects.slots[slot].pos = [400, -500, 0];
+            effects.slots[slot].last_pos = [400, -500, 0];
+            effects.slots[slot].generation = 0;
+            effects.target = Some(Target {
+                turn: crate::player2::rot_matrix([0, angle, 0]),
+                ..player_at(0)
+            });
+            effects.behave(slot, 0x4F, None);
+            let made = effects.slots.iter().find(|s| s.kind == 3 && s.flags != 0);
+            made.map(|slot| (slot.base, slot.local, slot.anchor))
+        };
+        let on = Some(Anchor {
+            body: Body::Player,
+            part: OWN_M,
+        });
+        assert_eq!(splash(0), Some(([400, -500, 0], [400, -500, 0], on)));
+        assert_eq!(splash(0x800), Some(([-400, -500, 0], [400, -500, 0], on)));
     }
 
     /// The behaviours that pass `Sca_ck_hit` 0 land on an object's top, and

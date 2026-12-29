@@ -410,7 +410,7 @@ local function state_3(e)
     local count = e:move_cnt()
     if count > 5 and count < 0x1E then
         turn_to_player(e, 8)
-        if e:distance_now() > 0x1194 or face(e, 0x4C8) ~= 0 then
+        if e:distance() > 0x1194 or face(e, 0x4C8) ~= 0 then
             e:routines(1, 1, 0, 0)
             e:set_var(LOCK, 0xF)
             e:set_var(HURT, e:var(HURT) & 0x7F)

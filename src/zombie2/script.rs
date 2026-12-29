@@ -10351,6 +10351,33 @@ mod tests {
             assert_eq!(state, (6, 0, 0));
         }
 
+        /// With the player at 0 (`0x4857a2`) an ivy on its second side holds
+        /// off while the other ivy is on its first, and goes for them when
+        /// the other is on its second side or dead (`0x485201`).
+        #[test]
+        fn an_ivy_turned_round_leaves_a_player_at_0_to_the_others_first_side() {
+            let state = |others_side: i64, others_life: i64| {
+                let setup = format!(
+                    "w.r = {{ [0] = 1, 1, 1, 0 }} w.room_enemy = 0x20 w.vars[14] = 9
+                     w.vars[1] = 1 w.vars[29] = 1
+                     function e:part_rot() return 0, 0, 0 end
+                     function e:goto_ck_at() return 0 end
+                     function e:player_life() return 0 end
+                     function e:pl_life() return 0 end
+                     function e:player_pos() return 0, 0, 0 end
+                     function e:pos() return 0, 0, 0 end
+                     function e:has_parent() return true end
+                     function e:parent_var(index) return index == 29 and {others_side} or 0 end
+                     function e:parent_life() return {others_life} end"
+                );
+                let (lua, _) = run(&ivy(), &setup, 2, &[]);
+                eval::<i64>(&lua, "return w.r[1]")
+            };
+            assert_eq!(state(0, 100), 1);
+            assert_eq!(state(1, 100), 10);
+            assert_eq!(state(0, -1), 10);
+        }
+
         /// State 6's first step (`0x4861f0`) takes hold of the player
         /// (`Routine_0` 6) at 0x64 a tick, and its third (`0x486430`) hides
         /// their part 8 on clip 10's `0x10000` frame, with sound 7 and row 8
@@ -11703,27 +11730,22 @@ mod tests {
         }
 
         /// `0x529f6c[0xE]`, `FUN_00487ac0`: the fall, three of row 10, `+0x23c`
-        /// at 0x2d, the vines' command 7 and `+0x238`; `Rot_neck_em` turns
-        /// `Neck_no` 0.
+        /// at 0x2d, the vines' command 7 and `+0x238`. `Neck_no` 0 leaves
+        /// part 9 its last turn (`a_blown_or_sparked_ivys_neck_holds_until_its_next_joint_move`).
         #[test]
         fn a_spark_kills_the_ivy_sparking() {
             let setup = "w.r = { [0] = 3, 0xE, 0, 0 } w.draws = { 1, 2, 4 }";
-            let (lua, log) = run(
-                &ivy(),
-                setup,
-                1,
-                &["effect", "call_effect", "rot_neck_joint"],
-            );
+            let calls = ["effect", "call_effect", "rot_neck_joint"];
+            let (lua, log) = run(&ivy(), setup, 1, &calls);
             assert_eq!(
-                log[..3],
+                log,
                 [
                     "effect(4,12,6144,0,1,0,0,0)",
                     "effect(4,12,6144,0,9,0,0,0)",
                     "effect(4,12,6144,0,5,0,0,0)",
+                    "effect(6,0,4096,0,0,0,0,0)",
                 ]
             );
-            assert!(log[3].starts_with("rot_neck_joint(0,"), "{log:?}");
-            assert_eq!(log[4..], ["effect(6,0,4096,0,0,0,0,0)"]);
             let state: (i64, i64, i64, i64) =
                 eval(&lua, "return w.vars[20], w.vars[8], w.vars[16], w.r[2]");
             assert_eq!(state, (0x2C, 7, 1, 1));
@@ -12767,6 +12789,26 @@ mod tests {
                 ]
             );
             assert_eq!(step(2, false), [""; 0]);
+        }
+
+        /// `0x477cf0` breaks off by `L_pl`, the player's distance before its
+        /// own step.
+        #[test]
+        fn the_adults_bite_breaks_off_by_the_distance_before_its_step() {
+            let state = |before: i64, after: i64| {
+                let setup = format!(
+                    "w.r = {{ [0] = 1, 3, 1, 0 }}
+                     function e:joint() return false end
+                     function e:move_cnt() return 10 end
+                     function e:goto_ck() return 0 end
+                     function e:distance() return {before} end
+                     function e:distance_now() return {after} end"
+                );
+                let (lua, _) = run(&adult(), &setup, 1, &[]);
+                eval::<i64>(&lua, "return w.r[1]")
+            };
+            assert_eq!(state(0x1195, 0x1100), 1);
+            assert_eq!(state(0x1194, 0x1195), 3);
         }
 
         /// `0x477cf0`: a claw that lands trails blood (kind 0, row 1) from
@@ -14167,6 +14209,24 @@ mod tests {
             let rest: (i64, i64) = eval(&lua, "return w.r[1], w.vars[4]");
             assert_eq!(rest.0, 2);
             assert!(matches!(rest.1, 0x3C | 0x78), "{rest:?}");
+        }
+
+        /// A swing that goes over to the other arm on a frame that hits
+        /// (`0x497d62`, `0x497d8d`) tests that arm.
+        #[test]
+        fn g3s_second_swing_tests_the_arm_it_goes_over_to() {
+            let tested = |again: i64| {
+                let setup = format!(
+                    "{BODY} w.r = {{ [0] = 1, 4, 1, 0 }} SEQ = 0x30000 PARTS = {{}}
+                     w.timers[1] = {again} w.timers[2] = 0
+                     function e:goto_ck() return 0 end
+                     function e:drawn_part_point(part) PARTS[#PARTS + 1] = part end"
+                );
+                let (lua, _) = run(&g3(), &setup, 1, &[]);
+                eval::<Vec<i64>>(&lua, "return PARTS")
+            };
+            assert_eq!(tested(0).first(), Some(&0xD));
+            assert_eq!(tested(1).first(), Some(&0x13));
         }
 
         /// On a swipe's frame 0x1000000 the arm strikes a wall within 100 of
@@ -16701,19 +16761,21 @@ mod tests {
             assert_eq!(state, (2, -3600, 4));
         }
 
-        /// `Neck_flg`'s bit 1 from a blast's death waits for the next
-        /// `Joint_move`, and `Rot_neck_em` doesn't turn the head meanwhile.
+        /// `Neck_flg`'s bit 1 from a blast's death, and `Neck_no` 0 from the
+        /// spark shot's, wait for the next `Joint_move`, and `Rot_neck_em`
+        /// doesn't turn the head meanwhile.
         #[test]
-        fn a_blown_ivys_neck_holds_until_its_next_joint_move() {
-            let (lua, log) = run(
-                &ivy(),
-                "w.r = { [0] = 3, 5, 0, 0 } function e:neck_flags() return NECK or 0 end
-                 function e:set_neck_flags(v) NECK = v end",
-                2,
-                &["rot_neck_joint", "set_neck_turn"],
-            );
-            assert_eq!(log, ["set_neck_turn(0)", "rot_neck_joint(9,0,12,512)"]);
-            assert_eq!(eval::<i64>(&lua, "return NECK & 1"), 1);
+        fn a_blown_or_sparked_ivys_neck_holds_until_its_next_joint_move() {
+            for weapon in [5, 0xE] {
+                let setup = format!(
+                    "w.r = {{ [0] = 3, {weapon}, 0, 0 }}
+                     function e:neck_flags() return NECK or 0 end
+                     function e:set_neck_flags(v) NECK = v end"
+                );
+                let (lua, log) = run(&ivy(), &setup, 2, &["rot_neck_joint", "set_neck_turn"]);
+                assert_eq!(log, ["set_neck_turn(0)", "rot_neck_joint(9,0,12,512)"]);
+                assert_eq!(eval::<i64>(&lua, "return NECK & 1"), 1);
+            }
         }
 
         /// `0x489b70`: a melting vine's parts go 0x3F2F5F with row 2's burst

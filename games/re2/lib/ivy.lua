@@ -302,8 +302,8 @@ local function choose(e)
         end
         return
     end
-    -- Another ivy on its first side, with the player hurt, holds off.
-    if e:var(PARTNERS) ~= 0 and room & ROOM_SPAT ~= 0 then
+    -- With the player at 0, it leaves them to another ivy on its first side.
+    if e:var(PARTNERS) ~= 0 and room & ROOM_SPAT ~= 0 and e:has_parent() and e:parent_var(SIDE) == 0 then
         return
     end
     if e:var(T221) == 0 then
@@ -1528,12 +1528,12 @@ local function die_start(e)
 end
 
 -- `FUN_004876c0`: the fall, its vines with it, until `Routine_0` 7.
--- `Neck_flg`'s bit 1 (the shotguns', magnums' and blasts' deaths):
--- `Rot_neck_em` stops turning the head, which keeps the matrix its last turn
--- gave it until `J_seq` builds it again from the clip at the next
--- `Joint_move`. The engine drops the turn as soon as the bit is up, so the
--- bit waits for that `Joint_move` (`NECK_STILL`), and the turn stays as it
--- was until then.
+-- `Neck_flg`'s bit 1 (the shotguns', magnums' and blasts' deaths, and in
+-- effect the spark shot's): `Rot_neck_em` stops turning the head, which
+-- keeps the matrix its last turn gave it until `J_seq` builds it again from
+-- the clip at the next `Joint_move`. The engine drops the turn as soon as
+-- the bit is up, so the bit waits for that `Joint_move` (`NECK_STILL`), and
+-- the turn stays as it was until then.
 local function neck_still(e)
     e:set_var(NECK_STILL, 1)
 end
@@ -1717,8 +1717,10 @@ end
 
 -- `FUN_00487ac0`: the spark shot's death. The fall, three of row 10's
 -- sparks at parts of `BLOOD_PARTS`, forty-five ticks of row 9's after
--- (`+0x23c`), the vines' command 7, `Neck_no` 0 (which `die` turns) and
--- `+0x238` 1, and the 26 parts' `Poly_rgb` 0x3F3F3F.
+-- (`+0x23c`), the vines' command 7, `Neck_no` 0 and `+0x238` 1, and the 26
+-- parts' `Poly_rgb` 0x3F3F3F. A part keeps its own turn and rate (`+0x98`,
+-- `+0x9c`), and part 0's are 0: `Rot_neck_em` turns nothing from here, and
+-- part 9 has its last turn until `J_seq` builds it from the clip.
 local function die_sparks(e)
     if e:routine(2) ~= 0 then
         dying(e)
@@ -1730,6 +1732,7 @@ local function die_sparks(e)
         blood(e, BLOOD_PARTS[e:rnd() & 0xF], 10)
     end
     e:set_var(BLOOD, 0x2D)
+    neck_still(e)
     command(e, 7, 3)
     for part = 0, PARTS - 1 do
         e:set_part_rgb(part, 0x3F3F3F)
@@ -1753,16 +1756,14 @@ local DIES <const> = {
     [0x13] = die_torn, -- `0x529fb8`: the Beretta's, the table's last, 0x11's.
 }
 
--- `FUN_004875c0`: `Routine_0` 3. `Rot_neck_em` turns `Neck_no`'s joint: 9, or
--- 0 once the spark shot's death (which keeps `Routine_1` 0xE) has set it.
+-- `FUN_004875c0`: `Routine_0` 3.
 local function die(e)
-    local neck = e:routine(1) == 0xE and 0 or 9
     local entry = DIES[e:routine(1)]
     if entry then
         entry(e)
     end
     if e:var(NECK_STILL) == 0 then
-        e:rot_neck_joint(neck, (e:angle() + side(e) * 0x800) & 0xFFFF, 0xC, 0x200)
+        e:rot_neck_joint(9, (e:angle() + side(e) * 0x800) & 0xFFFF, 0xC, 0x200)
     end
     e:set_died()
 end
@@ -1818,7 +1819,10 @@ local function init(e)
     e:set_neck_flags(0)
     e:set_body_ofs_x(800)
     e:set_body_box(-1500, 700, 0x5DC, 800)
-    e:set_var(PARTNERS, e:other_of(IVY) and 1 or 0)
+    -- `+0x234`: the other ivy.
+    local other = e:other_of(IVY)
+    e:set_parent(other)
+    e:set_var(PARTNERS, other and 1 or 0)
     e:set_var(T223, 0x5A)
     e:view_parts_alone((1 << PARTS) - 1)
     local set = VINE_SETS[(e:rnd() & 3) + 1]
@@ -1881,6 +1885,9 @@ local function main(e)
     e:set_var(SAVED, e:routine(1))
     e:set_var(SAVED + 1, e:routine(2))
     e:set_var(SAVED + 2, e:routine(3))
+    if e:var(PARTNERS) ~= 0 and e:has_parent() and e:parent_life() < 0 then
+        e:set_var(PARTNERS, 0)
+    end
     if e:room_enemy() & ROOM_SPAT ~= 0 and e:player_life() > 0 then
         e:set_room_enemy(e:room_enemy() & ~ROOM_SPAT)
     end
