@@ -9607,6 +9607,7 @@ impl GameSession {
             return;
         }
         let message_input = message_input(ui, &input, action, self.game.is_re2_room);
+        let ui = self.re2_screen_ui(ui);
         if self.game.re2_script_map.is_some() {
             self.tick_re2_script_map(pack, ui);
             return;
@@ -9848,7 +9849,7 @@ impl GameSession {
         } else {
             self.tick_re2_items(
                 pack,
-                ui,
+                self.re2_screen_ui(ui),
                 message_input(ui, &input, action, self.game.is_re2_room),
             );
         }
@@ -9860,6 +9861,24 @@ impl GameSession {
         self.menu_fade_draw = None;
         self.menu_open_delay = false;
         true
+    }
+
+    /// The keys as a status screen's page finds them. `Game_loop` puts
+    /// `fg_stop` back to 0 as it starts the screen's task, and the first
+    /// `Pad_set` after a stop leaves `Key_trg` empty (`0x4D0F30`): a decide,
+    /// a cancel or a map key that goes down on the page's first tick is
+    /// lost. START is the raw pad's. (The script map reads its keys after
+    /// its fade in, so it loses none.)
+    fn re2_screen_ui(&self, ui: UiInput) -> UiInput {
+        if self.re2_status_open != Some(RE2_STATUS_PAGE_TICK) {
+            return ui;
+        }
+        UiInput {
+            confirm: false,
+            cancel: false,
+            map: false,
+            ..ui
+        }
     }
 
     /// What the status pages read of this tick's pad: the four directions
@@ -39457,6 +39476,82 @@ proc main_00 { evt_end(0); }",
         for close in 1..RE2_STATUS_CLOSE_TICKS {
             tick(&mut session, UiInput::default());
             assert_eq!(session.re2_status_close, Some(close));
+        }
+    }
+
+    /// The stop a status screen opens under ends on the tick before its page's
+    /// first, and `Pad_set` raises no key on the tick after a stop: a cancel,
+    /// a decide or a map key pressed on it does nothing on START's screen, the
+    /// map and the item box, and works on the next (`first_press_201`'s 407
+    /// and 518 on START's screen, 737 and 848 on the map). START is read
+    /// from the raw pad and still closes them.
+    #[test]
+    fn re2_a_status_screens_first_tick_loses_the_press() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let press = |set: fn(&mut UiInput)| {
+            let mut ui = UiInput {
+                any: true,
+                ..UiInput::default()
+            };
+            set(&mut ui);
+            ui
+        };
+        let cancel = press(|ui| ui.cancel = true);
+        let confirm = press(|ui| ui.confirm = true);
+        let map = press(|ui| ui.map = true);
+        let start = press(|ui| ui.start = true);
+        let both = press(|ui| {
+            ui.start = true;
+            ui.cancel = true;
+        });
+        // Each screen up to the tick before its page's first.
+        let opened = |screen: &str| {
+            let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+            session.game.is_re2_room = true;
+            session.game.message_flags |= START_MESSAGE_BITS;
+            match screen {
+                "map" => re2_open_key_map(&mut session, &pack, false),
+                "box" => session.game.re2_box_open = true,
+                _ => re2_tick(&mut session, &pack, start),
+            }
+            for _ in 0..RE2_STATUS_PAGE_TICK {
+                if session.re2_status_open != Some(RE2_STATUS_PAGE_TICK - 1) {
+                    re2_tick(&mut session, &pack, UiInput::default());
+                }
+            }
+            assert_eq!(session.re2_status_open, Some(RE2_STATUS_PAGE_TICK - 1));
+            session
+        };
+        // The routine (3 the page, 2 EXIT) and sub of the box's or START's
+        // screen, and whether the screen is closing.
+        let state = |session: &GameSession| {
+            let game = &session.game;
+            let page = (game.re2_box.map(|page| (page.routine, page.sub)))
+                .or(game.re2_items.map(|page| (page.page, page.sub)));
+            (page, session.re2_status_close)
+        };
+        for (screen, presses) in [
+            ("START", &[("cancel", cancel), ("decide", confirm)][..]),
+            ("map", &[("cancel", cancel), ("map", map)]),
+            ("box", &[("cancel", cancel), ("decide", confirm)]),
+        ] {
+            for &(name, ui) in presses {
+                let mut idle = opened(screen);
+                re2_tick(&mut idle, &pack, UiInput::default());
+                let mut session = opened(screen);
+                re2_tick(&mut session, &pack, ui);
+                assert_eq!(state(&session), state(&idle), "{screen}: {name} is lost");
+                let before = state(&session);
+                re2_tick(&mut session, &pack, cancel);
+                assert_ne!(state(&session), before, "{screen}: after the {name}");
+            }
+            for (name, ui) in [("START", start), ("START with cancel", both)] {
+                let mut session = opened(screen);
+                re2_tick(&mut session, &pack, ui);
+                assert_eq!(session.re2_status_close, Some(0), "{screen}: {name}");
+                assert_eq!(session.re2_status_unfaded, screen == "box", "{name}");
+            }
         }
     }
 

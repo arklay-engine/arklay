@@ -1,0 +1,35 @@
+# room 201 as map_key_201 has it: a press on the first tick a status screen reads the pad (seven after the key that opens it) is lost, and one on the next works. START's screen with the cancel key on its first tick, then on its second, then the decide key on its first, each closed with START; the map with the cancel key on its first tick, then on its second, then the map key on its first (oracle/re2.md, "MAP floors")
+400 start
+403
+407 cancel
+409
+460 start
+464
+510 start
+513
+518 cancel
+520
+570 start
+574
+620 start
+623
+627 action
+629
+680 start
+684
+730 map
+733
+737 cancel
+739
+790 cancel
+794
+840 map
+843
+848 cancel
+850
+950 map
+953
+957 map
+959
+1010 cancel
+1014
