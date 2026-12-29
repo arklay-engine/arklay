@@ -3020,7 +3020,7 @@ impl Re2State {
     /// What `Bg_load` (`0x4C4700`) and `Psp_set` (`0x4DD120`) add to each
     /// channel of `room`'s picture and masks. They add 0x20 to every one in
     /// room 60D when `FUN_00442e40` reads `Marni`'s 0x6000, which it doesn't
-    /// under the recordings' renderer ([`fade_adjust_held`]).
+    /// under the recordings' renderer (`fade_adjust_held`).
     pub fn picture_light(&self, room: RoomId) -> [u8; 3] {
         if self.lab_lit(room) && !self.unlit_view {
             [0, 0x10, 0]
