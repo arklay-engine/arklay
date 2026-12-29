@@ -23,7 +23,7 @@ ticks = 2400
 setup_script = "moth_613.lua"
 input = "moth_613_walk.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,zm*,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,neck,msg,zm*,fgstat"
 expect = "match"
 requires = ["zm1.r1 != 10", "p.hp < 200"]
 frames = [344, 1743]

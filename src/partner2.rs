@@ -572,7 +572,7 @@ pub fn root_ck_sys(
     partner.soba = soba
         .filter(|soba| crate::zombie2::guide_check(world.guides, soba[0], soba[1]).is_some())
         .unwrap_or([world.player[0] as i16, world.player[2] as i16]);
-    let neck = work.neck.position;
+    let neck = work.neck.drawn();
     root_ck(
         &mut state,
         kind,
@@ -2506,7 +2506,7 @@ impl Auto<'_, '_, '_, '_> {
         let pos = self.pos();
         let shooter = crate::weapon2::Shooter {
             pos,
-            neck: self.m.work.neck.position.unwrap_or(pos),
+            neck: self.m.work.neck.drawn().unwrap_or(pos),
             angle: self.m.player.angle,
             weapon: ADA_WEAPON,
             level,
@@ -2897,6 +2897,44 @@ mod tests {
         assert_ne!(first(0), behind);
         assert_eq!(first(1), [-300, 400]);
         assert_eq!(first(0x13E7), [100, 200]);
+    }
+
+    /// Her `Root_ck` looks at the player from her head's `Workm`, which an
+    /// object's push after the last draw's leaves where it was
+    /// ([`crate::player2::Neck::drawn`]).
+    #[test]
+    fn a_partner_looks_from_where_the_last_draw_left_her_head() {
+        // A wall between the player and what stands past z 100.
+        let sca = [crate::state::ScaRect {
+            x: 400,
+            z: 100,
+            width: 100,
+            depth: 5000,
+            id: 0xFC80,
+            kind: 0x90C3,
+            floor: 0xF,
+        }];
+        let world = RootSys {
+            guides: &[],
+            guides_past: &[],
+            sca: &sca,
+            player: [1000, 0, 1000],
+            player_angle: 0,
+            player_neck: Some([1000, -1500, 1000]),
+            partner: true,
+            root_stack: crate::zombie2::RootStack::RECORDED,
+        };
+        let sees = |workm: Option<i32>, position: i32| {
+            let mut partner = Partner::placed(0, 0, [0; 4]);
+            let mut work = Work::default();
+            work.neck.workm = workm.map(|x| [x, -1500, 1000]);
+            work.neck.position = Some([position, -1500, 1000]);
+            root_ck_sys(&mut partner, &mut work, [0; 3], 0x45, 0x400, &world);
+            partner.status & crate::zombie2::STATUS_IN_SIGHT != 0
+        };
+        assert!(sees(Some(800), 0));
+        assert!(!sees(Some(0), 800));
+        assert!(sees(None, 800), "before the first draw");
     }
 
     #[test]

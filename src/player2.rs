@@ -1190,6 +1190,15 @@ pub struct Neck {
     pub moved: bool,
 }
 
+impl Neck {
+    /// The joint's `Workm` of a character that isn't an enemy, as whoever
+    /// reads it finds it: its own `Root_ck`, `Spl_enemy_ck` and shots, and
+    /// who looks at it ([`Self::workm`]).
+    pub(crate) fn drawn(&self) -> Option<[i32; 3]> {
+        self.workm.or(self.position)
+    }
+}
+
 /// Where `part` hangs from its parent: the work's `own` place for it
 /// (`Work::joint_offsets`), else the `skeleton`'s; none for a part the
 /// skeleton doesn't have.
@@ -4322,15 +4331,11 @@ impl Mover<'_, '_> {
     /// from the pose.
     pub(crate) fn rot_neck_em(&mut self, target: Option<[i32; 3]>, drawn: Option<[i32; 3]>) {
         if self.work.neck.flags & 1 != 0 {
-            // The head still moves with the body, for another's aim at it.
-            self.work.neck.position = self.chain_position(&[0, NECK_JOINT]);
             return;
         }
-        let from = self.chain_position(&[0, NECK_JOINT]);
-        let aim_from = drawn.or(from);
+        let aim_from = drawn.or_else(|| self.chain_position(&[0, NECK_JOINT]));
         let old = self.work.neck.turn[0];
         if let Some(turn) = self.rot_joint_em(NECK_JOINT, aim_from, old, target) {
-            self.work.neck.position = from;
             self.work.neck.turn[0] = turn;
         }
     }
@@ -4364,12 +4369,11 @@ impl Mover<'_, '_> {
     /// limit.
     pub(crate) fn rot_neck_dog(&mut self, target: Option<[i32; 3]>, drawn: [Option<[i32; 3]>; 2]) {
         let [first, second] = DOG_NECK;
-        let from = self.part_point(first, [0, 0, 0]);
         if self.work.neck.flags & 1 == 0 {
             let angle = self.player.angle as i16;
             let (rate, limit) = (DOG_NECK_RATE, DOG_NECK_LIMIT);
             let old = self.work.neck.turn[0];
-            let aim_from = drawn[0].or(from);
+            let aim_from = drawn[0].or_else(|| self.part_point(first, [0, 0, 0]));
             if let Some(turn) =
                 self.rot_joint_with(first, aim_from, old, target, angle, rate, limit)
             {
@@ -4384,7 +4388,6 @@ impl Mover<'_, '_> {
             }
             self.work.neck.two_turned = true;
         }
-        self.work.neck.position = from;
     }
 
     /// One joint of `Rot_neck_em`: its new yaw, starting from `old`.
@@ -4820,14 +4823,6 @@ impl Mover<'_, '_> {
     /// leaves for the ivy's vines.
     pub(crate) fn posed_parts(&self) -> Vec<Option<Matrix>> {
         self.posed_parts_turned(self.work.body_rotation(self.player.angle))
-    }
-
-    /// Part 0's place under the body (`M`'s, before `Joint_trans2` turns
-    /// it): the pose's offset at the work's height.
-    pub(crate) fn root_offset(&self) -> Option<[i32; 3]> {
-        const IDENTITY: [[i16; 3]; 3] = [[0x1000, 0, 0], [0, 0x1000, 0], [0, 0, 0x1000]];
-        let tree = self.pose_tree(IDENTITY);
-        tree.local.first().copied().flatten().map(|local| local.t)
     }
 
     /// `CompM(M, part 0's M)` between two draws, as `FUN_0045bb80` runs it:
@@ -10321,6 +10316,12 @@ impl PoseTree {
         }
     }
 
+    /// `part`'s matrix on its parent's, for other modules' tests.
+    #[cfg(test)]
+    pub(crate) fn set_local(&mut self, part: usize, local: Matrix) {
+        self.local[part] = Some(local);
+    }
+
     /// A tree of `parts` parts, each the child of the one before, unturned
     /// and in place, for other modules' tests.
     #[cfg(test)]
@@ -11890,9 +11891,9 @@ mod tests {
             player_angle: None,
         };
         let mut mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
-        mover.rot_neck_em(None, None);
+        mover.place_neck();
         let before = mover.work.neck.position.expect("a head on the pose");
-        // `Oba_ck_em` and `Sca_ck_em` push the body after `Rot_neck_em`.
+        // `Oba_ck_em` and `Sca_ck_em` push the body.
         mover.player.pos[0] += 18;
         mover.player.pos[2] -= 14;
         mover.place_neck();

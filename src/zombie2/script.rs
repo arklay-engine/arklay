@@ -2427,12 +2427,12 @@ impl UserData for Api {
             Ok(())
         });
         // `Rot_neck_em` on `Neck_no` `joint`, facing `angle`, from where the
-        // joint was last tick toward the player's head.
+        // last draw left the joint toward the player's head.
         methods.add_method_mut(
             "rot_neck_joint",
             |_, e, (joint, angle, rate, limit): (usize, i64, i32, i32)| {
                 let em = e.em();
-                let from = em.work().neck.position;
+                let from = em.own_neck();
                 // Only the yaw is used, which the player's position gives
                 // before their neck has one.
                 let target = em.world.player_neck.or(Some(em.world.player));

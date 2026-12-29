@@ -332,7 +332,7 @@ ticks = 1900
 setup_script = "tyrant_claire_702.lua"
 input = "tyrant_plug_702.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp,spe"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,neck,msg,inv,zm*,fgstat,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r1 == 4", "zm0.r1 == 3", "p.hp < 150"]
 frames = [344, 1899]

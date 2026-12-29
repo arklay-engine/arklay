@@ -11,7 +11,7 @@ ticks = 2400
 input = "sherry_21b_follow.txt"
 input_shift = 344
 setup = { pos = [-18460, 0, -22987], angle = 2048, health = 200, rnd = 6114, camera = 0, flags = [[3, 64], [3, 8], [3, 12]] }
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,es,spl,fgscn,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,neck,pneck,es,spl,fgscn,fgstat"
 expect = "match"
 record = "--start claire --warp 21B:-18460:0:-22987:2048:0 --flag 3:64 --flag 3:8 --flag 3:12 --life 200"
 
