@@ -148,6 +148,8 @@ expect = "match"
 requires = ["zm1.life == 32", "zm1.r0 == 3", "zm0.life == 12", "zm0.life == -78"]
 frames = [344, 899]
 frame_stride = 8
+# 0.01 measured
+frame_max_mean = 0.03
 record = "--start claire --warp 302:-13000:0:-12000:0 --flag 1:6 --life 200 --give 0:11:200 --give 1:0x14:60 --equip 11"
 
 # Her bowgun (weapon 0xC), aimed down, since its bolts pass over them otherwise: two hits, a death and a body shot again
