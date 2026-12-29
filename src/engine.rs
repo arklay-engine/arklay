@@ -22763,11 +22763,12 @@ struct MaskCache {
 /// background a texture of five bits a channel, widened with ones before the
 /// light and again on screen, where one without a light repeats its high bits
 /// ([`crate::adt`]), so its red and blue change too. Art finer than five bits
-/// moves by as much. A mask page's palette takes the light at its full eight
-/// bits.
+/// moves by as much, a brighter value never to a darker one where the light is
+/// held at white. A mask page's palette takes the light at its full eight bits.
 fn add_light(image: &mut Image, light: [u8; 3], picture: bool) {
     let wide = |five: u32| if five == 0 { 0 } else { five << 3 | 7 };
     let table = light.map(|add| {
+        let mut brightest = 0;
         std::array::from_fn::<u8, 256, _>(|value| {
             if !picture {
                 return (value as u8).saturating_add(add);
@@ -22775,9 +22776,9 @@ fn add_light(image: &mut Image, light: [u8; 3], picture: bool) {
             let value = value as u32;
             let five = value >> 3;
             let lit = (wide(five) + u32::from(add)).min(255) >> 3;
-            (value + wide(lit))
-                .saturating_sub(five << 3 | five >> 2)
-                .min(255) as u8
+            let moved = (value + wide(lit)).saturating_sub(five << 3 | five >> 2);
+            brightest = moved.min(255).max(brightest);
+            brightest as u8
         })
     });
     for texel in image.rgba.as_chunks_mut::<4>().0 {
@@ -39627,6 +39628,17 @@ proc main_00 { evt_end(0); }",
         add_light(&mut finer, [0, 0x10, 0], true);
         let expected = [[wide(9) + 1, wide(11) + 1, 0, 255], [0; 4]];
         assert_eq!(finer.rgba, expected.concat());
+        // A smooth highlight has no step down in it.
+        let mut ramp = Image {
+            width: 256,
+            height: 1,
+            rgba: (0..=255).flat_map(|v| [v, v, v, 255]).collect(),
+        };
+        add_light(&mut ramp, [0, 0x10, 0], true);
+        let ramp = ramp.rgba.as_chunks::<4>().0;
+        for channel in 0..3 {
+            assert!(ramp.is_sorted_by_key(|texel| texel[channel]), "{channel}");
+        }
     }
 
     /// A mask page's palette takes the light at eight bits: 60A's bunk is 49
