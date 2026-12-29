@@ -5775,7 +5775,7 @@ struct PageFlags {
     /// the object in RE2 ([`PacketMix::KnockOut`]).
     twin: bool,
     /// RE2's Direct3D texture has a texel whose alpha isn't full (Marni's
-    /// `+0x2c`, `FUN_0040FFD0`), so `TransObjectNgTin3_VinsNins` queues the
+    /// `+0x2c`, `MarniSurface2::Blt`), so `TransObjectNgTin3_VinsNins` queues the
     /// triangle: alpha-blended by the filtered texel's alpha, with no depth
     /// write.
     keyed: bool,
@@ -7439,7 +7439,9 @@ fn sample_bilinear(texture: &Image, u: f32, v: f32) -> [u8; 4] {
 /// (`0x443F70`) makes a TIM wider than 256 two textures, its first 256
 /// columns and the rest from column 256 (`textureHandle1`), so a packet on
 /// a page from column 256 samples the second; anything else is one texture
-/// as wide as its TIM, at most 256.
+/// as wide as its TIM, at most 256. A character's is 256 wide whatever its
+/// TIM fills of it, since Classic Rebirth's loader stands in for
+/// `Pl_load_texture`: the columns past the TIM's are memory it never writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct MarniSurface {
     /// The surface's first column in the TIM.
@@ -7453,9 +7455,14 @@ struct MarniSurface {
 }
 
 fn marni_surface(triangle: &Triangle, texture: &Texture8) -> MarniSurface {
+    let character = triangle.marni.is_some();
     let surface = |base: u32, origin: u32| MarniSurface {
         base,
-        width: texture.width.saturating_sub(base).clamp(1, 256),
+        width: if character {
+            256
+        } else {
+            texture.width.saturating_sub(base).clamp(1, 256)
+        },
         origin,
     };
     let past_256 = u32::from(triangle.page_x) >= 256 && texture.width > 256;
@@ -7641,6 +7648,9 @@ impl MarniSurface {
     ) -> ([u8; 4], bool) {
         let column = self.base as usize + x;
         let width = texture.width as usize;
+        if column >= width {
+            return ([0; 4], false);
+        }
         let index = texture
             .indices
             .get(y * width + column)
@@ -7745,7 +7755,9 @@ impl MarniTexels {
         Self { entries, strips }
     }
 
-    /// The surface's texel at `(x, y)`, as [`MarniSurface::texel`] gives it.
+    /// The surface's texel at `(x, y)`, as [`MarniSurface::texel`] gives it:
+    /// transparent past the TIM's last column, which stands for whatever the
+    /// memory there held.
     #[inline(always)]
     fn texel(
         &self,
@@ -7755,9 +7767,13 @@ impl MarniTexels {
         y: usize,
     ) -> ([u8; 4], bool) {
         let column = surface.base as usize + x;
+        let width = texture.width as usize;
+        if column >= width {
+            return ([0; 4], false);
+        }
         let index = texture
             .indices
-            .get(y * texture.width as usize + column)
+            .get(y * width + column)
             .copied()
             .unwrap_or(0);
         let strip = if self.strips {
@@ -11128,10 +11144,11 @@ mod tests {
             MarniPalette::Strips([0, 0, 1, 2]),
         ] {
             let texels = MarniTexels::new(&texture, palette);
-            for base in [0, 128, 256] {
+            // The last runs past the TIM's columns.
+            for base in [0, 128, 256, 384] {
                 let surface = MarniSurface {
                     base,
-                    width: texture.width.saturating_sub(base).clamp(1, 256),
+                    width: 256,
                     origin: base,
                 };
                 for y in 0..texture.height as usize {
@@ -11175,6 +11192,61 @@ mod tests {
             sample_marni(&texture, surface, palette, 1.0, 0.5).0,
             [0, lerp_unorm8(128, 255, 0), lerp_unorm8(128, 0, 255), 255]
         );
+    }
+
+    /// Classic Rebirth's loader gives every character texture 256 columns, so
+    /// a TIM of 128 (enemy 0x37's) or the last 128 of one of 384 (a scene
+    /// character's) leaves half of it unwritten. A coordinate is over 255 all
+    /// the same, and what the unwritten half holds isn't opaque throughout,
+    /// so the part is queued: 0x37's tentacles cover the blood sprites behind
+    /// them and not those in front (`g5_death_704`). A room object's texture
+    /// is as wide as its TIM.
+    #[test]
+    fn a_characters_texture_is_256_wide_and_keyed_past_its_tims_columns() {
+        let filtered = |surface, page_x| Triangle {
+            filtered: true,
+            ..character_triangle([0, 1, 2, 3], surface, page_x)
+        };
+        for (tim, page_x, which, base) in [
+            (128, 0, MarniTexture::First, 0),
+            (384, 256, MarniTexture::Second, 256),
+        ] {
+            let texture = Texture8 {
+                width: tim,
+                indices: vec![1; tim as usize],
+                ..character_texture()
+            };
+            let triangle = filtered(which, page_x);
+            let surface = marni_surface(&triangle, &texture);
+            assert_eq!((surface.base, surface.width), (base, 256));
+            let vertex = RasterVertex {
+                position: [0.0; 2],
+                w: 1.0,
+                u: (base + 127) as f32,
+                v: 0.0,
+                shade: [1.0; 3],
+            };
+            let [u, _] = surface.uv(&vertex, &texture);
+            assert_eq!(u, 127.0 / 255.0);
+            let palette = MarniPalette::of(&triangle);
+            assert_eq!(sample_marni(&texture, surface, palette, u, 0.5).0[3], 255);
+            // The left edge is filtered half with column 255.
+            let edge = sample_marni(&texture, surface, palette, 0.0, 0.5).0[3];
+            assert_eq!(edge, lerp_unorm8(128, 0, 255));
+            let page = KnockoutTwins::default().get(&texture, &triangle);
+            assert!(page.keyed, "{tim}");
+            let object = Triangle {
+                marni: None,
+                palette_row: 0,
+                ..triangle
+            };
+            assert_eq!(marni_surface(&object, &texture).width, 128);
+            assert!(!KnockoutTwins::default().get(&texture, &object).keyed);
+        }
+        // One that fills it has no such texel.
+        let triangle = filtered(MarniTexture::Second, 256);
+        let page = KnockoutTwins::default().get(&character_texture(), &triangle);
+        assert!(!page.keyed);
     }
 
     #[test]

@@ -4112,6 +4112,20 @@ impl GameSession {
     /// the menu bits (`0x100`/`0x40`); while the menu is up the room stays
     /// frozen and the same input drives the menu.
     fn tick(&mut self, pack: &Pack, ui: UiInput, input: player::Input, action: bool) -> Result<()> {
+        let ticked = self.tick_game_loop(pack, ui, input, action);
+        self.screen_statics
+            .keep_re2_burst_at(self.game.re2.effects.burst_at);
+        ticked
+    }
+
+    /// [`Self::tick`]'s own work.
+    fn tick_game_loop(
+        &mut self,
+        pack: &Pack,
+        ui: UiInput,
+        input: player::Input,
+        action: bool,
+    ) -> Result<()> {
         let (ui, input, action) = self.re2_demo_pad(ui, input, action);
         if self.tick_re2_demo_end() {
             // `WinMain` counts the black ticks too.
@@ -5451,8 +5465,11 @@ impl GameSession {
                     self.re2_return_move();
                 }
                 self.re2_stopped_enemy_pass(pack);
+                self.re2_stopped_areas();
                 self.re2_stopped_frame_draw(stopped);
                 show_re2_live_cut(&mut self.loaded.room, &self.game);
+                // No room has a door that needs no press where an item lies.
+                self.game.re2.stopped_door = false;
             }
             let window_input = {
                 use game::status2::Input;
@@ -7013,22 +7030,25 @@ impl GameSession {
         }
         self.game.re2.shown_cut = self.loaded.room.current_cut as u8;
         self.re2_stopped_enemy_pass(pack);
-        self.re2_stopped_frame_draw(true);
         self.re2_stopped_areas();
+        self.re2_stopped_frame_draw(true);
+        self.swing_re2_hair_stopped();
         true
     }
 
     /// `Sce_at` with the scheduler off ([`GameState::re2_stopped_area_pass`]),
     /// and the damage its `Sce_Damage` areas did to the player. The
-    /// self-destruct's passes past the time's end don't reach it. The frame's
-    /// player, and with them the hair, is drawn after them.
+    /// self-destruct's passes past the time's end don't reach it. It comes
+    /// before the frame's draw and `Esp_move`
+    /// ([`GameSession::re2_stopped_frame_draw`]).
     fn re2_stopped_areas(&mut self) {
         if !self.game.re2.clock.stopped {
             self.game
                 .re2_stopped_area_pass(self.player.pos, self.player.angle);
             self.game.take_re2_damage(&mut self.player.pos);
+            // The draw and `Esp_move` go by the work's `Pos`, pushed or not.
+            self.game.entities[0].pos = self.player.pos;
         }
-        self.swing_re2_hair_stopped();
     }
 
     /// Open RE2's item box screen, the tick after the lid stopped: the
@@ -10073,11 +10093,12 @@ impl GameSession {
         self.re2_return_move();
         if self.game.is_re2_room {
             self.re2_stopped_enemy_pass(pack);
-            self.re2_stopped_frame_draw(false);
-            show_re2_live_cut(&mut self.loaded.room, &self.game);
             // Mode 3 falls into the room pass, `Sce_at` included, under
             // `fg_stop`'s 0xEF; mode 5 puts `fg_stop` back on the next tick.
             self.re2_stopped_areas();
+            self.re2_stopped_frame_draw(false);
+            show_re2_live_cut(&mut self.loaded.room, &self.game);
+            self.swing_re2_hair_stopped();
             // A door here would set `Game` to 1, and case 1 would take it
             // once the fade in is done. It can't happen: the player hasn't
             // moved since the open, whose pass would have restarted the open
@@ -10105,9 +10126,12 @@ impl GameSession {
             Re2Save::Open(ticks) if ticks < RE2_SAVE_START => {
                 if save.stopped_frame() {
                     self.re2_stopped_enemy_pass(pack);
+                    self.re2_stopped_areas();
                     self.re2_stopped_frame_draw(true);
                     show_re2_live_cut(&mut self.loaded.room, &self.game);
                     self.swing_re2_hair_stopped();
+                    // Nor where a typewriter stands.
+                    self.game.re2.stopped_door = false;
                 }
             }
             Re2Save::Open(_) => {
@@ -14998,6 +15022,7 @@ impl App {
         // first room's `St_room_set` is past by now: only 60E's reads the
         // byte, where no new game starts and no typewriter stands.
         session.game.re2.status_cut = self.statics.re2_status_cut();
+        session.game.re2.effects.burst_at = self.statics.re2_burst_at();
         // A trace's voice lengths, asked for while the title was up.
         if let Some(ticks) = self.pending_voice_ticks.take() {
             session.game.re2.voice_ticks = ticks;
@@ -38456,6 +38481,64 @@ proc main_00 { evt_end(0); }",
         }
     }
 
+    /// `Sce_at` comes before the draw on a screen's room tick, so a damage
+    /// area's push is in that frame's parts, and `Esp_move`'s effects on them.
+    #[test]
+    fn re2_a_damage_areas_push_on_a_screens_room_tick_is_in_its_draw() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let tick = |session: &mut GameSession| re2_tick(session, &pack, UiInput::default());
+        type Pass<'a> = (&'a str, &'a dyn Fn(&mut GameSession));
+        let passes: [Pass<'_>; 4] = [
+            ("get-item window", &|session| {
+                re2_open_item_window(session);
+                tick(session);
+            }),
+            ("save screen", &|session| {
+                session.re2_save = Some(Re2Save::Requested);
+                tick(session);
+            }),
+            ("option screen", &|session| {
+                session.begin_re2_config_open();
+                tick(session);
+            }),
+            ("return", &|session| session.return_re2_room(&pack)),
+        ];
+        for (name, pass) in passes {
+            let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+            session.game.is_re2_room = true;
+            session.game.entities[0].health = 200;
+            session.game.entities[0].pos = [50, 0, 50];
+            session.player.pos = [50, 0, 50];
+            let work = &mut session.game.re2.player;
+            work.be_flg |= 1;
+            work.damage_cnt = 0;
+            work.parts_at = Some([50, 0, 50]);
+            work.parts = vec![Some(crate::player2::Matrix {
+                m: crate::player2::rot_matrix([0; 3]),
+                t: [50, -1000, 50],
+            })];
+            session.game.room_actions[20] = Some(game::RoomAction {
+                slot: 20,
+                kind: game::RoomActionKind::Other,
+                zone: [-1000, -1000, 2000, 2000],
+                sce: crate::scd2::host::SCE_DAMAGE,
+                handler: 1,
+                flags: 0x41,
+                params: [0; 8],
+                item_data: None,
+                room_items_flag: 0xFF,
+                reach_animation: false,
+            });
+            pass(&mut session);
+            let [x, _, z] = session.player.pos;
+            assert_ne!([x, z], [50, 50], "{name}: pushed");
+            assert_eq!(session.game.entities[0].pos, session.player.pos, "{name}");
+            let part0 = session.game.re2.player.parts[0].unwrap();
+            assert_eq!([part0.t[0], part0.t[2]], [x, z], "{name}");
+        }
+    }
+
     /// A pick-up taken while a script flashes the screen (room 604's sparks,
     /// on fade 0): `Game_loop`'s mode 1 starts the get-item window only once
     /// `Fade_status(0)` says the fade is over, and until then the room plays
@@ -38511,9 +38594,10 @@ proc main_00 { evt_end(0); }",
 
     /// The other screens' room ticks are the same passes: the get-item
     /// window's, the save screen's and the option screen's opens, and the
-    /// return from any of them.
+    /// return from any of them. Each reaches `Sce_at` (`0x4C04E2`) before the
+    /// draw, for the areas that need no press.
     #[test]
-    fn re2_every_screens_room_ticks_check_the_cut() {
+    fn re2_every_screens_room_ticks_check_the_cut_and_the_areas() {
         let dir = TempDir::new();
         let (pack, a, _) = debug_menu_pack(&dir);
         let tick = |session: &mut GameSession| re2_tick(session, &pack, UiInput::default());
@@ -38563,8 +38647,23 @@ proc main_00 { evt_end(0); }",
                 session.game.set_camera_cut(2);
                 session.game.camera.locked = locked;
                 session.game.entities[0].pos = [50, 0, 50];
+                session.player.pos = [50, 0, 50];
+                // Under the player: flag 5:8 raised (`Sce_Flg_chg`).
+                session.game.room_actions[20] = Some(game::RoomAction {
+                    slot: 20,
+                    kind: game::RoomActionKind::Other,
+                    zone: [-1000, -1000, 2000, 2000],
+                    sce: crate::scd2::host::SCE_FLAG_CHANGE,
+                    handler: 1,
+                    flags: 0x41,
+                    params: [5, 0, 8, 0, 1, 0, 0, 0],
+                    item_data: None,
+                    room_items_flag: 0xFF,
+                    reach_animation: false,
+                });
                 let passes = session.re2_stopped_enemy_passes;
                 pass(&mut session);
+                assert!(session.game.re2.flag(5, 8), "{name}, {locked}");
                 assert_eq!(session.re2_stopped_enemy_passes - passes, 1, "{name}");
                 assert_eq!(session.loaded.room.current_cut, cut, "{name}, {locked}");
                 // The frame's draws ran under the cut that was on screen.
@@ -44723,6 +44822,36 @@ proc main_00 { evt_end(0); }",
             session.screen_statics.re2_handgun_frame(),
             HandgunFrame(0x83)
         );
+    }
+
+    /// Where a round last burst outlives the game it burst in: a grenade that
+    /// bursts on a wall in the next one writes nothing, and its hit on G5
+    /// starts its effects there (`Em36_bomdm`).
+    #[test]
+    fn a_new_session_keeps_where_the_last_ones_round_burst() {
+        let dir = TempDir::new();
+        let (pack, mut session) = re2_typewriter_session(&dir);
+        let other = TempDir::new();
+        let (_, next) = re2_typewriter_session(&other);
+        let (its_pack, _) = re2_typewriter_session(&other);
+        let mut app = App::new(its_pack, dir.0.join("saves"), false);
+        session.game.re2.effects.burst_at = [100, -900, 300];
+        app.start_session(session);
+        let burst_at = |app: &mut App| {
+            let Mode::Play(session) = &mut app.mode else {
+                panic!("expected a session");
+            };
+            session.game.re2.effects.burst_at
+        };
+        assert_eq!(burst_at(&mut app), [0; 3], "a fresh process's");
+        let Mode::Play(session) = &mut app.mode else {
+            panic!("expected a session");
+        };
+        session.game.re2.effects.burst_at = [100, -900, 300];
+        let (ui, input) = Default::default();
+        session.tick(&pack, ui, input, false).unwrap();
+        app.start_session(next);
+        assert_eq!(burst_at(&mut app), [100, -900, 300]);
     }
 
     /// A plain Leon's game after one of his third outfit's: the boot's own

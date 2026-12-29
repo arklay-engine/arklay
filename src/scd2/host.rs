@@ -2504,7 +2504,10 @@ impl Re2State {
             let at = match &character.zombie {
                 Some(zombie) => {
                     let part = zombie.kage_part(character.id, character.work.kind);
-                    zombie.ground_place(part, character.body.pos)
+                    // One on a part of the player's has its own place there in
+                    // `Pos` until the draw turns it into the room's.
+                    let pos = character.work.super_local;
+                    zombie.ground_place(part, pos.unwrap_or(character.body.pos))
                 }
                 None => character.work.kage_at,
             };

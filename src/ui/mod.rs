@@ -364,6 +364,8 @@ pub struct ScreenStatics(
     std::rc::Rc<std::cell::Cell<(crate::player2::HandgunFrame, crate::player2::HandgunUpdate)>>,
     /// RE 2's `0x692FAC` ([`crate::scd2::host::Re2State::status_cut`]).
     std::rc::Rc<std::cell::Cell<u8>>,
+    /// RE 2's `DWORD_00989e80` ([`crate::esp2::Effects::burst_at`]).
+    std::rc::Rc<std::cell::Cell<[i16; 3]>>,
 );
 
 impl ScreenStatics {
@@ -425,6 +427,18 @@ impl ScreenStatics {
     /// A status task has opened on `cut`.
     pub fn set_re2_status_cut(&self, cut: u8) {
         self.2.set(cut);
+    }
+
+    /// Where a round last burst in RE 2's play, which no new game and no load
+    /// clears: `Init_global`, `Esp_init_C` and `Load_pop` leave it alone, and
+    /// the save block doesn't hold it.
+    pub fn re2_burst_at(&self) -> [i16; 3] {
+        self.3.get()
+    }
+
+    /// Keep it for the next session's play.
+    pub fn keep_re2_burst_at(&self, at: [i16; 3]) {
+        self.3.set(at);
     }
 
     /// Take on the loads `other` saw since it was made: a session's own

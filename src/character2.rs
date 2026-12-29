@@ -8775,6 +8775,61 @@ pub(crate) mod tests {
         assert_eq!(licker.shadow_scale(), 9000 - 1500 + 900);
     }
 
+    /// `Em_22`'s init puts its first two parts where the body is, so its first
+    /// shadow is sized by the ceiling it hangs from, which no draw has
+    /// composed it at yet.
+    #[test]
+    fn a_lickers_first_shadow_goes_by_the_place_its_init_gave_it() {
+        let mut zombie = crate::zombie2::Zombie::default();
+        zombie.licker = Some(Box::default());
+        let mut game = GameState::default();
+        let mut body = sherry(0);
+        body.id = 0x22;
+        body.work.routine = [1, 0, 0, 0];
+        for (height, scale) in [(0, 9000), (-5400, 3600)] {
+            let script = format!("function update(e) e:set_pos(0, {height}, 0) e:init_parts() end");
+            let _ = tick_of_id(0x22, &script, &mut zombie);
+            body.zombie = Some(zombie.clone());
+            game.re2.characters.0 = vec![Some(Box::new(body.clone()))];
+            game.re2.draw_works(None, None);
+            let body = game.re2.characters.0[0].as_deref().unwrap();
+            let licker = body.zombie.as_ref().unwrap().licker.as_ref().unwrap();
+            assert_eq!(licker.shadow_scale(), scale);
+        }
+    }
+
+    /// A body on a part of the player's has its own place there in `Pos` when
+    /// `Game_loop` looks for its `Ground`, on a stopped tick too: the draw
+    /// turns it into the room's only after.
+    #[test]
+    fn a_body_on_the_player_finds_its_ground_under_its_own_place() {
+        let step = crate::objects::ObjectRecord {
+            pos: [1500, 0, 1500],
+            be_flg: 1,
+            atd2: crate::objects::ObjectAtd {
+                ofs: [0, 0, 0],
+                at_w: 300,
+                at_h: 900,
+                at_d: 300,
+            },
+            ..Default::default()
+        };
+        let mut body = sherry(0);
+        body.id = 0x29;
+        body.be_flg = 0x300_0001;
+        body.body.pos = [5000, -1200, 5000];
+        body.zombie = Some(Default::default());
+        let mut game = GameState::default();
+        game.re2.effects.object_records = vec![step];
+        for (local, ground) in [(None, 0), (Some([1500, -1200, 1500]), -900)] {
+            body.work.super_local = local;
+            game.re2.characters.0 = vec![Some(Box::new(body.clone()))];
+            game.re2.draw_works(None, None);
+            let body = game.re2.characters.0[0].as_deref().unwrap();
+            assert_eq!(body.work.ground, ground, "{local:?}");
+        }
+    }
+
     /// `FUN_00461f90` and the spider's `FUN_004719f0` set a flung part's
     /// `Be_flg` 0x40, which stops the draw composing it: it leaves from where
     /// the last draw left it, not from this tick's pose.

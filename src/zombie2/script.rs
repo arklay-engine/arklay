@@ -699,7 +699,16 @@ impl UserData for Api {
             },
         );
         methods.add_method_mut("init_parts", |_, e, ()| {
-            let pos = e.em().mover.player.pos;
+            let em = e.em();
+            let pos = em.mover.player.pos;
+            // Into the parts' `Workm` too, which the shadow's size (part 0's
+            // height, `Em22_before`) and the shots read before any draw.
+            let placed = player2::Matrix {
+                t: pos,
+                ..player2::Matrix::default()
+            };
+            em.z.write_workm(0, Some(placed));
+            em.z.write_workm(1, Some(placed));
             let l = e.l()?;
             l.part0 = pos;
             l.part1 = pos;

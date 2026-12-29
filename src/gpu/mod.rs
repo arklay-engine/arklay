@@ -4546,6 +4546,81 @@ mod tests {
         gpu.retire();
     }
 
+    /// A character's texture is 256 wide whatever its TIM fills, and the rest
+    /// is transparent on both renderers: of [`re2_near_plane_scene_mesh`] over
+    /// a page cut to two cells, the third triangle, whose cell is past it,
+    /// isn't drawn. A texel read past the page would show, whatever a driver
+    /// makes of it: entry 0 is the third triangle's blue here, as is the last
+    /// column (which no triangle samples), and one from the row's start would
+    /// be another colour than the software renderer's. The GPU half skips
+    /// with no SDL video or no SPIR-V capable GPU.
+    #[test]
+    fn a_character_is_transparent_past_its_pages_columns() {
+        let (_, whole) = cube();
+        let mut texture = Texture8 {
+            width: 16,
+            indices: (0..16 * whole.height)
+                .map(|i| match i % 16 {
+                    15 => 3,
+                    column => (column / 8 + 1) as u8,
+                })
+                .collect(),
+            ..whole
+        };
+        texture.palettes[0] = [40, 40, 200, 255];
+        let draw = |frame: &mut dyn FnMut(&GameplayScene<'_>) -> Vec<Option<usize>>| {
+            with_near_plane_scene(&texture, |scene| {
+                let meshes = [EntityMesh {
+                    marni: Some(crate::model::MarniLayout::enemy(0x37)),
+                    ..scene.meshes[0]
+                }];
+                frame(&GameplayScene {
+                    meshes: &meshes,
+                    ..*scene
+                })
+            })
+        };
+        let count = |shown: &[Option<usize>]| {
+            [0, 1, 2].map(|triangle| shown.iter().filter(|&&s| s == Some(triangle)).count())
+        };
+        let check = |name: &str, shown: &[Option<usize>]| {
+            let [cut, behind, past] = count(shown);
+            assert!(cut > 200 && behind > 200, "{name}: {cut} and {behind}");
+            assert_eq!(past, 0, "{name}: texels past the page are drawn");
+        };
+        let software = draw(&mut |scene| {
+            let mut software = Framebuffer::new();
+            scene.draw(&mut software);
+            shown_triangles(&software.rgba)
+        });
+        check("software", &software);
+
+        let _lock = crate::audio::test_lock::sdl();
+        let Ok(_sdl) = crate::engine::SdlHandle::acquire() else {
+            eprintln!("skipping the GPU half: SDL video unavailable");
+            return;
+        };
+        let mut gpu = match GpuRenderer::offscreen(1) {
+            Ok(gpu) => gpu,
+            Err(err) => {
+                eprintln!("skipping the GPU half: {err:#}");
+                return;
+            }
+        };
+        let hardware = draw(&mut |scene| {
+            gpu.record_scene(scene, None).unwrap();
+            shown_triangles(&gpu.read_scene().unwrap())
+        });
+        check("GPU", &hardware);
+        let covered = software.iter().flatten().count();
+        let different = (software.iter().zip(&hardware))
+            .filter(|(software, hardware)| software != hardware)
+            .count();
+        // Only the edges may disagree (different fill rules).
+        assert!(different * 20 < covered, "{different} of {covered} differ");
+        gpu.retire();
+    }
+
     /// A torn frame ([`crate::render::torn_rows`]) on the GPU: its rows of
     /// bodies move left as the software renderer moves them, an object of the
     /// room's (below `mirror_from`) is drawn over the tear in its place, and
