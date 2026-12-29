@@ -117,7 +117,7 @@ const SPLITS: u32 = 3;
 impl TmdObject {
     /// `ObjTexture_create_handle` (`0x433400`): the object with every
     /// triangle cut in eight, as RE 2 draws the parts of its doors that ask
-    /// for it, and two rooms' objects.
+    /// for it.
     ///
     /// `0x432F80` cuts a triangle at the middle of its longest edge, and
     /// both halves again, twice. The new corner's position and normal are
