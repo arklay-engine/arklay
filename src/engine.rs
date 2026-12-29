@@ -23977,12 +23977,13 @@ fn swap_cbuff_view(
     let load = re2 && swap_cbuff_loads(before, now, pending, no_load);
     game.re2.view_cut =
         re2_view_cut(game.re2.view_cut, before, now, load, no_load).filter(|_| re2 && !screen);
-    if load {
-        room.view_list = None;
-    }
     let shown = game.re2.view_cut.unwrap_or(now.1);
     let origin = game.origin();
-    if re2 && game.re2.step_lab_light(origin, shown, load) {
+    let light = re2 && game.re2.step_lab_light(origin, shown, load);
+    if load || light {
+        room.view_list = None;
+    }
+    if light {
         SwapLoad::Light
     } else if load {
         SwapLoad::Cut
@@ -24021,6 +24022,48 @@ fn re2_masks_over_bars(
             })
         })
         .collect()
+}
+
+/// What an object is drawn with: its own colour, less red and blue where the
+/// lab's light is on (`lit`; `Get_rgb2`, on the colour as `shade` doubles it).
+/// One blown up keeps `Om_disp`'s 0x808080, whatever its own colour, and RE2's
+/// water goes to `Mizu_trans` (`0x4C7DE0`), which never calls `Get_rgb2`.
+fn object_tint(record: &objects::ObjectRecord, lit: bool) -> [u8; 3] {
+    if record.blown_up.is_some() {
+        return [255; 3];
+    }
+    let [red, green, blue] = record.shade();
+    if !lit || record.id == objects::WATER_OBJECT {
+        return [red, green, blue];
+    }
+    let less = |channel: u8| channel.saturating_sub(31);
+    [less(red), green, less(blue)]
+}
+
+/// The player's draws, as the parts each leaves out (`hidden` in every one)
+/// and its colour. RE2's parts have colours of their own (`Poly_rgb`), a draw
+/// for each as a character's: TO-FU's body ([`crate::player2::tofu_colour`]),
+/// what a script sets (`Parts_set`), or a skin's part under the lab's light.
+fn player_part_draws(game: &game::GameState, origin: RoomId, hidden: u32) -> Vec<(u32, [u8; 3])> {
+    let mut draws = vec![(hidden, game.player_tint)];
+    if !game.is_re2_room {
+        return draws;
+    }
+    let plain = game.re2.lab_rgb(origin, crate::player2::DEFAULT_PART_RGB);
+    if game.re2.lab_lit(origin) {
+        draws[0].1 = crate::player2::part_tint(plain);
+    }
+    let skin = crate::joint_skin::Skin::of_player(game.re2.pl_id);
+    let skin = skin.map_or(0, |skin| skin.part_bit());
+    let part_rgb = game.re2.lab_parts(origin, game.re2.player.part_rgb, skin);
+    for (part, &rgb) in part_rgb.iter().enumerate() {
+        if hidden & (1 << part) != 0 || rgb == plain {
+            continue;
+        }
+        draws[0].0 |= 1 << part;
+        draws.push((!(1 << part), crate::player2::part_tint(rgb)));
+    }
+    draws
 }
 
 /// Draw `room` through the cut on screen: `view_cut` (a cut `cut_chg`'s bit 7
@@ -28378,18 +28421,7 @@ fn render_frame_on(
             mesh: flying.as_ref().unwrap_or(&asset.model),
             texture: &asset.texture,
             joints,
-            // One blown up is drawn at `Om_disp`'s 0x808080, whatever its own
-            // colour.
-            tint: if flying.is_some() {
-                [255; 3]
-            } else if game.is_re2_room && game.re2.lab_lit(origin) {
-                // `Get_rgb2`, on the colour as `shade` doubles it.
-                let [red, green, blue] = record.shade();
-                let less = |channel: u8| channel.saturating_sub(31);
-                [less(red), green, less(blue)]
-            } else {
-                record.shade()
-            },
+            tint: object_tint(record, game.is_re2_room && game.re2.lab_lit(origin)),
             // The record's background blend weight: the TMD's first
             // semi-transparent primitive picks the ABR mode, and
             // `cmd_omodel_set`'s armed override (the water-tank surface) wins
@@ -28837,27 +28869,7 @@ fn render_frame_on(
             });
         let off = game.re2.player.hidden_parts | game.re2.player.unseen_parts;
         let hidden = hidden | off | weapon_slot | unplaced;
-        // RE2's parts' colours (`Poly_rgb`), a draw for each as a character's:
-        // TO-FU's body ([`crate::player2::tofu_colour`]), or what a script
-        // sets (`Parts_set`).
-        let mut draws = vec![(hidden, game.player_tint)];
-        if game.is_re2_room {
-            let plain = game.re2.lab_rgb(origin, crate::player2::DEFAULT_PART_RGB);
-            if game.re2.lab_lit(origin) {
-                draws[0].1 = crate::player2::part_tint(plain);
-            }
-            let skin = crate::joint_skin::Skin::of_player(game.re2.pl_id);
-            let skin = skin.map_or(0, |skin| skin.part_bit());
-            let part_rgb = game.re2.lab_parts(origin, game.re2.player.part_rgb, skin);
-            for (part, &rgb) in part_rgb.iter().enumerate() {
-                if hidden & (1 << part) != 0 || rgb == plain {
-                    continue;
-                }
-                draws[0].0 |= 1 << part;
-                draws.push((!(1 << part), crate::player2::part_tint(rgb)));
-            }
-        }
-        for (hidden_joints, tint) in draws {
+        for (hidden_joints, tint) in player_part_draws(game, origin, hidden) {
             meshes.push(EntityMesh {
                 mesh: player_skin.as_ref().unwrap_or(&assets.emd.mesh),
                 texture: &assets.emd.texture,
@@ -39501,6 +39513,52 @@ proc main_00 { evt_end(0); }",
         assert_eq!(seen(0x41, true), ([0, 0x10, 0, 255], red, green));
     }
 
+    /// The lab's light takes red and blue off every part of the player but a
+    /// joint skin's (Ada's part 0).
+    #[test]
+    fn the_labs_light_is_on_the_players_parts_but_not_a_skin() {
+        use crate::player2::{DEFAULT_PART_RGB, part_tint};
+        let id = RoomId::parse("6090").unwrap();
+        let mut game = game::GameState::new(id, &effect_test_room());
+        game.is_re2_room = true;
+        game.player_tint = part_tint(DEFAULT_PART_RGB);
+        let mut draws = |pl_id, lit| {
+            (game.re2.pl_id, game.re2.lab_light) = (pl_id, lit);
+            player_part_draws(&game, id, 0b100)
+        };
+        let (plain, green) = (part_tint(DEFAULT_PART_RGB), part_tint(0x0070_8070));
+        assert_ne!(plain, green);
+        assert_eq!(draws(0, false), [(0b100, plain)]);
+        assert_eq!(draws(0, true), [(0b100, green)]);
+        assert_eq!(draws(0x0E, false), [(0b100, plain)]);
+        assert_eq!(draws(0x0E, true), [(0b101, green), (!1, plain)]);
+    }
+
+    /// The lab's light takes red and blue off an object, but not off one
+    /// blown up or the water.
+    #[test]
+    fn the_labs_light_is_on_an_object_unless_blown_up_or_water() {
+        let object = objects::ObjectRecord {
+            id: 2,
+            ..Default::default()
+        };
+        let [red, green, blue] = object.shade();
+        assert!(red > 31 && blue > 31);
+        assert_eq!(object_tint(&object, false), [red, green, blue]);
+        assert_eq!(object_tint(&object, true), [red - 31, green, blue - 31]);
+        let water = objects::ObjectRecord {
+            id: objects::WATER_OBJECT,
+            ..object
+        };
+        assert_eq!(object_tint(&water, true), [red, green, blue]);
+        let blown_up = objects::ObjectRecord {
+            blown_up: Some(objects::BlownUp::default()),
+            light_scale: -4,
+            ..object
+        };
+        assert_eq!(object_tint(&blown_up, true), [255; 3]);
+    }
+
     /// `Swap_Cbuff` loads the picture of 60A's camera 0 again on the tick the
     /// lab's light comes on over it.
     #[test]
@@ -39513,11 +39571,17 @@ proc main_00 { evt_end(0); }",
         let now = (id, 0);
         let mut swap = |lit: u8| {
             game.re2.set_flag(STATUS_BANK, STATUS_LAB_LIGHT, lit);
-            swap_cbuff_view(&mut game, &mut room, Some(now), now, false)
+            room.view_list = Some((1, 0));
+            let load = swap_cbuff_view(&mut game, &mut room, Some(now), now, false);
+            (load, room.view_list)
         };
-        assert_eq!(swap(0), SwapLoad::None);
-        assert_eq!(swap(1), SwapLoad::Light);
-        assert_eq!(swap(1), SwapLoad::None);
+        assert_eq!(swap(0), (SwapLoad::None, Some((1, 0))));
+        assert_eq!(
+            swap(1),
+            (SwapLoad::Light, None),
+            "the view quad is read again"
+        );
+        assert_eq!(swap(1), (SwapLoad::None, Some((1, 0))));
     }
 
     /// `MarniSurface2::vFill` (`0x412BD0`) with the lab's `0, 0x10, 0`: two
