@@ -6339,9 +6339,6 @@ pub(crate) mod tests {
         let player = &mut game.re2.player;
         player.parts_at = Some([0; 3]);
         player.parts_pose = player2::PoseTree::chain(9);
-        for local in &mut player.parts_pose.local {
-            *local = Some(at([0; 3]));
-        }
         player.hung = Some(crate::zombie2::Hung {
             part: 8,
             on_slot: 1,

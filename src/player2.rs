@@ -508,7 +508,7 @@ pub struct Work {
     /// they are of, for a body another work turns after its own move.
     parts_angle: u16,
     parts_tilt: [i16; 2],
-    parts_pose: PoseTree,
+    pub(crate) parts_pose: PoseTree,
     /// `parts` as the last frame's `Joint_trans2` left them, before this
     /// tick's move: what another work reads at its `pSin_parts_ptr`.
     pub(crate) drawn_parts: Vec<Option<Matrix>>,
