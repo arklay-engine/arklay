@@ -14127,6 +14127,30 @@ mod tests {
             );
         }
 
+        /// `FUN_0049b0b0` measures the arm's reach, 1700 for part 0xD, as
+        /// `L_pos_ckXZ` does: by `SquareRoot0`, which has 1702 as 1698, so
+        /// the swipe hits a little past it.
+        #[test]
+        fn g3s_swipe_reaches_as_the_games_root_measures() {
+            let hits = |apart: i32| {
+                let root = crate::sca::square_root0(apart * apart);
+                let setup = format!(
+                    "{BODY} w.r = {{ [0] = 1, 4, 1, 0 }} SEQ = 0x10000
+                     function e:drawn_part_point(part) return 5000 - {apart}, 0, 8000 - 0x40D8 end
+                     function e:hypot(x, z)
+                         local dx = x < 0 and -x or x
+                         return dx == {apart} and z == 0 and {root} or 9999
+                     end"
+                );
+                let (_, log) = run(&g3(), &setup, 1, &["pl_life_down"]);
+                log.iter().any(|call| call.starts_with("pl_life_down("))
+            };
+            assert_eq!(
+                [1699, 1700, 1702, 1703].map(hits),
+                [true, true, true, false]
+            );
+        }
+
         /// `FUN_0049b130` leaves the way from its part 3 to the player in the
         /// player's `Timer0` (0x49B192).
         #[test]

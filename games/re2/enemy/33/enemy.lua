@@ -743,7 +743,7 @@ local function arm_reaches(e, side)
     local px, pz = player_xz(e)
     local dx, dz = px - x, pz - z
     local _, my = e:pos()
-    return dx * dx + dz * dz < reach * reach and abs(my - y) < 0xCE4
+    return e:hypot(dx, dz) < reach and abs(my - y) < 0xCE4
 end
 
 -- `FUN_0049b130`: the swipe's hit, 20 life (30 in hard mode); the player is
