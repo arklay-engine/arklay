@@ -1,3 +1,4 @@
+# 8 ticks for each voice line, more of them than the route starts
 8
 8
 8
