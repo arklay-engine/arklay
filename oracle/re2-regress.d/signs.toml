@@ -13,6 +13,8 @@ setup = { pos = [-23900, 0, -16200], angle = 2048, health = 200, rnd = 6114, cam
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,fgstat"
 frames = [360, 599]
 frame_stride = 8
+# 1.00 without the glyphs
+frame_max_mean = 0.10
 expect = "match"
 record = "--no-enemies --life 200 --warp 114:-23900:0:-16200:2048:0"
 
@@ -28,6 +30,8 @@ setup = { pos = [-25770, 0, -10700], angle = 2048, health = 200, rnd = 6114, cam
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,fgstat"
 frames = [360, 599]
 frame_stride = 8
+# 1.09 without the glyphs
+frame_max_mean = 0.10
 expect = "match"
 record = "--no-enemies --life 200 --warp 207:-25770:0:-10700:2048:0"
 
@@ -43,5 +47,7 @@ setup = { pos = [-23975, 0, -9841], angle = 2048, health = 200, rnd = 6114, came
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,fgstat"
 frames = [360, 599]
 frame_stride = 8
+# 0.04 without the glyphs
+frame_max_mean = 0.02
 expect = "match"
 record = "--no-enemies --life 200 --warp 615:-23975:0:-9841:2048:0"
