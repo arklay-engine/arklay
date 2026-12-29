@@ -320,7 +320,7 @@ def equip_slot(gives: list[str], item: int) -> int:
     """The inventory slot `--equip ITEM` holds: the first that holds ITEM once every `--give SLOT:ITEM:COUNT` is written, else slot 0 (`St+8`)."""
     held: dict[int, int] = {}
     for give in gives:
-        slot, given, _ = (int(part, 0) for part in give.split(":"))
+        slot, given, *_ = (int(part, 0) for part in give.split(":"))
         held[slot] = given
     return min((slot for slot, given in held.items() if given == item), default=0)
 
@@ -1663,6 +1663,26 @@ def areas_trace(game: Game) -> str:
     return "aot=" + (";".join(rows) or "-")
 
 
+WORK_SIZE = 0x248  # what `Sce_em_set` takes at `Mem_top` for a work
+
+
+def works_trace(game: Game, last: dict[int, tuple[int, int]]) -> str | None:
+    """The work of each enemy, and of the partner (slot 32), that is new in its slot, whole, `wm=SLOT:ID,POINTER,hex;...`
+    (slot, id, the work's address in hex, its bytes), on the tick its slot first shows it, or None on a tick with
+    none. Its init has run by then: a word no init writes still holds what the memory held. `last` is what each slot
+    held, kept here."""
+    rows = []
+    for slot, pointer in [*enumerate(enemy_slots(game)), (32, game.u32(SPLAYER))]:
+        if pointer == 0 or game.u32(pointer) & 1 == 0:
+            last.pop(slot, None)
+            continue
+        held = (pointer, game.u8(pointer + ENTITY_ID))
+        if last.get(slot) != held:
+            last[slot] = held
+            rows.append(f"{slot}:{held[1]},{pointer:x},{game.read(pointer, WORK_SIZE).hex()}")
+    return "wm=" + ";".join(rows) if rows else None
+
+
 def player_trace(game: Game) -> str:
     """The `pl` field: who plays and what a switch keeps (`Set_room` and `St_chenge_pl` on `save(32, N)`): the player's `Id`,
     `scd_var_next_pld` (variable 32), `Max_life`, the equipped slot and weapon (`St+8`, `St+0xA`), the stashed slot and
@@ -2512,6 +2532,7 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
     # ticks in the wall-clock `.wav`.
     tick_log = open(trace_path.with_suffix(".ticks"), "w", newline="\n") if args.sound else None
     last_areas = None
+    last_works: dict[int, tuple[int, int]] = {}
     last_music = ""
     try:
         with open(trace_path, "w", newline="\n") as trace:
@@ -2586,8 +2607,8 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
                                 warp_from = WarpFrom(game, args.warp_from, args.warp)
                             warp(game, args.warp)
                         for item in args.give:
-                            slot, item_id, count = (int(part, 0) for part in item.split(":"))
-                            game.write(ITEM_WORK + slot * 4, bytes((item_id, count, 0)))
+                            slot, item_id, count, *mark = (int(part, 0) for part in item.split(":"))
+                            game.write(ITEM_WORK + slot * 4, bytes((item_id, count, mark[0] if mark else 0)))
                         for item in args.box:
                             slot, item_id, count, *mark = (int(part, 0) for part in item.split(":"))
                             game.write(ITEM_BOX_WORK + slot * 4, bytes((item_id, count, mark[0] if mark else 0)))
@@ -2596,6 +2617,8 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
                             game.write(FILE_TAG_BK + index, bytes((file,)))
                         if args.life is not None:
                             game.write(PL + ENTITY_LIFE, struct.pack("<h", args.life))
+                        if getattr(args, "rnd", None) is not None:
+                            game.write(RANDOM, struct.pack("<H", args.rnd))
                 if warp_from is not None and tick > 0 and warp_from.tick(game, tick):
                     warp_from = None
                 if settled and args.equip is not None:
@@ -2634,6 +2657,9 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
                             if areas != last_areas:
                                 line += " " + areas
                                 last_areas = areas
+                        works = works_trace(game, last_works)
+                        if works:
+                            line += " " + works
                         if game.u32(TASKS + 4) == TITLE:
                             # Task 0 has left the game for the title (the results' `Result_exit` chains it).
                             line += " " + title_trace(game)
@@ -3513,8 +3539,8 @@ def build_parser() -> argparse.ArgumentParser:
             "the next room's scripts place a partner and pick an arrival scene by",
         )
         command.add_argument(
-            "--give", action="append", default=[], metavar="SLOT:ID:COUNT",
-            help="put an item in the inventory when play begins",
+            "--give", action="append", default=[], metavar="SLOT:ID:COUNT[:MARK]",
+            help="put an item in the inventory when play begins; MARK 1 and 2 for a two-slot weapon's left and right slot",
         )
         command.add_argument(
             "--give-at", action="append", default=[], metavar="TICK:SLOT:ID:COUNT",
@@ -3566,6 +3592,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--areas", action="store_true",
         help="write the room's areas on the first traced tick and on each tick they change on (`aot=`: each slot's "
         "kind, `Sat`, floor, place and data): what scripts/re2-sweep.py's survey of a room reads",
+    )
+    command.add_argument(
+        "--rnd", type=int, default=None, metavar="N",
+        help="when play begins, set `Rnd`'s word (0 to 65535), which the warp's room then draws from",
     )
     command.add_argument(
         "--rush", type=int, default=None, metavar="TICK",

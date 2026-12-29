@@ -263,6 +263,9 @@ def setup_lua(setup: dict, room: str = "") -> str:
     lines.append(f"api:set_player_pos({x}, {y}, {z})")
     lines.append(f"api:set_player_angle({setup.get('angle', 0)})")
     lines.append(f"api:set_health({setup.get('health', 200)})")
+    if "poison" in setup:
+        # `poison_timer`: the record's `--var=-9454:5400` has the warp's load take a life and start it at 30.
+        lines.append(f"api:set_re2_poison(true, {setup['poison']})")
     if "rnd" in setup:
         lines.append(f"api:set_re2_rnd({setup['rnd']})")
     if "sce_rnd" in setup:
@@ -5131,7 +5134,8 @@ def record_reference(run: dict, args, refs: Path, manifest: dict[str, dict], gam
     command = [
         sys.executable, str(ROOT / "scripts" / "oracle-re2.py"), "record",
         "--game", game, "--work", str(work),
-        "--input", str(input_file.relative_to(ROOT)),
+        # A scratch manifest's inputs (re2-sweep.py --scratch) lie outside the checkout.
+        "--input", str(input_file.relative_to(ROOT) if input_file.is_relative_to(ROOT) else input_file),
         "--ticks", str(run["ticks"]), "--trace", str(stage / "ref.trace"),
     ]
     if run.get("sound", True):

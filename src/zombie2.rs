@@ -796,6 +796,43 @@ pub fn vine_held_vars(id: u8, turn: Option<i16>) -> impl Iterator<Item = (usize,
         .into_iter()
 }
 
+/// A zombie's script variable for its wait before it may spit (`+0x23E`).
+const SPIT_WAIT: usize = 2;
+
+/// The script variables that start as the memory under an enemy's work held
+/// them, where that is known: a zombie's wait before its next spit
+/// (`heap2::Held::spit_wait`) and an embryo's last six turns (`follow` and
+/// `last_turns`), which its crawl goes by.
+pub fn held_vars(id: u8, held: &crate::heap2::Held) -> Vec<(usize, i32)> {
+    let words = |from: usize, words: &[i16]| -> Vec<(usize, i32)> {
+        let words = words.iter().map(|&word| i32::from(word));
+        words
+            .enumerate()
+            .map(|(at, word)| (from + at, word))
+            .collect()
+    };
+    match id {
+        0x10..=0x1F => {
+            let wait = held.spit_wait.map(|wait| (SPIT_WAIT, i32::from(wait)));
+            wait.into_iter().collect()
+        }
+        0x27 => {
+            let mut vars = held
+                .follow
+                .map(|turns| words(0, &turns))
+                .unwrap_or_default();
+            vars.extend(held.last_turns.iter().flat_map(|turns| words(4, turns)));
+            vars
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// A zombie's wait before it may spit, for the memory its work leaves.
+pub fn spit_wait(id: u8, zombie: &Zombie) -> Option<u8> {
+    matches!(id, 0x10..=0x1F).then(|| zombie.vars[SPIT_WAIT] as u8)
+}
+
 /// `Em_34`'s `Neck_no`, the part its second box (`Atd[1]`) follows.
 const G4_NECK: usize = 0x1A;
 /// `Neck_no` of `Em_30`, `Em_31` and `Em_33`, which their inits set
@@ -7606,6 +7643,26 @@ mod tests {
             pushed([-24000, -12000], [-24000, -12000]),
             [-24000, 0, -12000]
         );
+    }
+
+    #[test]
+    fn an_enemys_script_starts_from_what_its_memory_held() {
+        let held = crate::heap2::Held {
+            follow: Some([5, 6, 7, -8]),
+            last_turns: Some([9, 100]),
+            spit_wait: Some(200),
+            ..Default::default()
+        };
+        assert_eq!(held_vars(0x1F, &held), [(SPIT_WAIT, 200)]);
+        let turns = [(0, 5), (1, 6), (2, 7), (3, -8), (4, 9), (5, 100)];
+        assert_eq!(held_vars(0x27, &held), turns);
+        assert_eq!(held_vars(0x22, &held), []);
+        assert_eq!(held_vars(0x1F, &Default::default()), []);
+        // And a zombie leaves its own.
+        let mut zombie = Zombie::default();
+        zombie.set_var(SPIT_WAIT, 71);
+        assert_eq!(spit_wait(0x10, &zombie), Some(71));
+        assert_eq!(spit_wait(0x22, &zombie), None);
     }
 
     /// `Em_34` after `Sca_ck_em` (`0x49b8c0`): the body box grows by 10 a

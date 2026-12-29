@@ -1544,7 +1544,9 @@ fn run_zombie(
             let room = u16::from(game.id.stage) << 8 | u16::from(game.id.room);
             let given = &mut game.re2_enemy_vars;
             let given = crate::scd2::host::take_enemy_vars(given, room, spawn.slot);
-            let vars = crate::zombie2::vine_held_vars(spawn.id, held.vine_turn).chain(given);
+            let vars = crate::zombie2::vine_held_vars(spawn.id, held.vine_turn)
+                .chain(crate::zombie2::held_vars(spawn.id, &held))
+                .chain(given);
             spawn.vars.splice(0..0, vars);
         }
         let given = (

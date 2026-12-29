@@ -517,7 +517,6 @@ setup = { pos = [1425, 0, -21914], angle = 3072, health = 200, rnd = 6114, camer
 requires = ["room == 2:37"]
 record = "--rush 328 --warp 219:1425:0:-21914:3072:1"
 expect = "match"
-frame_mean = 0.22
 
 [[run]]
 name = "sweep_219_claire_a_idle"
