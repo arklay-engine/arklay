@@ -1,0 +1,17 @@
+# room 112's second shelf from its end (oracle/re2-regress.d/shelves_112.toml): action, Right, and once it stands again into the lane it left and
+# against its long side
+360 action
+363
+422 action
+425
+484 right
+487
+504 action
+507
+590 left
+603 up run
+610 right
+625 up run
+633 right
+646 up
+680

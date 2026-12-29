@@ -24593,6 +24593,11 @@ fn apply_re2_pending_player(game: &mut game::GameState, player: &mut player::Pla
     if let Some(warp) = moved.warp {
         player.collision_mirror = [warp[0], warp[2]];
     }
+    for (old, value) in player.collision_mirror.iter_mut().zip(moved.sca_old) {
+        if let Some(value) = value {
+            *old = i32::from(value);
+        }
+    }
     if let Some(pos) = moved.pos {
         player.pos = pos;
     }
@@ -60761,6 +60766,10 @@ proc main_00 { evt_end(0); }",
             "pos_set keeps Old_x"
         );
         assert_eq!(game.re2.pending_player, Default::default());
+        // Room 702's `main_12` writes `Sca_old_x` and `Sca_old_z` with it.
+        game.re2.pending_player.sca_old = [Some(-14251), None];
+        apply_re2_pending_player(&mut game, &mut player);
+        assert_eq!(player.collision_mirror, [-14251, -4487]);
     }
 
     /// A driver's `set_player_pos` takes the drawn parts along, so an aiming

@@ -535,6 +535,9 @@ pub struct PendingPlayer {
     /// A warp, which also moves `Old_x` and `Old_z`. A script's `pos_set`
     /// leaves them, so the next push starts from the last tick.
     pub warp: Option<[i32; 3]>,
+    /// `Sca_old_x` and `Sca_old_z` (`member_set` 0x27 and 0x28): where the
+    /// next `Sca_ck_em` takes the player to have come from.
+    pub sca_old: [Option<i16>; 2],
 }
 
 /// An edit of the room's camera switch zones.
@@ -4103,6 +4106,10 @@ impl GameHost<'_> {
         } else if member == MEMBER_ANGLE {
             // `Member_set_branch`'s case 0xF stores the word as it is.
             self.game.re2.pending_player.angle = Some(value as u16);
+        } else if matches!(member, MEMBER_SCA_OLD_X | MEMBER_SCA_OLD_Z) {
+            // Room 702's `main_12` puts them back with the player's place.
+            self.game.re2.pending_player.sca_old[usize::from(member - MEMBER_SCA_OLD_X)] =
+                Some(value as i16);
         } else {
             crate::player2::set_member(&mut self.game.re2.player, member, value);
         }
@@ -5259,6 +5266,12 @@ fn object_member(object: &crate::objects::ObjectRecord, member: u8) -> Option<i3
         0x11 => Some(i32::from(object.floor)),
         0x0B..=0x0D => Some(object.pos[usize::from(member) - 0x0B]),
         0x0E..=0x10 => Some(i32::from(object.rotation[usize::from(member) - 0x0E])),
+        // `Atd[0]`'s `Ofs_x`, `Ofs_y` and `Ofs_z`, then `At_w`, `At_h` and
+        // `At_d`, which are read unsigned.
+        0x20..=0x22 => Some(i32::from(object.atd2.ofs[usize::from(member) - 0x20])),
+        0x23 => Some(i32::from(object.atd2.at_w)),
+        0x24 => Some(i32::from(object.atd2.at_h)),
+        0x25 => Some(i32::from(object.atd2.at_d)),
         _ => None,
     }
 }
@@ -5277,6 +5290,12 @@ fn set_object_member(object: &mut crate::objects::ObjectRecord, member: u8, valu
         0x11 => object.floor = value as u8,
         0x0B..=0x0D => object.pos[usize::from(member) - 0x0B] = value,
         0x0E..=0x10 => object.rotation[usize::from(member) - 0x0E] = value as i16,
+        // Room 112's shelves put their box over all of their way as they
+        // start to slide, and take it in again as they go.
+        0x20..=0x22 => object.atd2.ofs[usize::from(member) - 0x20] = value as i16,
+        0x23 => object.atd2.at_w = value as u16,
+        0x24 => object.atd2.at_h = value as u16,
+        0x25 => object.atd2.at_d = value as u16,
         _ => return,
     }
     object.sync_active_from_be_flg();
@@ -7101,6 +7120,67 @@ mod tests {
         let character = game.re2.characters.0[0].as_ref().unwrap();
         assert_eq!(character.work.sce_free[3], 5);
         assert_eq!(character.work.dest, [7, 8]);
+    }
+
+    /// Members 0x20 to 0x25 of an object are its box, `Atd[0]`: `Ofs_x`,
+    /// `Ofs_y` and `Ofs_z` signed, `At_w`, `At_h` and `At_d` unsigned. The
+    /// first tick of room 112's `main_08`, on its second shelf: `Ofs_x` back
+    /// by 450 and `At_w` up by as much.
+    #[test]
+    fn members_20_to_25_are_an_objects_box() {
+        let mut game = GameState::default();
+        game.objects.records = vec![crate::objects::ObjectRecord::default(); 2];
+        game.objects.records[1].atd2 = crate::objects::ObjectAtd {
+            ofs: [-440, -1800, -2700],
+            at_w: 700,
+            at_h: 1800,
+            at_d: 0x9000,
+        };
+        let read = |game: &GameState| {
+            let object = game.objects.record(1).unwrap();
+            [0x20, 0x21, 0x22, 0x23, 0x24, 0x25].map(|member| object_member(object, member))
+        };
+        let box_of = |values: [i32; 6]| values.map(Some);
+        assert_eq!(read(&game), box_of([-440, -1800, -2700, 700, 1800, 0x9000]));
+        exec(&mut game, "work_set", &[WK_OBJECT, 1]);
+        for (member, by) in [(0x20, -450_i16), (0x23, 450)] {
+            exec(&mut game, "member_copy", &[16, member]);
+            let mut host = GameHost { game: &mut game };
+            host.set_var(16, host.var(16).wrapping_add_signed(by));
+            exec(&mut game, "member_set2", &[member, 16]);
+        }
+        assert_eq!(
+            read(&game),
+            box_of([-890, -1800, -2700, 1150, 1800, 0x9000])
+        );
+        for (member, value) in [(0x21, 5), (0x22, -6), (0x24, 7), (0x25, 8)] {
+            exec(&mut game, "member_set", &[member, value]);
+        }
+        assert_eq!(read(&game), box_of([-890, 5, -6, 1150, 7, 8]));
+    }
+
+    /// Members 0x27 and 0x28 of the player are `Sca_old_x` and `Sca_old_z`,
+    /// queued with their place, and 0x2B `Damage_cnt`.
+    #[test]
+    fn members_27_28_and_2b_are_the_players_last_place_and_damage_count() {
+        let mut game = GameState::default();
+        exec(&mut game, "work_set", &[WK_PLAYER, 0]);
+        exec(&mut game, "member_set", &[0x27, -18000]);
+        assert_eq!(
+            game.re2.pending_player.sca_old,
+            [Some(-18000), None],
+            "each on its own"
+        );
+        exec(&mut game, "member_set", &[0x28, -17000]);
+        assert_eq!(
+            game.re2.pending_player.sca_old,
+            [Some(-18000), Some(-17000)]
+        );
+        exec(&mut game, "member_set", &[0x2B, 0x80]);
+        assert_eq!(game.re2.player.damage_cnt, 0x80);
+        assert_eq!(crate::player2::member(&game.re2.player, 0x2B), Some(0x80));
+        exec(&mut game, "member_set", &[0x2B, 0]);
+        assert_eq!(game.re2.player.damage_cnt, 0);
     }
 
     /// `Member_set_branch` (`0x4E62A0`) and `Load_member_branch`

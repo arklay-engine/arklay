@@ -10778,6 +10778,7 @@ pub fn member(work: &Work, member: u8) -> Option<i32> {
         0x1E => i32::from(work.spd[2]),
         0x1F => i32::from(work.hokan),
         0x26 => i32::from(work.parts0_y as i16),
+        0x2B => i32::from(work.damage_cnt),
         _ => return None,
     })
 }
@@ -10807,6 +10808,9 @@ pub fn set_member(work: &mut Work, member: u8, value: i32) -> bool {
         // height: room 300's scene with Irons (`ROOM3001`'s `main_06` and
         // `main_16`) sets his 0xF38 and then 0x1000 over `Spl_Init`'s 0x107B.
         0x26 => work.parts0_y = i32::from(value as i16),
+        // `Damage_cnt`: 0x80 keeps every hit off the player through room
+        // 112's window scene (`main_34`), and 0 lets them in again.
+        0x2B => work.damage_cnt = value as u8,
         _ => return false,
     }
     true
