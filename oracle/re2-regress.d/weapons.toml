@@ -90,6 +90,6 @@ input = "bow_shaft_509.txt"
 input_shift = 344
 setup = { pos = [13248, -1800, -16378], angle = 2048, health = 200, rnd = 6114, camera = 5, flags = [[4, 99]], items = [[0, 3, 13], [1, 1, 1], [2, 12, 60]], equip = 3 }
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,bolt,zm0,esp,fgstat"
-requires = ["bolt[1] < -8800"]
+requires = ["bolt[1] < -8800", "bolt has 0:3"]
 expect = "match"
 record = "--rush 328 --start claire --warp 509:13248:-1800:-16378:2048:5 --flag 4:99 --life 200 --give 2:0xC:60"

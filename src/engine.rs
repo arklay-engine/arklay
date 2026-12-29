@@ -43451,10 +43451,25 @@ proc main_00 { evt_end(0); }",
     fn a_new_games_handgun_load_counts_and_the_player_reads_it() {
         use crate::player2::HandgunFrame;
         let dir = TempDir::new();
-        let (pack, mut session) = re2_typewriter_session(&dir);
-        session.game.equipped_weapon_id = 2;
-        session.re2_boot_equip();
-        let mut app = App::new(pack, dir.0.join("saves"), false);
+        let (pack, id, _) = debug_menu_pack(&dir);
+        let mut loaded = load_room(&pack, id).unwrap();
+        let scripts = crate::scd2::akscr::compile(
+            "#version 1
+#game re2
+proc init_00 { evt_end(0); }
+proc main_00 { evt_end(0); }",
+        )
+        .unwrap();
+        loaded.re2_vm = Some(crate::scd2::vm::Vm::new(&scripts));
+        let mut game = new_game_state(&pack, id, &loaded, player::Options::default());
+        game.is_re2_room = true;
+        game.equipped_weapon_id = 2;
+        let player = player::spawn(id, &loaded.room);
+        let saves = dir.0.join("saves");
+        let options = player::Options::default();
+        let session =
+            GameSession::from_loaded(&pack, loaded, game, player, &saves, options).unwrap();
+        let mut app = App::new(pack, saves, false);
         app.statics.re2_equip(8, 2);
         app.start_session(session);
         assert_eq!(app.statics.re2_handgun_frame(), HandgunFrame(0x83));
