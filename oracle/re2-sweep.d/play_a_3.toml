@@ -48,3 +48,4 @@ frame_stride = 32
 setup = { pos = [2760, -1800, -16200], angle = 3003, health = 60, rnd = 48849, camera = 3, items = [[0, 15, 255], [1, 15, 255], [2, 3, 13], [3, 27, 55], [4, 20, 28], [5, 38, 1], [6, 0, 0], [7, 0, 0]], equip = 3 }
 requires = ["room == 3:16"]
 record = "--start claire --rush 328 --warp 30A:2760:-1800:-16200:3003:3 --life 60 --rnd 48849 --equip-load 3 --give 0:15:255:1 --give 1:15:255:2 --give 2:3:13 --give 3:27:55 --give 4:20:28 --give 5:38:1 --give 6:0:0 --give 7:0:0"
+expect = "match"

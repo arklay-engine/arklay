@@ -25504,9 +25504,9 @@ fn re2_return_player_move(game: &mut game::GameState, state: &mut player::Player
 
 /// Whether the player's move reads no keys: outside an action zone, or under
 /// a message or a script that has closed the controls latch. An RE 2 message
-/// the room's scripts ran an area for (`Aot_on`) leaves the player this
-/// tick's keys: `Mess_set` only notes its stop word, and `Mess_disp` raises
-/// it after `Player_move`.
+/// asked for before the move (by a script, or a drawer's question) leaves the
+/// player this tick's keys: `Mess_set` only notes its stop word, and
+/// `Mess_disp` raises it after `Player_move`.
 fn player_keys_cut(game: &game::GameState) -> bool {
     let unshown = game.is_re2_room && game.re2_message_stop_pending.is_some();
     game.entities[0].zone_flags & 0x20 != 0
