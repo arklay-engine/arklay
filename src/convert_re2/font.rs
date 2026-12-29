@@ -44,10 +44,15 @@ const CELLS: usize = 16 * COLUMNS;
 
 /// RE2's message bytes as characters, the order of `font0.tim`'s cells
 /// ([`super::text`]'s table); `_` is a cell with no letter, and the straight
-/// quote's (0x19), whose Western cell is the closing quote's as well: no
-/// message uses it, and the signs end in the closing one.
+/// quote's ([`RE2_STRAIGHT_QUOTE`]), whose Western cell is the closing
+/// quote's as well: no message uses it, and the signs end in the closing one.
 const RE2_CELLS: &str =
     " .___()__“”_0123456789:_,_!?_ABCDEFGHIJKLMNOPQRSTUVWXYZ[/]'-·abcdefghijklmnopqrstuvwxyz";
+/// RE2's straight quote, which only the self-destruct clock draws.
+const RE2_STRAIGHT_QUOTE: usize = 0x19;
+/// The cell it is converted to: one the Western sheet has nothing in, since
+/// its own quote's holds the closing one.
+pub(crate) const STRAIGHT_QUOTE: u8 = 0xA4;
 /// `0xEE 0x12`'s cell, the ampersand.
 const AMPERSAND: usize = 0xEA + 0x12;
 /// `0xEE 0x13`'s cell, three dots.
@@ -148,6 +153,7 @@ pub(super) fn sheet(font0: &[u8], font1: Option<&[u8]>) -> Result<(Vec<u8>, Stri
     }
     sources.extend(western_cell('&').map(|target| (target, AMPERSAND)));
     sources.extend(western_cell('…').map(|target| (target, ELLIPSIS)));
+    sources.insert(usize::from(STRAIGHT_QUOTE), RE2_STRAIGHT_QUOTE);
     for (&to, &from) in &sources {
         copy_cell(&re2, origin(from), &mut sheet, to);
     }
@@ -320,7 +326,7 @@ pub(super) mod tests {
         // 6), the straight one's (2 to 3) and `z`'s, which is blank.
         let ink = |c: usize| match c {
             c if c == cell('\u{201d}') => Some((5, 6)),
-            0x19 => Some((2, 3)),
+            RE2_STRAIGHT_QUOTE => Some((2, 3)),
             c if c == cell('z') => None,
             _ => Some((3, 9)),
         };
@@ -348,6 +354,16 @@ pub(super) mod tests {
             page.indices[v * page.width as usize + u + column] != 0
         };
         assert!(inked('"', 5) && !inked('"', 2));
+        // The clock's straight one has a cell no character is written with.
+        let def = crate::font::xml::FontDef::parse(&xml).unwrap();
+        let straight = usize::from(STRAIGHT_QUOTE);
+        let (_, place) = def.glyphs.iter().find(|(c, _)| *c == straight).unwrap();
+        assert_eq!((place.indent, place.advance), (2, 11));
+        assert_eq!(super::ink(&page, straight), Some((2, 3)));
+        assert_eq!(
+            crate::charset::plain_cell(STRAIGHT_QUOTE, Script::Latin),
+            None
+        );
         assert!(inked('f', 3) && !inked('f', 2));
         // A Western glyph RE2 has none for goes by its own ink.
         let (left, right) = super::ink(&page, western_cell('\u{e9}').unwrap()).unwrap();

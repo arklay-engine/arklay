@@ -11311,7 +11311,10 @@ impl GameSession {
         } else {
             font::Tint::Green
         };
-        let re2 = self.game.is_re2_room.then(|| hud.message_text());
+        let re2 = self
+            .game
+            .is_re2_room
+            .then(|| hud.message_text(font.clock_quote()));
         self.framebuffer.with_screen(|screen| {
             if let Some(text) = &re2 {
                 font.draw_text(screen, 0x68, 0x20, tint, 2, text, true);

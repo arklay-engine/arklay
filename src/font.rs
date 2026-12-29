@@ -810,6 +810,29 @@ impl Font {
         }
     }
 
+    /// The byte RE 2's self-destruct clock draws its seconds' mark with: the
+    /// converted sheet's cell for the straight quote, or the Western sheet's
+    /// own quote in a font with nothing there or, in Japanese, a kana.
+    pub fn clock_quote(&self) -> u8 {
+        const OWN: u8 = crate::convert_re2::STRAIGHT_QUOTE;
+        let inked = |glyph: Glyph| {
+            let texel = |(x, y): (i32, i32)| {
+                let at = y as usize * self.texture.width as usize + x as usize;
+                self.texture.indices.get(at).is_some_and(|&ink| ink != 0)
+            };
+            (glyph.v..glyph.v + glyph.height)
+                .flat_map(|y| (glyph.u..glyph.u + glyph.width).map(move |x| (x, y)))
+                .any(texel)
+        };
+        if self.script == crate::charset::Script::Latin
+            && self.glyphs(true, &[OWN]).next().is_some_and(inked)
+        {
+            OWN
+        } else {
+            0x19
+        }
+    }
+
     /// Queue one visible glyph drawn into `dst`, or draw it at once as an HD
     /// quad when the frame captures replacements and the sheet's HD page
     /// covers the cell. The replaced draw punches the HD glyph's own
@@ -1590,6 +1613,22 @@ mod tests {
             14,
             "the parenthesis' advance"
         );
+    }
+
+    #[test]
+    fn a_font_without_the_clocks_quote_draws_its_own() {
+        use crate::convert_re2::STRAIGHT_QUOTE;
+        assert_eq!(western().clock_quote(), 0x19);
+        let mut sheet = western().texture;
+        let cell = usize::from(STRAIGHT_QUOTE);
+        let (u, v) = (cell % 18 * 14, 28 + cell / 18 * 14);
+        sheet.indices[(v + 3) * 256 + u + 2] = 1;
+        let converted = Font::new(sheet.clone(), FontDef::western());
+        assert_eq!(converted.clock_quote(), STRAIGHT_QUOTE);
+        // The Japanese script has a kana in the cell.
+        let mut japanese = FontDef::western();
+        japanese.script = crate::charset::Script::Japanese;
+        assert_eq!(Font::new(sheet, japanese).clock_quote(), 0x19);
     }
 
     #[test]

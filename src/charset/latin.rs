@@ -9,7 +9,8 @@
 //! three moves — `(`/`)` at `0x05`/`0x06`, `«`/`»` at `0x09`/`0x0A`, and the
 //! Japanese sheet's `[`, `/`, `]` at `0x37..=0x39` where `fontus.tim` has
 //! `(`, `\`, `)` — and the Spanish, Nordic and other letters it adds at
-//! `0x7F..=0xA3`. The tables follow CR's own `encoding.xml`.
+//! `0x7F..=0xA3`. The tables follow CR's own `encoding.xml`. RE 2's converted
+//! sheet has its clock's straight quote in the blank `0xA4`.
 //!
 //! The sheet is a single page: the `0xF9`/`0xFA` extended escapes have no
 //! cells here. `LEFT` names each plain cell, `ENCODE_ONE`/`ENCODE_TWO` are the
