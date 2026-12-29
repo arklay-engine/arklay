@@ -445,6 +445,9 @@ impl SaveFile {
             // `0x6897C8` at 0 whatever the save holds, so a save taken under
             // a hold never loads frozen.
             *state.re2.fg_stop_mut() = 0;
+            // The save doesn't hold `fg_system`: the title's `Init_global`
+            // has cleared it, and the load raises the game's own bits again.
+            state.re2.banks[0][0] &= crate::scd2::host::FG_SYSTEM_LOADED;
         }
         state
             .rebecca_inventory
@@ -967,6 +970,8 @@ pub struct SaveSlotInfo {
     /// Whether the block carries an RE 2 state trailer: a save an RE 2
     /// session wrote.
     pub re2: bool,
+    /// Whether an RE 2 save's game is on EASY (`fg_status`'s `0x4000000`).
+    pub easy: bool,
 }
 
 impl SaveSlotInfo {
@@ -987,6 +992,7 @@ impl SaveSlotInfo {
             room: id.room,
             mansion2: id.mansion2,
             re2: file.re2.is_some(),
+            easy: file.re2.as_deref().is_some_and(crate::scd2::host::easy_in),
         }
     }
 }
@@ -1506,6 +1512,23 @@ mod tests {
         assert_eq!(restored.re2.random & 0xFFFF, 10439);
     }
 
+    /// `Load_pop` (`0x4C7980`) and `Title_game_init`: a loaded game has the
+    /// difficulty's and the mode's bits of `fg_system`, and no other that was
+    /// up at the save (here the film's, the self-destruct's, the results' and
+    /// the player's death's).
+    #[test]
+    fn an_re2_load_has_only_the_games_own_fg_system_bits() {
+        let mut state = GameState::default();
+        state.is_re2_room = true;
+        state.re2.start_new_game(true, false, true);
+        let started = state.re2.banks[0][0];
+        assert_eq!(started, 0x0008_0060);
+        state.re2.banks[0][0] |= 0x0420_0204;
+        let mut restored = GameState::default();
+        SaveFile::from_state(&state).apply_to(&mut restored);
+        assert_eq!(restored.re2.banks[0][0], started);
+    }
+
     /// A save at room 200's typewriter (place 1) loads with that place, over
     /// the new game's the session starts with (`title_load_play`'s `tw`).
     #[test]
@@ -1630,12 +1653,12 @@ mod tests {
         let payload = saved.re2.as_ref().expect("the RE 2 state").len();
 
         // Before the save place, and the save count's high byte, the extras
-        // word, the carried counts, Extreme Battle's stage times and the
-        // sprays' count after it.
+        // word, the carried counts, Extreme Battle's stage times, the
+        // sprays' count and the player's poison after it.
         let mut older = saved.clone();
-        older.re2.as_mut().unwrap().truncate(payload - 25);
+        older.re2.as_mut().unwrap().truncate(payload - 27);
         let older = SaveFile::from_bytes(&older.to_file_bytes()).expect("the older save");
-        assert_eq!(older.re2.as_ref().map(Vec::len), Some(payload - 25));
+        assert_eq!(older.re2.as_ref().map(Vec::len), Some(payload - 27));
         let mut restored = GameState::default();
         restored.re2.save_place = 0x0F;
         older.apply_to(&mut restored);

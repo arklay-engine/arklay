@@ -11476,6 +11476,11 @@ impl GameSession {
         self.room_fade.tick();
         self.present_skip.movie_set_black(3);
         self.arm_re2_exb_opening();
+        // `Game` is 3 on this tick, whose `Player_move` steps the poison
+        // once more than the load's did.
+        if let Some(player) = self.game.entities.first_mut() {
+            crate::player2::poison_tick(&mut self.game.re2.player, &mut player.health);
+        }
     }
 
     /// One tick of the loading narration: advance the message window and, the
@@ -46626,8 +46631,11 @@ proc main_00 { evt_end(0); }",
         }
         idle(&mut session);
         assert!(session.boot_message.is_some(), "this pack's narration");
+        session.game.re2.player.poisoned = true;
+        session.game.re2.player.poison_timer = 8;
         press(&mut session);
         assert!(session.boot_message.is_none() && session.re2_title_start.is_none());
+        assert_eq!(session.game.re2.player.poison_timer, 7, "`Player_move`");
         assert_eq!(session.room_fade.state(), 0x5000);
         // This tick's frame is the first of the three that stay black.
         assert!(session.present_held && session.present_skip.black());

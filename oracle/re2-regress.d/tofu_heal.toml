@@ -1,0 +1,20 @@
+# TO-FU's `Max_life` is 400 (`Player_set`), and USE heals a share of it (`St_com_use_equip`): each of his green herbs gives
+# 100, his blue one nothing, and the panel says Caution at 150 (`Check_pl_life`: Fine above half) and Fine from the first
+# herb on. In room 200 with his own items and 150 life.
+[[run]]
+name = "tofu_heal_200"
+room = "200"
+player = 0
+character = 0
+sound = false
+setup_script = "tofu_heal_200.lua"
+input = "tofu_heal_200.txt"
+input_shift = 344
+ticks = 800
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,msg,fgstat,pl"
+frames = [352, 799]
+frame_stride = 8
+frame_max_mean = 0.03
+requires = ["pl[0] == 13", "p.hp == 150", "p.hp == 250", "p.hp == 350", "inv has 28:1"]
+expect = "match"
+record = "--no-enemies --flag 0:28 --flag 1:6 --flag 0:31 --equip-load 1 --var 32:13 --warp 200:-12200:-1800:-1900:1024:0 --give 0:1:1 --give 1:38:1 --give 2:38:1 --give 3:40:1 --life 150"

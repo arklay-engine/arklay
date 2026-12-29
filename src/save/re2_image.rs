@@ -641,11 +641,11 @@ mod tests {
         let bytes = cut.re2.as_mut().unwrap();
         bytes.truncate(bytes.len() - 3);
         assert!(saved_state(&cut).is_err());
-        // The layouts from before the sprays' count, from before Extreme
-        // Battle's stage times and from before the counts ahead of them still
-        // apply.
+        // The layouts from before the player's poison, from before the
+        // sprays' count, from before Extreme Battle's stage times and from
+        // before the counts ahead of them still apply.
         let mut older = file;
-        for since in [2, 12, 5] {
+        for since in [2, 2, 12, 5] {
             let bytes = older.re2.as_mut().unwrap();
             bytes.truncate(bytes.len() - since);
             assert!(saved_state(&older).is_ok(), "{since} bytes less");

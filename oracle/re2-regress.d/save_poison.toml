@@ -1,0 +1,34 @@
+# A save keeps the player's poison (`Save_push`, `Load_pop`): save_200_new poisoned (`--var=-9454:5400`, poison_spot.toml),
+# and title_load_play from the save it writes, where the life goes on falling from the save's by the timer it was saved with.
+[[run]]
+name = "save_200_poison"
+room = "200"
+sound = false
+setup_script = "save_200_poison.lua"
+input = "save_200_new.txt"
+input_shift = 344
+ticks = 1100
+fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,ib,msg,tw,gm,fgstat,sv,pl"
+saves = true
+requires = ["pl[7] == 5400", "p.hp < 197"]
+expect = "match"
+record = "--no-enemies --var=-9454:5400 --warp 200:-12200:-1800:-1900:1024 --flag 4:6 --life 200 --give 2:0x1E:3"
+
+[[run]]
+name = "title_load_poison"
+ui = "title"
+offset = 189
+ticks = 1100
+compare_from = 818
+input = "title_load_play.txt"
+input_shift = 189
+input_drop_early = true
+saves_from = "save_200_poison"
+fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ib,msg,fgstat,tw,pl"
+frames = [818, 1099]
+frame_stride = 8
+frame_max_mean = 0.05
+frame_windows = [[818, 823, 0.2]]
+requires = ["pl[7] == 5400"]
+expect = "match"
+record = ""

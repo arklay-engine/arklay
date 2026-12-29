@@ -29,8 +29,7 @@
 -- (`oracle/re2.md`, "The save screen"): the layout here is measured from
 -- the original's frames, and the overwrite is the patched one (the
 -- executable's own is a three-way choice with an Update that keeps the
--- name). A file that can't be read or written (0x62 and its message)
--- isn't ported.
+-- name). A file that can't be read (0x62 and its message) isn't ported.
 
 local CrText = require("ui/cr_text")
 
@@ -58,6 +57,16 @@ local DIGIT_W = 12
 -- The text's blue and green: the font's own colour rows, or their colours
 -- over a font without them.
 local BLUE = { colour = "#1E64FF", row = 4 }
+local RED = { colour = "#BA0040", row = 2 }
+-- Leon's blue and Claire's red, by the save's character. The footer's name
+-- (`0x4C6E30`) is always in it; a save's row (`0x4315D0`, `0x4319A0`) is
+-- white for a game on EASY.
+local function name_colour(info)
+    return info.character & 1 == 1 and RED or BLUE
+end
+local function row_colour(info)
+    return not info.easy and name_colour(info) or nil
+end
 -- The overwrite choice under the window: the question, the two answers a
 -- row below it and `Cursor_disp`'s arrowhead left of the lit one.
 local ASK_Y, ANSWER_Y = 0xCF, 0xDE
@@ -424,6 +433,7 @@ local function write(api, reveal, replaced)
         saves = count,
         stage = pending.stage,
         room = pending.room,
+        easy = pending.easy,
     }
     local file = s.name .. ".dat"
     local ok, err = api:save(file, true)
@@ -626,7 +636,7 @@ local function draw_footer(api, info)
     local w1 = api:text_width(name)
     local w2 = 2 * slash + 2 * DIGIT_W + api:glyphs_width(place)
     local x = (320 - w1 - w2) // 2
-    api:text(x, FOOTER_Y, name, BLUE)
+    api:text(x, FOOTER_Y, name, name_colour(info))
     x = x + w1
     api:text(x, FOOTER_Y, "/")
     x = x + slash
@@ -695,7 +705,7 @@ function M.draw(api)
         if i == 0 and s.mode == 0 then
             if typing then
                 if s.label then
-                    centred(api, y, s.label:sub(1, s.typed), BLUE)
+                    centred(api, y, s.label:sub(1, s.typed), row_colour(s.new))
                 end
             else
                 centred(api, y, "Create New")
@@ -703,9 +713,9 @@ function M.draw(api)
         elseif i <= s.count - s.mode then
             local entry = s.saves[i + s.mode]
             if retyping and i == s.picked then
-                centred(api, y, s.label:sub(1, s.typed), BLUE)
+                centred(api, y, s.label:sub(1, s.typed), row_colour(s.new))
             elseif entry then
-                centred(api, y, label_of(entry.base), BLUE)
+                centred(api, y, label_of(entry.base), row_colour(entry))
             end
         else
             centred(api, y, "Exit")

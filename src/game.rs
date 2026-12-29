@@ -594,12 +594,12 @@ pub fn character_max_health(character: u8) -> i16 {
     140 - 44 * i16::from(character & 1)
 }
 
-/// RE 2's maximum health, for both characters: the cap a heal stops at
-/// (measured: a herb at 190 gives 200 for Leon and Claire).
 /// What Extreme Battle (`fg_system`'s `0x1000000`) adds to a room's stage
 /// for its file (`DWORD_0098E798`'s 9): stage 6's room 0x12 is `F12`. The
 /// reverse is [`RoomId::re2_stage`].
 pub const RE2_EXTREME_STAGES: u8 = 9;
+/// RE 2's maximum health for every player but TO-FU
+/// ([`pl_change2::max_life`]).
 pub const RE2_MAX_HEALTH: i16 = 200;
 
 /// A decoded door lock byte ([`GameState::door_lock`]).
@@ -7186,7 +7186,7 @@ impl GameState {
         match kind {
             ItemKind::Heal => {
                 let health = self.entities[0].health;
-                let max = self.heal_cap();
+                let max = self.max_health;
                 let mut healed = false;
                 if health < max {
                     let raised = effect.amount.apply(health, max);
@@ -7249,16 +7249,6 @@ impl GameState {
         }
     }
 
-    /// The health a heal stops at: RE 2's 200 for both characters, else the
-    /// character's maximum.
-    fn heal_cap(&self) -> i16 {
-        if self.is_re2_room {
-            RE2_MAX_HEALTH
-        } else {
-            self.max_health
-        }
-    }
-
     /// Whether a heal item with no effect this use is still used up.
     ///
     /// The original refuses these. Outside authentic mode the menu takes a
@@ -7274,7 +7264,7 @@ impl GameState {
         // health bar and the original's herb rule. The `0x40` fast drain is
         // not counted, so a herb used with only that set changes nothing.
         self.item_defs.get(item).accepts_ineffective_use(
-            self.entities[0].health >= self.heal_cap(),
+            self.entities[0].health >= self.max_health,
             self.health_status & 0x22 != 0,
         )
     }
@@ -10228,7 +10218,8 @@ impl GameState {
     /// `Status`'s start (`0x501BD0`), whichever screen the task shows: the
     /// Side Pack's item flag gives the inventory its ten slots, and Leon
     /// has his lighter back once the G-Virus is gone (scenario flag 0xA2,
-    /// room 611's), with the slot's count as it was. The work block starts
+    /// room 611's), with the slot's count as it was, the weapon put down for
+    /// a Valve Handle is taken up and the slots' first gap closes. The work block starts
     /// over: the cursors the last screen left are gone on this tick, the one
     /// before the screen's first.
     pub(crate) fn start_re2_status_task(&mut self) {
@@ -10250,6 +10241,19 @@ impl GameState {
         if leon && self.re2.flag(SCENARIO_BANK, GVIRUS_GONE_FLAG) {
             self.re2.personal_item[0] = LIGHTER;
         }
+        self.re2.status_cut = self.re2.scd_var_cut();
+        // The equipment `St_exit` put down after a used Valve Handle comes
+        // back.
+        if let Some((item, slot)) = self.re2.equip_stash.take() {
+            self.set_equipped(item);
+            self.equipped_slot = slot;
+        }
+        // `Sort_item` (`0x502690`), at the start's end: the slots after the
+        // first empty one move up one and the last is cleared. Only a start
+        // that leaves a gap (EASY's bullets in slot 3) shows it.
+        let size = self.inventory.len();
+        self.sort_re2_items();
+        self.inventory.resize(size, InventoryItem::default());
     }
 
     /// Whether a pick-up that has asked for the get-item window still waits
@@ -10583,16 +10587,10 @@ impl GameState {
                 }
                 Effect::Unlock => self.re2.set_flag(4, 70, 1),
                 Effect::TakeCard => {
-                    // `Item_work[slot] = {0, 0, 0}; Sort_item()`: the slots
-                    // after it move up.
-                    if let Some(index) = self
-                        .inventory
-                        .iter()
-                        .take(capacity)
-                        .position(|stack| stack.id == BLUE_CARD_KEY)
-                    {
-                        self.inventory.remove(index);
-                        self.rebuild_slots();
+                    // `Item_work[slot] = {0, 0, 0}; Sort_item()`.
+                    let held = &self.inventory[..self.inventory.len().min(capacity)];
+                    if held.iter().any(|stack| stack.id == BLUE_CARD_KEY) {
+                        self.lose_re2_item(BLUE_CARD_KEY);
                     }
                 }
                 Effect::AskCard => {
@@ -13021,6 +13019,47 @@ mod tests {
         assert_eq!(game.countdown_frame, 0, "the second restarts, then stays");
         game.tick_countdown();
         assert_eq!(game.countdown_frame, 0);
+    }
+
+    /// `Status`'s start (`0x501BD0`) before a pick-up's window: the weapon
+    /// `St_exit` put down after a Valve Handle is in hand again and the
+    /// slots' gap is closed, so the item goes after EASY's bullets.
+    #[test]
+    fn a_pick_ups_window_takes_the_weapon_up_and_closes_the_gap() {
+        let stack = |id, quantity| InventoryItem { id, quantity };
+        let mut game = GameState::new(
+            RoomId::parse("1020").unwrap(),
+            &crate::state::RoomState::default(),
+        );
+        game.is_re2_room = true;
+        game.inventory = vec![stack(2, 18), stack(1, 1), stack(0, 0), stack(0x14, 120)];
+        game.set_equipped(Some(2));
+        game.re2.vars[crate::scd2::host::VAR_USED_ITEM] = 0x32;
+        game.put_down_re2_equip();
+        assert_eq!(game.equipped, None);
+        game.open_re2_item_get(RoomAction {
+            slot: 7,
+            kind: RoomActionKind::Item,
+            zone: [0; 4],
+            sce: 2,
+            handler: 0,
+            flags: 0,
+            params: [0x26, 1, 0, 0, 0, 0, 0, 0],
+            item_data: None,
+            room_items_flag: 0xFF,
+            reach_animation: false,
+        });
+        for _ in 0..ITEM_GET_CUT_TICK {
+            game.tick_re2_item_get(status2::Input::default());
+        }
+        assert_eq!((game.equipped, game.equipped_slot), (Some(2), Some(0)));
+        assert_eq!(game.re2.equip_stash, None);
+        assert_eq!(
+            game.inventory[..3],
+            [stack(2, 18), stack(1, 1), stack(0x14, 120)]
+        );
+        game.set_re2_item(0x26, 1);
+        assert_eq!(game.inventory[3], stack(0x26, 1));
     }
 
     /// `Set_item` (`0x502820`): a one-slot item takes the first empty slot,

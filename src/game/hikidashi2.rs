@@ -160,9 +160,7 @@ impl GameState {
         }
         let area: [u8; 6] = std::array::from_fn(|index| action.params[index]);
         let item_slot = usize::from(u16::from_le_bytes([area[2], area[3]]));
-        // The item area's flag word (`+0x10`). Bank 8 serves the stages
-        // below 4; `fg_item_2`, for the later ones, isn't modelled, and no
-        // drawer is past stage 2.
+        // The item area's flag word (`+0x10`), in the stage's item bank.
         let Some(Some(item)) = self.room_actions.get(item_slot).copied() else {
             return;
         };
@@ -346,10 +344,11 @@ impl GameState {
         if let Some(stack) = slot.and_then(|slot| self.inventory.get_mut(slot)) {
             stack.quantity = stack.quantity.wrapping_sub(1);
             if stack.quantity == 0 {
-                stack.id = 0;
+                *stack = Default::default();
             }
         }
-        self.rebuild_slots();
+        self.sort_re2_items();
+        self.sync_slot_bytes();
     }
 
     /// The oracle's `hk` field: the hook (0 none, 1 `Hikidashi_entrance`,

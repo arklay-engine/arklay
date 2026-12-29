@@ -1387,6 +1387,7 @@ fn slot_table(lua: &Lua, info: &save::SaveSlotInfo) -> mlua::Result<Table> {
     row.set("room", info.room)?;
     row.set("mansion2", info.mansion2)?;
     row.set("re2", info.re2)?;
+    row.set("easy", info.easy)?;
     Ok(row)
 }
 

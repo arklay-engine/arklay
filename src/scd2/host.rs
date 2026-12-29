@@ -188,6 +188,10 @@ pub struct Re2State {
     /// item and its slot, which a used Valve Handle (0x32) or item 0x43 or
     /// 0x4B puts down until the status screen's next start.
     pub equip_stash: Option<(Option<u8>, Option<usize>)>,
+    /// `0x692FAC`: `scd_var_cut` as the last status task's start found it
+    /// (`Status`, `0x501CCC`), which picks room 60E's floor
+    /// ([`crate::game::status2::map::floor_of`]). No save keeps it.
+    pub status_cut: u8,
     /// What each task's `work_set` selected.
     pub work: [Work; TASK_SLOTS],
     /// Each task's `Speed_set`s: speeds of position and rotation, then what
@@ -746,6 +750,13 @@ pub fn saves_high_in(bytes: &[u8]) -> u8 {
     bytes.get(SAVE_LEN_NO_SAVES_HIGH).copied().unwrap_or(0)
 }
 
+/// Whether the game [`Re2State::to_save_bytes`]'s `bytes` hold is on EASY,
+/// as `Card_access` keeps it for a card's row (`fg_status`'s `0x4000000`).
+pub fn easy_in(bytes: &[u8]) -> bool {
+    let mut state = Re2State::default();
+    state.load_save_bytes(bytes).is_some() && state.easy()
+}
+
 /// The save place and `fg_status` of the game [`Re2State::to_save_bytes`]'s
 /// `bytes` load, which the title's prologue chooses its sequence by
 /// (`Prologue_load`); `None` for bytes a load rejects, and for a save from
@@ -758,7 +769,9 @@ pub fn start_in(bytes: &[u8]) -> Option<(u8, u32)> {
 }
 
 /// The bytes of [`Re2State::to_save_bytes`].
-const SAVE_LEN: usize = SAVE_LEN_NO_SPRAYS + 2;
+const SAVE_LEN: usize = SAVE_LEN_NO_POISON + 2;
+/// A save from before the player's poison.
+const SAVE_LEN_NO_POISON: usize = SAVE_LEN_NO_SPRAYS + 2;
 /// A save from before the sprays' count.
 const SAVE_LEN_NO_SPRAYS: usize = SAVE_LEN_NO_EX_TIMES + 12;
 /// A save from before Extreme Battle's stage times.
@@ -878,6 +891,13 @@ const CHARACTER_SIZES: [u16; 28] = [
     500, 350, 500, 350, 86, 250, 86, 350, 450, 350, 450, 350, 0, 0, 0, 250, 450, 350, 450, 350,
     450, 350, 450, 350, 450, 350, 450, 450,
 ];
+/// The bits of `fg_system` a loaded game takes from its save: `0x20`,
+/// `0x80000` and `0x40`, which `Load_pop` and `Title_game_init` raise again,
+/// Extreme Battle's, and the extras' two with room 304's `0x10`. The
+/// original's save doesn't hold those three: `Init_global`'s mask,
+/// `0x1000899`, leaves them as the session had them. Its `0x80` and `0x800`
+/// stay up as well, and arklay leaves both out.
+pub const FG_SYSTEM_LOADED: u32 = 0x0108_0079;
 /// `fg_status`'s bank, whose bit picks the second `fg_enemy`.
 pub const STATUS_BANK: u8 = 1;
 /// `fg_status`'s `0x80` ([`Re2State::view_held`]).
@@ -1335,6 +1355,7 @@ impl Default for Re2State {
             door_spd: None,
             door_floor: None,
             equip_stash: None,
+            status_cut: 0,
             work: [Work::Player; TASK_SLOTS],
             speeds: [[0; 12]; TASK_SLOTS],
             pending_player: PendingPlayer::default(),
@@ -1506,6 +1527,9 @@ impl Re2State {
             out.extend_from_slice(&time.to_le_bytes());
         }
         out.extend_from_slice(&self.sprays.to_le_bytes());
+        // `Save_push`'s `poison_status` and `poison_timer`.
+        out.push(u8::from(self.player.poisoned));
+        out.push(self.player.poison_timer);
         out
     }
 
@@ -1599,6 +1623,7 @@ impl Re2State {
     /// Restore [`Self::to_save_bytes`]; `None` for bytes of another length.
     pub fn load_save_bytes(&mut self, bytes: &[u8]) -> Option<()> {
         if bytes.len() != SAVE_LEN
+            && bytes.len() != SAVE_LEN_NO_POISON
             && bytes.len() != SAVE_LEN_NO_SPRAYS
             && bytes.len() != SAVE_LEN_NO_EX_TIMES
             && bytes.len() != SAVE_LEN_NO_COUNTS
@@ -1725,9 +1750,14 @@ impl Re2State {
             *time = u32::from_le_bytes(*raw);
         }
         // A save from before it has used none.
-        self.sprays = match bytes.get(SAVE_LEN_NO_SPRAYS..) {
+        self.sprays = match bytes.get(SAVE_LEN_NO_SPRAYS..SAVE_LEN_NO_POISON) {
             Some(&[low, high]) => u16::from_le_bytes([low, high]),
             _ => 0,
+        };
+        // A save from before it isn't poisoned.
+        (self.player.poisoned, self.player.poison_timer) = match bytes.get(SAVE_LEN_NO_POISON..) {
+            Some(&[poisoned, timer]) => (poisoned != 0, timer),
+            _ => (false, 0),
         };
         Some(())
     }
@@ -11699,6 +11729,39 @@ mod tests {
         };
         old.load_save_bytes(&bytes[..SAVE_LEN_NO_EX_TIMES]).unwrap();
         assert_eq!(old.ex_times, [0; 3]);
+    }
+
+    /// `Save_push` keeps the player's poison and `Load_pop` brings it back;
+    /// a save from before it isn't poisoned.
+    #[test]
+    fn the_players_poison_survives_a_save() {
+        let mut state = Re2State {
+            sprays: 3,
+            ..Default::default()
+        };
+        state.player.poisoned = true;
+        state.player.poison_timer = 17;
+        let bytes = state.to_save_bytes();
+        assert_eq!(bytes.len(), SAVE_LEN);
+        let mut loaded = Re2State::default();
+        loaded.load_save_bytes(&bytes).unwrap();
+        assert!(loaded.player.poisoned);
+        assert_eq!(loaded.player.poison_timer, 17);
+        loaded
+            .load_save_bytes(&bytes[..SAVE_LEN_NO_POISON])
+            .unwrap();
+        assert!(!loaded.player.poisoned);
+        assert_eq!((loaded.player.poison_timer, loaded.sprays), (0, 3));
+    }
+
+    /// The save list reads EASY's bit from a save's bytes.
+    #[test]
+    fn a_saves_bytes_say_whether_its_game_is_easy() {
+        let mut state = Re2State::default();
+        assert!(!easy_in(&state.to_save_bytes()));
+        state.start_new_game(true, false, false);
+        assert!(easy_in(&state.to_save_bytes()));
+        assert!(!easy_in(&[0; 7]));
     }
 
     /// The title reads a save's place and `fg_status` from its bytes to

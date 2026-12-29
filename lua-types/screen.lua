@@ -1504,6 +1504,7 @@ local NewGameChoice = {}
 ---@field room? integer
 ---@field mansion2? boolean Whether the room was on its second mansion visit.
 ---@field re2? boolean Whether a loadable file is an RE 2 session's block (it carries the RE 2 state).
+---@field easy? boolean Whether an RE 2 save's game is on EASY.
 ---@field location? string The resolved room label, with a text table.
 local SaveEntry = {}
 
@@ -1515,6 +1516,7 @@ local SaveEntry = {}
 ---@field room integer
 ---@field mansion2 boolean Whether the room was on its second mansion visit.
 ---@field re2 boolean Whether the block is an RE 2 session's (it carries the RE 2 state).
+---@field easy boolean Whether an RE 2 save's game is on EASY.
 local SlotInfo = {}
 
 ---The local wall-clock time.

@@ -1,0 +1,5 @@
+# the map key opens the floor's map, and closes it
+400 map
+404
+500 map
+504

@@ -1,0 +1,19 @@
+# TO-FU in room 200 with 150 of his 400 life: the status screen, a green herb from slot 1 (250), the other, which has moved up into the slot (350), and the blue one after it, which leaves the life alone
+360 start
+364
+400 right
+404
+420 confirm
+424
+440 confirm
+444
+520 confirm
+524
+540 confirm
+544
+620 confirm
+624
+640 confirm
+644
+740 start
+744

@@ -1,0 +1,20 @@
+# EASY starts with a gap before its bullets (slot 3), which the get-item window's own start closes (`Status`'s `Sort_item`):
+# the first item taken, with no status screen before it, goes after the bullets. Then the map key in room 20E with the
+# half seen from the cuts other than 3 up in `fg_map_c`: its piece is red (CLUT 2) with the player in the room. EASY's
+# title leaves `Rnd` at 52295.
+[[run]]
+name = "easy_pickup_20e"
+difficulty = "easy"
+room = "20E"
+sound = false
+ticks = 850
+input = "easy_pickup_20e.txt"
+input_shift = 344
+setup = { pos = [-21050, 0, -16300], angle = 3072, health = 200, rnd = 52295, camera = 3, flags = [[9, 0], [35, 0]] }
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,msg,hk,fgstat,fgitem,mapfg,map"
+frames = [352, 849]
+frame_stride = 8
+frame_max_mean = 0.08
+requires = ["inv has 23:1", "inv has 14:120", "map[0] == 2"]
+expect = "match"
+record = "--difficulty easy --no-enemies --warp 20E:-21050:0:-16300:3072:3 --life 200"

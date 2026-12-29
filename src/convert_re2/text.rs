@@ -382,8 +382,7 @@ mod tests {
             let mut state = GameState::default();
             state.item_defs = catalog.clone();
             state.is_re2_room = true;
-            // RE1's maximum for Jill must not be the cap in an RE2 room.
-            state.max_health = 96;
+            state.max_health = crate::game::RE2_MAX_HEALTH;
             state.entities[0].health = before;
             assert!(
                 matches!(state.use_item(item), UseResult::Used { healed: true, .. }),
@@ -395,6 +394,7 @@ mod tests {
         let mut state = GameState::default();
         state.item_defs = catalog;
         state.is_re2_room = true;
+        state.max_health = crate::game::RE2_MAX_HEALTH;
         state.entities[0].health = 200;
         state.use_item(0x26);
         assert_eq!(state.entities[0].health, 200);
