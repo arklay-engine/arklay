@@ -97,6 +97,7 @@ fn player_triangle(camera: &Camera, corners: [(f64, f64); 3], depth: f64) -> Tmd
                 uv_nudge: [0; 3],
             }],
             size: arklay::model::DrawSize::Whole,
+            screen: None,
         }],
     }
 }
