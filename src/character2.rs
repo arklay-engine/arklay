@@ -4794,8 +4794,8 @@ pub(crate) mod tests {
     }
 
     /// A leaping dog bites by part 4's `Workm` (`0x45F7F0`), where the last
-    /// draw left it: one moved since bites from where it was. With no draw
-    /// yet, it is the pose's.
+    /// draw left it, the neck's turn in it. With no draw yet, it is the
+    /// pose's.
     #[test]
     fn a_dogs_jaw_is_where_its_last_draw_left_it() {
         let script = "function update(e)
@@ -4806,6 +4806,8 @@ pub(crate) mod tests {
             let mut zombie = crate::zombie2::Zombie::default();
             let m = player2::rot_matrix([0; 3]);
             zombie.drawn = vec![drawn.map(|t| player2::Matrix { m, t }); 15];
+            zombie.set_var(crate::zombie2::DOG_JAW, 7);
+            zombie.set_var(crate::zombie2::DOG_JAW + 1, 7);
             tick_of_id(0x20, script, &mut zombie);
             [zombie.vars()[1], zombie.vars()[2]]
         };
