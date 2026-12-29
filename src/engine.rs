@@ -4342,6 +4342,8 @@ impl GameSession {
         });
         let room = &mut self.loaded.room;
         let load = swap_cbuff_view(&mut self.game, room, self.tick_cut, now, screen);
+        let light = load == SwapLoad::Light;
+        let load = load == SwapLoad::Cut;
         // `Psx_main` clears the tasks' cut change before `Swap_Cbuff`, whose
         // load raises it for the next tick's.
         use crate::scd2::host::{STATUS_BANK, STATUS_CUT_CHANGED, STATUS_TICK_BITS};
@@ -4349,7 +4351,7 @@ impl GameSession {
         if load && live {
             self.game.re2.set_flag(STATUS_BANK, STATUS_CUT_CHANGED, 1);
         }
-        if load {
+        if load || light {
             self.present_skip.movie_set(transition::RE2_CUT_LOAD_FRAMES);
         }
         // A script's film plays now, with no frame counted down under it, and
@@ -11575,8 +11577,9 @@ impl GameSession {
             };
             let active = cut.mask_active & game.re2.mask_groups(room.current_cut);
             let pieces = re2_masks_over_bars(&cut.masks, active, game.screen_offset());
+            let light = game.re2.picture_light(game.origin());
             if !pieces.is_empty()
-                && let Some(page) = masks.page_for(pack, id, room.current_cut)
+                && let Some(page) = masks.page_for(pack, id, room.current_cut, light)
             {
                 for (src, dst) in pieces {
                     framebuffer.draw_rgba_sprite(page, src, dst, 0);
@@ -22738,14 +22741,60 @@ fn tick_voice(
 #[derive(Default)]
 struct MaskCache {
     room: Option<RoomId>,
-    pages: HashMap<usize, Image>,
+    /// The pages by camera and the light on them
+    /// ([`crate::scd2::host::Re2State::picture_light`]).
+    pages: HashMap<(usize, [u8; 3]), Image>,
     missing: HashSet<usize>,
+    /// The last background drawn under such a light, and what of.
+    lit: Option<((RoomId, usize, [u8; 3]), Arc<Image>)>,
     /// The backgrounds of a room the loaded one only borrows, by room and
     /// camera ([`game::GameState::drawn_room`]).
     borrowed: HashMap<(RoomId, usize), Image>,
 }
 
+/// `MarniSurface2::vFill` with mode 0x80, as `Bg_colorize` (`0x43F750`) and
+/// `Load_bg_mask` (`0x440040`) run it: `light` added to each colour, a
+/// channel of the original's five bits widened with ones. A clear texel stays
+/// clear. Art finer than five bits moves by as much.
+fn add_light(image: &mut Image, light: [u8; 3]) {
+    let table = light.map(|add| {
+        std::array::from_fn::<u8, 256, _>(|value| {
+            let five = value as u32 >> 3;
+            let wide = if five == 0 { 0 } else { five << 3 | 7 };
+            let lit = (wide + u32::from(add)).min(255) >> 3;
+            let shown = |five: u32| five << 3 | five >> 2;
+            (value as u32 + shown(lit) - shown(five)).min(255) as u8
+        })
+    });
+    for texel in image.rgba.as_chunks_mut::<4>().0 {
+        if texel[3] != 0 {
+            for (channel, table) in texel.iter_mut().zip(&table) {
+                *channel = table[usize::from(*channel)];
+            }
+        }
+    }
+}
+
 impl MaskCache {
+    /// `cut`'s own background under `light`; `None` with no light.
+    fn lit_background(
+        &mut self,
+        id: RoomId,
+        cut: &crate::state::Cut,
+        light: [u8; 3],
+    ) -> Option<Arc<Image>> {
+        if light == [0; 3] {
+            return None;
+        }
+        let key = (id, cut.index, light);
+        if self.lit.as_ref().is_none_or(|(lit, _)| *lit != key) {
+            let mut image = cut.background.clone()?;
+            add_light(&mut image, light);
+            self.lit = Some((key, Arc::new(image)));
+        }
+        self.lit.as_ref().map(|(_, image)| Arc::clone(image))
+    }
+
     /// Camera `camera`'s background in room `id`, which is not the loaded room
     /// so was not decoded with it.
     fn borrowed_background(&mut self, pack: &Pack, id: RoomId, camera: usize) -> Option<&Image> {
@@ -22760,15 +22809,22 @@ impl MaskCache {
     }
 
     /// The mask page of camera `camera`, loading its mask stem
-    /// (`room/{id}/mask/{camera:02}`) from the pack on first use. Missing
-    /// pages are remembered as absent.
-    fn page_for(&mut self, pack: &Pack, id: RoomId, camera: usize) -> Option<&Image> {
+    /// (`room/{id}/mask/{camera:02}`) from the pack on first use, under
+    /// `light`. Missing pages are remembered as absent.
+    fn page_for(
+        &mut self,
+        pack: &Pack,
+        id: RoomId,
+        camera: usize,
+        light: [u8; 3],
+    ) -> Option<&Image> {
         if self.room != Some(id) {
             self.room = Some(id);
             self.pages.clear();
             self.missing.clear();
         }
-        if !self.pages.contains_key(&camera) && !self.missing.contains(&camera) {
+        let key = (camera, light);
+        if !self.pages.contains_key(&key) && !self.missing.contains(&camera) {
             let stem = crate::room::Folder::of(pack, id).mask_stem(camera);
             // A mask page is addressed by the cut's sprite UVs, so a
             // replacement keeps the shipped page's dimensions.
@@ -22776,8 +22832,11 @@ impl MaskCache {
                 Ok(Some(asset)) => {
                     match assets::decode_picture(&asset, assets::Geometry::Shipped, Some([0, 0, 0]))
                     {
-                        Ok(image) => {
-                            self.pages.insert(camera, image);
+                        Ok(mut image) => {
+                            if light != [0; 3] {
+                                add_light(&mut image, light);
+                            }
+                            self.pages.insert(key, image);
                         }
                         Err(err) => {
                             crate::warning!("warning: invalid room mask {}: {err:#}", asset.path());
@@ -22790,7 +22849,7 @@ impl MaskCache {
                 }
             }
         }
-        self.pages.get(&camera)
+        self.pages.get(&key)
     }
 }
 
@@ -23885,6 +23944,17 @@ fn swap_door_draw_buffer(game: &mut game::GameState, frame: &transition::Transit
     }
 }
 
+/// What `Swap_Cbuff` loaded at a tick's end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SwapLoad {
+    None,
+    /// A cut's view and picture.
+    Cut,
+    /// The picture on screen again, under the light that has come on
+    /// ([`crate::scd2::host::Re2State::step_lab_light`]).
+    Light,
+}
+
 /// `Swap_Cbuff` at a tick's end: whether a cut's `Bg_loadPC` runs, and the
 /// cut that leaves on screen ([`crate::scd2::host::Re2State::view_cut`]). It
 /// takes the pending load and `cut_chg`'s bit 7. `before` is the room and cut
@@ -23897,7 +23967,7 @@ fn swap_cbuff_view(
     before: Option<(RoomId, usize)>,
     now: (RoomId, usize),
     screen: bool,
-) -> bool {
+) -> SwapLoad {
     let pending = std::mem::take(&mut game.re2.bg_load);
     let no_load = std::mem::take(&mut game.re2.cut_no_load);
     let re2 = game.is_re2_room;
@@ -23907,7 +23977,15 @@ fn swap_cbuff_view(
     if load {
         room.view_list = None;
     }
-    load
+    let shown = game.re2.view_cut.unwrap_or(now.1);
+    let origin = game.origin();
+    if re2 && game.re2.step_lab_light(origin, shown, load) {
+        SwapLoad::Light
+    } else if load {
+        SwapLoad::Cut
+    } else {
+        SwapLoad::None
+    }
 }
 
 /// RE2's `Curtain` tiles, 24 rows each, as its frames show.
@@ -27649,12 +27727,19 @@ fn render_frame_on(
                 .cloned()
         })
         .flatten();
+    let light = if game.is_re2_room {
+        game.re2.picture_light(origin)
+    } else {
+        [0; 3]
+    };
+    let lit = masks.lit_background(id, cut, light);
+    let replaced = borrowed.as_ref().or(lit.as_deref());
     // RE 2's game mode 7: the `Windows` task suspends the game task, so
     // nothing of the room draws (no 3D, `Psp_trans` or `Esp`) and the screen
     // is the cut's background alone, under the computer's console.
     if game.re2_computer.is_some() {
         let scrolled = scrolled_background(cut, game);
-        let background = cut_background(cut, borrowed.as_ref(), &scrolled);
+        let background = cut_background(cut, replaced, &scrolled);
         let scene = render::GameplayScene {
             background,
             // `WinMain`'s `ResetGeom`; no `Scr_effect` or script moves it.
@@ -27677,7 +27762,7 @@ fn render_frame_on(
     let page = if cut.masks.is_empty() || cut.mask_active == 0 {
         None
     } else {
-        masks.page_for(pack, id, room.current_cut)
+        masks.page_for(pack, id, room.current_cut, light)
     };
     let layer = page.map(|page| MaskLayer {
         room: origin,
@@ -28181,6 +28266,7 @@ fn render_frame_on(
         if mirrored.is_none() {
             mirror_hidden = hidden_parts;
         }
+        part_rgb = part_rgb.map(|rgb| game.re2.lab_rgb(origin, rgb));
         // The parts' colours multiply the light (`ko_joint_trans2`): one draw
         // for each colour, the others' objects hidden in it.
         let mut colours: Vec<u32> = Vec::new();
@@ -28293,6 +28379,11 @@ fn render_frame_on(
             // colour.
             tint: if flying.is_some() {
                 [255; 3]
+            } else if game.is_re2_room && game.re2.lab_lit(origin) {
+                // `Get_rgb2`, on the colour as `shade` doubles it.
+                let [red, green, blue] = record.shade();
+                let less = |channel: u8| channel.saturating_sub(31);
+                [less(red), green, less(blue)]
             } else {
                 record.shade()
             },
@@ -28746,13 +28837,20 @@ fn render_frame_on(
         // RE2's parts' colours (`Poly_rgb`), a draw for each as a character's:
         // TO-FU's body ([`crate::player2::tofu_colour`]), or what a script
         // sets (`Parts_set`).
-        let mut draws = vec![(hidden, game.player_tint)];
+        let plain = crate::player2::DEFAULT_PART_RGB;
+        let tint = if game.is_re2_room && game.re2.lab_lit(origin) {
+            crate::player2::part_tint(game.re2.lab_rgb(origin, plain))
+        } else {
+            game.player_tint
+        };
+        let mut draws = vec![(hidden, tint)];
         if game.is_re2_room {
             for (part, &rgb) in game.re2.player.part_rgb.iter().enumerate() {
-                if hidden & (1 << part) != 0 || rgb == crate::player2::DEFAULT_PART_RGB {
+                if hidden & (1 << part) != 0 || rgb == plain {
                     continue;
                 }
                 draws[0].0 |= 1 << part;
+                let rgb = game.re2.lab_rgb(origin, rgb);
                 draws.push((!(1 << part), crate::player2::part_tint(rgb)));
             }
         }
@@ -29162,7 +29260,7 @@ fn render_frame_on(
         // `Bg_set_mode(2, 0)`: no background, and so no masks.
         None
     } else if render_mode.background() {
-        cut_background(cut, borrowed.as_ref(), &scrolled)
+        cut_background(cut, replaced, &scrolled)
     } else if render_mode.collision().is_some() {
         Some(debug_view::collision_backdrop())
     } else {
@@ -29246,14 +29344,14 @@ fn scrolled_background(cut: &crate::state::Cut, game: &game::GameState) -> Optio
         .map(|background| background.scrolled(cut.scroll.as_ref(), game.re2.scroll))
 }
 
-/// The background the cut draws: another room's it borrows, else the
-/// scrolled one, else its own.
+/// The background the cut draws: the one in its place (another room's it
+/// borrows, or its own under a light), else the scrolled one, else its own.
 fn cut_background<'a>(
     cut: &'a crate::state::Cut,
-    borrowed: Option<&'a Image>,
+    replaced: Option<&'a Image>,
     scrolled: &'a Option<Image>,
 ) -> Option<&'a Image> {
-    borrowed.or(scrolled.as_ref()).or(cut.background.as_ref())
+    replaced.or(scrolled.as_ref()).or(cut.background.as_ref())
 }
 
 /// Draw a gameplay scene: recorded for the GPU, or rasterized in software.
@@ -30513,7 +30611,7 @@ mod tests {
         let loaded = load_room(&pack, id).unwrap();
         assert!(loaded.room.cuts[0].background.is_some());
         let mut masks = MaskCache::default();
-        assert!(masks.page_for(&pack, id, 0).is_some());
+        assert!(masks.page_for(&pack, id, 0, [0; 3]).is_some());
     }
 
     #[test]
@@ -39335,6 +39433,35 @@ proc main_00 { evt_end(0); }",
         assert_eq!(room.current_cut, 1);
     }
 
+    /// `MarniSurface2::vFill` (`0x412BD0`) with the lab's `0, 0x10, 0`: two
+    /// of 31 more green, a clear texel left clear.
+    #[test]
+    fn a_light_adds_to_a_pictures_five_bit_colours() {
+        let five = |value: u8| value << 3 | value >> 2;
+        let mut image = Image {
+            width: 5,
+            height: 1,
+            rgba: [
+                [0, 0, 0, 255],
+                [five(4), five(9), five(31), 255],
+                [five(1), five(30), 0, 255],
+                [0, 0, 0, 0],
+                // A replacement's finer colour moves by as much.
+                [1, five(9) + 1, 2, 255],
+            ]
+            .concat(),
+        };
+        add_light(&mut image, [0, 0x10, 0]);
+        let expected = [
+            [0, five(2), 0, 255],
+            [five(4), five(11), five(31), 255],
+            [five(1), five(31), 0, 255],
+            [0, 0, 0, 0],
+            [1, five(11) + 1, 2, 255],
+        ];
+        assert_eq!(image.rgba, expected.concat());
+    }
+
     #[test]
     fn swap_cbuff_loads_on_a_cut_change_or_a_pending_load() {
         let id = RoomId::parse("1020").unwrap();
@@ -46010,7 +46137,7 @@ proc main_00 { evt_end(0); }",
             rgba: [200, 100, 50, 255].repeat(256 * 256),
         };
         session.masks.room = Some(session.loaded.id);
-        session.masks.pages.insert(cut, page);
+        session.masks.pages.insert((cut, [0; 3]), page);
         for (line, shown) in [(0, [0, 0, 0]), (74, [200, 100, 50]), (0, [0, 0, 0])] {
             session.game.re2.torn_line = line;
             session.render(&pack);
@@ -58745,7 +58872,8 @@ end
 
         let now = (RoomId::parse("20C0").unwrap(), 1);
         game.re2.bg_load = true;
-        assert!(swap_cbuff_view(&mut game, &mut room, Some(now), now, false));
+        let load = swap_cbuff_view(&mut game, &mut room, Some(now), now, false);
+        assert_eq!(load, SwapLoad::Cut);
         assert_eq!(room.view_list, None);
         assert_eq!(
             room.in_cut_view(250, 50),
