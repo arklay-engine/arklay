@@ -970,6 +970,8 @@ pub struct SaveSlotInfo {
     /// Whether the block carries an RE 2 state trailer: a save an RE 2
     /// session wrote.
     pub re2: bool,
+    /// Whether an RE 2 save's game is on EASY (`fg_status`'s `0x4000000`).
+    pub easy: bool,
 }
 
 impl SaveSlotInfo {
@@ -990,6 +992,7 @@ impl SaveSlotInfo {
             room: id.room,
             mansion2: id.mansion2,
             re2: file.re2.is_some(),
+            easy: file.re2.as_deref().is_some_and(crate::scd2::host::easy_in),
         }
     }
 }

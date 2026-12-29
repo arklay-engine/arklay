@@ -97,11 +97,11 @@ impl GameState {
                 stack.quantity = 1;
             }
         } else if slot < self.inventory.len() {
-            // Yes: the slot empties and `Sort_item` moves the later ones up.
-            // arklay's inventory has no holes, so the first empty slot is
-            // the key's own and the sort is a removal.
-            self.inventory.remove(slot);
-            self.rebuild_slots();
+            // Yes: the slot empties and `Sort_item` moves the later ones up,
+            // the equipped slot with its item.
+            self.inventory[slot] = super::InventoryItem::default();
+            self.sort_re2_items();
+            self.sync_slot_bytes();
         }
         self.re2_key_lost = None;
     }
@@ -266,6 +266,22 @@ mod tests {
         game.tick_re2_key_lost();
         assert_eq!(game.re2_key_lost, None);
         game
+    }
+
+    /// `Sort_item` lowers the equipped slot past the key's: the weapon after
+    /// it stays the one in hand by its slot, which EQUIP compares.
+    #[test]
+    fn a_discarded_key_moves_the_equipped_slot_with_its_weapon() {
+        let mut game = game_with(&[(1, 0), (0x59, 1), (7, 5), (2, 15)]);
+        game.set_equipped(Some(7));
+        assert_eq!(game.equipped_slot, Some(2));
+        game.try_re2_door_for_test(&door(0x85, 0x59));
+        for _ in 0..2 {
+            close_message(&mut game, 0);
+            game.tick_re2_key_lost();
+        }
+        assert_eq!(game.inventory[1].id, 7);
+        assert_eq!((game.equipped, game.equipped_slot), (Some(7), Some(1)));
     }
 
     #[test]

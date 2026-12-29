@@ -1,0 +1,21 @@
+# room 200: the typewriter's Yes and a new file, then the typewriter again for the list with the save's row, and cancel
+364 action
+368
+410 action
+414
+460 action
+464
+540 action
+544
+600 action
+604
+1000 action
+1004
+1050 action
+1054
+1100 action
+1104
+1180 up
+1184
+1240 cancel
+1244

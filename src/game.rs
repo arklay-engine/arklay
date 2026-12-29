@@ -10586,16 +10586,10 @@ impl GameState {
                 }
                 Effect::Unlock => self.re2.set_flag(4, 70, 1),
                 Effect::TakeCard => {
-                    // `Item_work[slot] = {0, 0, 0}; Sort_item()`: the slots
-                    // after it move up.
-                    if let Some(index) = self
-                        .inventory
-                        .iter()
-                        .take(capacity)
-                        .position(|stack| stack.id == BLUE_CARD_KEY)
-                    {
-                        self.inventory.remove(index);
-                        self.rebuild_slots();
+                    // `Item_work[slot] = {0, 0, 0}; Sort_item()`.
+                    let held = &self.inventory[..self.inventory.len().min(capacity)];
+                    if held.iter().any(|stack| stack.id == BLUE_CARD_KEY) {
+                        self.lose_re2_item(BLUE_CARD_KEY);
                     }
                 }
                 Effect::AskCard => {

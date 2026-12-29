@@ -1,11 +1,11 @@
 # EASY's first pick-up in room 20E, with no status screen before it: the first aid spray, yes, the message; then the map key shows the room's half that is seen, and closes the map
 360 action
 362
-430 action
-432
-560 action
-562
-640 map
-644
-720 map
-724
+500 action
+502
+620 action
+622
+690 map
+694
+770 map
+774

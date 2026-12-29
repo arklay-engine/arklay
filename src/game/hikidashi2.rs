@@ -344,10 +344,11 @@ impl GameState {
         if let Some(stack) = slot.and_then(|slot| self.inventory.get_mut(slot)) {
             stack.quantity = stack.quantity.wrapping_sub(1);
             if stack.quantity == 0 {
-                stack.id = 0;
+                *stack = Default::default();
             }
         }
-        self.rebuild_slots();
+        self.sort_re2_items();
+        self.sync_slot_bytes();
     }
 
     /// The oracle's `hk` field: the hook (0 none, 1 `Hikidashi_entrance`,

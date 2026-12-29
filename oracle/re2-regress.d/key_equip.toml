@@ -1,0 +1,17 @@
+# A key taken away from before the weapon in hand moves the equipped slot up with it (`Sort_item`): room 20B's door takes the
+# heart key's last use from slot 1, and yes discards it with the shotgun in hand from slot 2 and the magnum in slot 3.
+# EQUIP on the shotgun then puts it down (`pl`'s slot 128), and on the magnum, now in slot 2, takes it.
+[[run]]
+name = "key_door_20B_weapon"
+room = "20B"
+sound = false
+setup = { pos = [-1814, 0, -12103], angle = 3029, health = 200, rnd = 6114, camera = 0, items = [[0, 2, 15], [1, 0x5B, 1], [2, 7, 5], [3, 4, 8]], equip = 7 }
+input = "key_door_20B_weapon.txt"
+input_shift = 344
+ticks = 1240
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,msg,fgkey,fgstat,pl"
+frames = [352, 1239]
+frame_stride = 8
+requires = ["inv has 5b:1", "pl[3] == 128", "pl[4] == 4"]
+expect = "match"
+record = "--no-enemies --life 200 --warp 20B:-1814:0:-12103:3029 --give 0:2:15 --give 1:0x5B:1 --give 2:7:5 --give 3:4:8 --equip 7"

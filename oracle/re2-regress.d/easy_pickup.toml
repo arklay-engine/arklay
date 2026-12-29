@@ -7,12 +7,12 @@ name = "easy_pickup_20e"
 difficulty = "easy"
 room = "20E"
 sound = false
-ticks = 800
+ticks = 850
 input = "easy_pickup_20e.txt"
 input_shift = 344
 setup = { pos = [-21050, 0, -16300], angle = 3072, health = 200, rnd = 52295, camera = 3 }
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,msg,hk,fgstat,fgitem,mapfg,map"
-frames = [352, 799]
+frames = [352, 849]
 frame_stride = 8
 requires = ["inv has 23:1", "inv has 14:120", "map[0] == 2"]
 expect = "match"

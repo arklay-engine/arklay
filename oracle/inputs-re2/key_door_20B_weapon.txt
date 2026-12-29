@@ -1,0 +1,25 @@
+# room 20B: the heart key's last use and yes to the discard, then the status screen: EQUIP on the shotgun in hand, which has moved up a slot, puts it down, and EQUIP on the magnum after it takes that
+364 action
+368
+600 action
+604
+800 action
+804
+900 start
+904
+940 right
+944
+960 confirm
+964
+980 confirm
+984
+1020 down
+1024
+1040 left
+1044
+1060 confirm
+1064
+1080 confirm
+1084
+1140 start
+1144

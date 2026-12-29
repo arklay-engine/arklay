@@ -160,6 +160,23 @@ saves = true
 expect = "match"
 record = "--flag 0:10"
 
+# The same record's save screen: the next scenario's save is Claire B's, and its row's label is red. Everything but the
+# label's "Claire B" is blanked: the rest of it is the wall clock's.
+[[run]]
+name = "result_leon_a_save_row"
+ref = "result_leon_a_save"
+room = "new"
+offset = 0
+ticks = 4244
+setup_script = "result_main.lua"
+input = "result_leon_a_save.txt"
+fields = "res,rest,rfade,rmus,bgm,snd,sv"
+ignore = [[0, "rfade"]]
+frames = [4060, 4230]
+boxes = [[0, 0, 320, 37], [62, 37, 320, 50], [0, 50, 320, 240]]
+expect = "match"
+record = "--flag 0:10"
+
 # Claire A's to the save screen, whose new file writes the next scenario's game: Leon B's, with the rocket launcher in
 # the box. Keys end steps 5 and 6.
 [[run]]

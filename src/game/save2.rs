@@ -149,12 +149,8 @@ impl GameState {
             stack.quantity = stack.quantity.wrapping_sub(1);
             if stack.quantity == 0 {
                 *stack = Default::default();
-                // `Sort_item`: arklay's inventory has no slot past its
-                // length, so the move up is the first empty slot's removal.
-                if let Some(empty) = self.inventory.iter().position(|stack| stack.id == 0) {
-                    self.inventory.remove(empty);
-                }
-                self.rebuild_slots();
+                self.sort_re2_items();
+                self.sync_slot_bytes();
             }
         }
         let saves = &mut self.state_bytes[usize::from(super::STATE_BYTE_SAVES)];
@@ -162,6 +158,18 @@ impl GameState {
         if *saves == 0 {
             self.re2.saves_high = self.re2.saves_high.wrapping_add(1);
         }
+        // `Save_push`'s life, `poison_timer` and `poison_status`: the words
+        // `Set_room` stashes them in while Ada or Sherry plays.
+        let life = self.entities[0].health;
+        let (poisoned, timer) = (self.re2.player.poisoned, self.re2.player.poison_timer);
+        let stash = &mut self.re2.pl_stash;
+        stash.life = life;
+        stash.poison_timer = timer;
+        stash.poison_status = if poisoned {
+            super::pl_change2::POISON_STATUS
+        } else {
+            0
+        };
     }
 
     /// `0x98E9BC`'s low word: the saves made.
@@ -232,11 +240,35 @@ mod tests {
         });
         game.re2_typewriter_write(true);
         assert_eq!(ribbons(&game), [(2, 18), (0x2F, 1)]);
+        // The equipped slot goes up with the weapon behind the ribbon.
+        let mut game = super::tests::game(Some((1, 1)));
+        game.inventory.push(InventoryItem { id: 7, quantity: 5 });
+        game.set_equipped(Some(7));
+        assert_eq!(game.equipped_slot, Some(2));
+        game.re2_typewriter_write(true);
+        assert_eq!(ribbons(&game), [(2, 18), (7, 5)]);
+        assert_eq!((game.equipped, game.equipped_slot), (Some(7), Some(1)));
         // A stack of 0 wraps, as `Card_access` takes it with no test.
         let mut game = super::tests::game(Some((2, 0)));
         game.re2_typewriter_write(true);
         assert_eq!(ribbons(&game), [(2, 18), (1, 1), (ITEM_INK_RIBBON, 255)]);
         assert_eq!(saves(&game), 1);
+    }
+
+    /// `Save_push` writes the life and the poison to the words they are
+    /// stashed in (`save_200_poison`'s `pl`).
+    #[test]
+    fn a_save_stashes_the_life_and_the_poison() {
+        let mut game = game(Some((2, 3)));
+        game.entities[0].health = 199;
+        game.re2.player.poisoned = true;
+        game.re2.player.poison_timer = 9;
+        game.re2_typewriter_write(true);
+        let stash = &game.re2.pl_stash;
+        assert_eq!(
+            (stash.life, stash.poison_status, stash.poison_timer),
+            (199, crate::game::pl_change2::POISON_STATUS, 9)
+        );
     }
 
     #[test]

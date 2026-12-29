@@ -110,3 +110,26 @@ saves = true
 frame_max_mean = 1.5
 expect = "match"
 record = "--no-enemies --warp 200:-12200:-1800:-1900:1024 --flag 4:6 --life 200 --give 2:0x1E:15"
+
+# Claire's EASY save, on the list and in the footer: a save's row, typed or listed, is white on EASY (blue for Leon and red
+# for Claire on the others), and the footer's name is red whatever the difficulty
+[[run]]
+name = "save_200_easy_claire"
+difficulty = "easy"
+room = "200"
+player = 1
+character = 1
+sound = false
+setup_script = "save_200_easy_claire.lua"
+input = "save_200_easy_claire.txt"
+input_shift = 344
+ticks = 1300
+fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,ib,msg,tw,gm,fgstat,sv"
+frames = [540, 1299]
+frame_stride = 8
+saves = true
+# Everything but the row's "Claire A/" and the footer: the label goes on with the wall clock's time
+boxes = [[0, 0, 320, 47], [62, 47, 320, 62], [0, 62, 320, 212]]
+requires = ["inv has 1e:2", "inv has 14:120"]
+expect = "match"
+record = "--start claire --difficulty easy --no-enemies --warp 200:-12200:-1800:-1900:1024 --flag 4:6 --life 200 --give 2:0x1E:3"

@@ -238,6 +238,7 @@ impl UserData for Api<'_> {
                     row.set("room", info.room)?;
                     row.set("mansion2", info.mansion2)?;
                     row.set("re2", info.re2)?;
+                    row.set("easy", info.easy)?;
                     if let Some(text) = api.cx.text {
                         let save = text.save();
                         row.set(

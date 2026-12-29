@@ -750,6 +750,13 @@ pub fn saves_high_in(bytes: &[u8]) -> u8 {
     bytes.get(SAVE_LEN_NO_SAVES_HIGH).copied().unwrap_or(0)
 }
 
+/// Whether the game [`Re2State::to_save_bytes`]'s `bytes` hold is on EASY,
+/// as `Card_access` keeps it for a card's row (`fg_status`'s `0x4000000`).
+pub fn easy_in(bytes: &[u8]) -> bool {
+    let mut state = Re2State::default();
+    state.load_save_bytes(bytes).is_some() && state.easy()
+}
+
 /// The save place and `fg_status` of the game [`Re2State::to_save_bytes`]'s
 /// `bytes` load, which the title's prologue chooses its sequence by
 /// (`Prologue_load`); `None` for bytes a load rejects, and for a save from
@@ -11723,6 +11730,16 @@ mod tests {
             .unwrap();
         assert!(!loaded.player.poisoned);
         assert_eq!((loaded.player.poison_timer, loaded.sprays), (0, 3));
+    }
+
+    /// The save list reads EASY's bit from a save's bytes.
+    #[test]
+    fn a_saves_bytes_say_whether_its_game_is_easy() {
+        let mut state = Re2State::default();
+        assert!(!easy_in(&state.to_save_bytes()));
+        state.start_new_game(true, false, false);
+        assert!(easy_in(&state.to_save_bytes()));
+        assert!(!easy_in(&[0; 7]));
     }
 
     /// The title reads a save's place and `fg_status` from its bytes to
