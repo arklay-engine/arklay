@@ -8,9 +8,12 @@ entry = "camera 0"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [17160, 0, -1800], angle = 1855, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [17160, 0, -1800], angle = 1855, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 17160, -1800], [1, 17160, -1800], [2, 17160, -1800], [3, 17160, -1800], [4, 17160, -1800], [5, 17160, -1800]], enemy_speed = [[0, 23537, 16837, -3344], [1, -22461, 0, -19391], [2, 3172, 2147, 2147], [3, 1, 1, 1], [4, 5319, 4229, 3205], [5, 2115, 2115, 2115]] }
 requires = ["room == 1:0"]
 record = "--rush 328 --warp 100:17160:0:-1800:1855:0"
+expect = "match"
+frame_mean = 0.08
+reached = "yes"
 
 [[run]]
 name = "sweep_100_leon_a_picture_01"
@@ -19,9 +22,12 @@ entry = "camera 1"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [11760, 0, -2640], angle = 1161, health = 200, rnd = 6114, camera = 1 }
+setup = { pos = [11760, 0, -2640], angle = 1161, health = 200, rnd = 6114, camera = 1, enemy_dest = [[0, 11760, -2640], [1, 11760, -2640], [2, 11760, -2640], [3, 11760, -2640], [4, 11760, -2640], [5, 11760, -2640]], enemy_speed = [[0, 23537, 16837, -3344], [1, -22461, 0, -19391], [2, 3172, 2147, 2147], [3, 1, 1, 1], [4, 5319, 4229, 3205], [5, 2115, 2115, 2115]] }
 requires = ["room == 1:0"]
 record = "--rush 328 --warp 100:11760:0:-2640:1161:1"
+expect = "match"
+frame_mean = 0.06
+reached = "yes"
 
 [[run]]
 name = "sweep_100_leon_a_picture_02"
@@ -30,9 +36,12 @@ entry = "camera 2"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [3840, 0, -1680], angle = 1150, health = 200, rnd = 6114, camera = 2 }
+setup = { pos = [3840, 0, -1680], angle = 1150, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, 3840, -1680], [1, 3840, -1680], [2, 3840, -1680], [3, 3840, -1680], [4, 3840, -1680], [5, 3840, -1680]], enemy_speed = [[0, 23537, 16837, -3344], [1, -22461, 0, -19391], [2, 3172, 2147, 2147], [3, 1, 1, 1], [4, 5319, 4229, 3205], [5, 2115, 2115, 2115]] }
 requires = ["room == 1:0"]
 record = "--rush 328 --warp 100:3840:0:-1680:1150:2"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_100_leon_a_picture_03"
@@ -41,9 +50,12 @@ entry = "camera 3"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-2640, 0, -2640], angle = 874, health = 200, rnd = 6114, camera = 3 }
+setup = { pos = [-2640, 0, -2640], angle = 874, health = 200, rnd = 6114, camera = 3, enemy_dest = [[0, -2640, -2640], [1, -2640, -2640], [2, -2640, -2640], [3, -2640, -2640], [4, -2640, -2640], [5, -2640, -2640]], enemy_speed = [[0, 23537, 16837, -3344], [1, -22461, 0, -19391], [2, 3172, 2147, 2147], [3, 1, 1, 1], [4, 5319, 4229, 3205], [5, 2115, 2115, 2115]] }
 requires = ["room == 1:0"]
 record = "--rush 328 --warp 100:-2640:0:-2640:874:3"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_100_leon_a_picture_04"
@@ -52,9 +64,12 @@ entry = "camera 4"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-10800, 0, -2640], angle = 859, health = 200, rnd = 6114, camera = 4 }
+setup = { pos = [-10800, 0, -2640], angle = 859, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, -10800, -2640], [1, -10800, -2640], [2, -10800, -2640], [3, -10800, -2640], [4, -10800, -2640], [5, -10800, -2640]], enemy_speed = [[0, 23537, 16837, -3344], [1, -22461, 0, -19391], [2, 3172, 2147, 2147], [3, 1, 1, 1], [4, 5319, 4229, 3205], [5, 2115, 2115, 2115]] }
 requires = ["room == 1:0"]
 record = "--rush 328 --warp 100:-10800:0:-2640:859:4"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_100_leon_a_picture_05"
@@ -63,9 +78,12 @@ entry = "camera 5"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-17040, 0, -5520], angle = 755, health = 200, rnd = 6114, camera = 5 }
+setup = { pos = [-17040, 0, -5520], angle = 755, health = 200, rnd = 6114, camera = 5, enemy_dest = [[0, -17040, -5520], [1, -17040, -5520], [2, -17040, -5520], [3, -17040, -5520], [4, -17040, -5520], [5, -17040, -5520]], enemy_speed = [[0, 23537, 16837, -3344], [1, -22461, 0, -19391], [2, 3172, 2147, 2147], [3, 1, 1, 1], [4, 5319, 4229, 3205], [5, 2115, 2115, 2115]] }
 requires = ["room == 1:0"]
 record = "--rush 328 --warp 100:-17040:0:-5520:755:5"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_100_leon_a_picture_06"
@@ -74,9 +92,12 @@ entry = "camera 6"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-17040, 0, -10800], angle = 871, health = 200, rnd = 6114, camera = 6 }
+setup = { pos = [-17040, 0, -10800], angle = 871, health = 200, rnd = 6114, camera = 6, enemy_dest = [[0, -17040, -10800], [1, -17040, -10800], [2, -17040, -10800], [3, -17040, -10800], [4, -17040, -10800], [5, -17040, -10800]], enemy_speed = [[0, 23537, 16837, -3344], [1, -22461, 0, -19391], [2, 3172, 2147, 2147], [3, 1, 1, 1], [4, 5319, 4229, 3205], [5, 2115, 2115, 2115]] }
 requires = ["room == 1:0"]
 record = "--rush 328 --warp 100:-17040:0:-10800:871:6"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_100_leon_a_picture_07"
@@ -85,9 +106,12 @@ entry = "camera 7"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-17040, 0, -11280], angle = 3246, health = 200, rnd = 6114, camera = 7 }
+setup = { pos = [-17040, 0, -11280], angle = 3246, health = 200, rnd = 6114, camera = 7, enemy_dest = [[0, -17040, -11280], [1, -17040, -11280], [2, -17040, -11280], [3, -17040, -11280], [4, -17040, -11280], [5, -17040, -11280]], enemy_speed = [[0, 23537, 16837, -3344], [1, -22461, 0, -19391], [2, 3172, 2147, 2147], [3, 1, 1, 1], [4, 5319, 4229, 3205], [5, 2115, 2115, 2115]] }
 requires = ["room == 1:0"]
 record = "--rush 328 --warp 100:-17040:0:-11280:3246:7"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_100_leon_a_picture_08"
@@ -96,74 +120,83 @@ entry = "camera 8"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-17040, 0, -19680], angle = 3616, health = 200, rnd = 6114, camera = 8 }
+setup = { pos = [-17040, 0, -19680], angle = 3616, health = 200, rnd = 6114, camera = 8, enemy_dest = [[0, -17040, -19680], [1, -17040, -19680], [2, -17040, -19680], [3, -17040, -19680], [4, -17040, -19680], [5, -17040, -19680]], enemy_speed = [[0, 23537, 16837, -3344], [1, -22461, 0, -19391], [2, 3172, 2147, 2147], [3, 1, 1, 1], [4, 5319, 4229, 3205], [5, 2115, 2115, 2115]] }
 requires = ["room == 1:0"]
 record = "--rush 328 --warp 100:-17040:0:-19680:3616:8"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
-name = "sweep_101_claire_a_picture_00"
+name = "sweep_101_claire_a_picture_00_quiet"
 room = "101"
-entry = "camera 0"
+entry = "camera 0; flag 4:26 raised"
 character = 1
 player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-19440, 0, -16560], angle = 1229, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-19440, 0, -16560], angle = 1229, health = 200, rnd = 6114, camera = 0, flags = [[4, 26]] }
 requires = ["room == 1:1"]
-record = "--start claire --rush 328 --warp 101:-19440:0:-16560:1229:0"
+record = "--start claire --rush 328 --warp 101:-19440:0:-16560:1229:0 --flag 4:26"
 
 [[run]]
-name = "sweep_101_claire_a_picture_01"
+name = "sweep_101_claire_a_picture_01_quiet"
 room = "101"
-entry = "camera 1"
+entry = "camera 1; flag 4:26 raised"
 character = 1
 player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-20760, 0, -16440], angle = 2921, health = 200, rnd = 6114, camera = 1 }
+setup = { pos = [-20760, 0, -16440], angle = 2921, health = 200, rnd = 6114, camera = 1, flags = [[4, 26]], enemy_dest = [[1, 22085, 30720], [2, -5586, 128], [3, 6343, 6376], [4, 1057, 5319]], enemy_speed = [[1, 29243, 128, 30523], [2, -22461, 0, -19391], [3, 10604, 11629, 7433], [4, 9515, 8490, 11662]] }
 requires = ["room == 1:1"]
-record = "--start claire --rush 328 --warp 101:-20760:0:-16440:2921:1"
+record = "--start claire --rush 328 --warp 101:-20760:0:-16440:2921:1 --flag 4:26"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
-name = "sweep_101_claire_a_picture_02"
+name = "sweep_101_claire_a_picture_02_quiet"
 room = "101"
-entry = "camera 2"
+entry = "camera 2; flag 4:26 raised"
 character = 1
 player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-23400, 0, -19560], angle = 3222, health = 200, rnd = 6114, camera = 2 }
+setup = { pos = [-23400, 0, -19560], angle = 3222, health = 200, rnd = 6114, camera = 2, flags = [[4, 26]] }
 requires = ["room == 1:1"]
-record = "--start claire --rush 328 --warp 101:-23400:0:-19560:3222:2"
+record = "--start claire --rush 328 --warp 101:-23400:0:-19560:3222:2 --flag 4:26"
 
 [[run]]
-name = "sweep_101_claire_a_picture_03"
+name = "sweep_101_claire_a_picture_03_quiet"
 room = "101"
-entry = "camera 3"
+entry = "camera 3; flag 4:26 raised"
 character = 1
 player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-23400, 0, -14040], angle = 318, health = 200, rnd = 6114, camera = 3 }
+setup = { pos = [-23400, 0, -14040], angle = 318, health = 200, rnd = 6114, camera = 3, flags = [[4, 26]], enemy_dest = [[1, 22085, 30720], [2, -5586, 128], [3, 6343, 6376], [4, 1057, 5319]], enemy_speed = [[1, 29243, 128, 30523], [2, -22461, 0, -19391], [3, 10604, 11629, 7433], [4, 9515, 8490, 11662]] }
 requires = ["room == 1:1"]
-record = "--start claire --rush 328 --warp 101:-23400:0:-14040:318:3"
+record = "--start claire --rush 328 --warp 101:-23400:0:-14040:318:3 --flag 4:26"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
-name = "sweep_101_claire_a_picture_04"
+name = "sweep_101_claire_a_picture_04_quiet"
 room = "101"
-entry = "camera 4, in an area that fires on its own"
+entry = "camera 4, in an area that fires on its own; flag 4:26 raised"
 character = 1
 player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-16920, 0, -22680], angle = 2676, health = 200, rnd = 6114, camera = 4 }
+setup = { pos = [-16920, 0, -22680], angle = 2676, health = 200, rnd = 6114, camera = 4, flags = [[4, 26]] }
 requires = ["room == 1:1"]
-record = "--start claire --rush 328 --warp 101:-16920:0:-22680:2676:4"
+record = "--start claire --rush 328 --warp 101:-16920:0:-22680:2676:4 --flag 4:26"
 
 [[run]]
 name = "sweep_101_claire_a_picture_05"
@@ -174,155 +207,176 @@ player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-15480, 0, -12600], angle = 1548, health = 200, rnd = 6114, camera = 5 }
+setup = { pos = [-15480, 0, -12600], angle = 1548, health = 200, rnd = 6114, camera = 5, enemy_dest = [[1, 22085, 30720], [2, -5586, 128], [3, 6343, 6376], [4, 1057, 5319]], enemy_speed = [[1, 29243, 128, 30523], [2, -22461, 0, -19391], [3, 10604, 11629, 7433], [4, 9515, 8490, 11662]] }
 requires = ["room == 1:1"]
 record = "--start claire --rush 328 --warp 101:-15480:0:-12600:1548:5"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
-name = "sweep_101_claire_a_picture_06"
+name = "sweep_101_claire_a_picture_06_quiet"
 room = "101"
-entry = "camera 6, which no zone leads to"
+entry = "camera 6, which no zone leads to; flag 4:26 raised"
 character = 1
 player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-15600, 0, -14160], angle = 1742, health = 200, rnd = 6114, camera = 6 }
+setup = { pos = [-15600, 0, -14160], angle = 1742, health = 200, rnd = 6114, camera = 6, flags = [[4, 26]], enemy_dest = [[1, 22085, 30720], [2, -5586, 128], [3, 6343, 6376], [4, 1057, 5319]], enemy_speed = [[1, 29243, 128, 30523], [2, -22461, 0, -19391], [3, 10604, 11629, 7433], [4, 9515, 8490, 11662]] }
 requires = ["room == 1:1"]
-record = "--start claire --rush 328 --warp 101:-15600:0:-14160:1742:6"
+record = "--start claire --rush 328 --warp 101:-15600:0:-14160:1742:6 --flag 4:26"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
-name = "sweep_101_claire_a_picture_07"
+name = "sweep_101_claire_a_picture_07_quiet"
 room = "101"
-entry = "camera 7, which no zone leads to"
+entry = "camera 7, which no zone leads to; flag 4:26 raised"
 character = 1
 player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-21120, 0, -20880], angle = 1190, health = 200, rnd = 6114, camera = 7 }
+setup = { pos = [-21120, 0, -20880], angle = 1190, health = 200, rnd = 6114, camera = 7, flags = [[4, 26]] }
 requires = ["room == 1:1"]
-record = "--start claire --rush 328 --warp 101:-21120:0:-20880:1190:7"
+record = "--start claire --rush 328 --warp 101:-21120:0:-20880:1190:7 --flag 4:26"
 
 [[run]]
-name = "sweep_101_claire_a_picture_08"
+name = "sweep_101_claire_a_picture_08_quiet"
 room = "101"
-entry = "camera 8, which no zone leads to"
+entry = "camera 8, which no zone leads to; flag 4:26 raised"
 character = 1
 player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-20880, 0, -15120], angle = 2894, health = 200, rnd = 6114, camera = 8 }
+setup = { pos = [-20880, 0, -15120], angle = 2894, health = 200, rnd = 6114, camera = 8, flags = [[4, 26]], enemy_dest = [[1, 22085, 30720], [2, -5586, 128], [3, 6343, 6376], [4, 1057, 5319]], enemy_speed = [[1, 29243, 128, 30523], [2, -22461, 0, -19391], [3, 10604, 11629, 7433], [4, 9515, 8490, 11662]] }
 requires = ["room == 1:1"]
-record = "--start claire --rush 328 --warp 101:-20880:0:-15120:2894:8"
+record = "--start claire --rush 328 --warp 101:-20880:0:-15120:2894:8 --flag 4:26"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
-name = "sweep_101_claire_a_picture_09"
+name = "sweep_101_claire_a_picture_09_quiet"
 room = "101"
-entry = "camera 9, which no zone leads to"
+entry = "camera 9, which no zone leads to; flag 4:26 raised"
 character = 1
 player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-15600, 0, -14160], angle = 1742, health = 200, rnd = 6114, camera = 9 }
+setup = { pos = [-15600, 0, -14160], angle = 1742, health = 200, rnd = 6114, camera = 9, flags = [[4, 26]] }
 requires = ["room == 1:1"]
-record = "--start claire --rush 328 --warp 101:-15600:0:-14160:1742:9"
+record = "--start claire --rush 328 --warp 101:-15600:0:-14160:1742:9 --flag 4:26"
 
 [[run]]
-name = "sweep_101_claire_a_picture_10"
+name = "sweep_101_claire_a_picture_10_quiet"
 room = "101"
-entry = "camera 10, which no zone leads to"
+entry = "camera 10, which no zone leads to; flag 4:26 raised"
 character = 1
 player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-20760, 0, -14280], angle = 1653, health = 200, rnd = 6114, camera = 10 }
+setup = { pos = [-20760, 0, -14280], angle = 1653, health = 200, rnd = 6114, camera = 10, flags = [[4, 26]], enemy_dest = [[1, 22085, 30720], [2, -5586, 128], [3, 6343, 6376], [4, 1057, 5319]], enemy_speed = [[1, 29243, 128, 30523], [2, -22461, 0, -19391], [3, 10604, 11629, 7433], [4, 9515, 8490, 11662]] }
 requires = ["room == 1:1"]
-record = "--start claire --rush 328 --warp 101:-20760:0:-14280:1653:10"
+record = "--start claire --rush 328 --warp 101:-20760:0:-14280:1653:10 --flag 4:26"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
-name = "sweep_101_claire_a_picture_11"
+name = "sweep_101_claire_a_picture_11_quiet"
 room = "101"
-entry = "camera 11, which no zone leads to, the body partly out of the picture"
+entry = "camera 11, which no zone leads to, the body partly out of the picture; flag 4:26 raised"
 character = 1
 player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-23640, 0, -12360], angle = 564, health = 200, rnd = 6114, camera = 11 }
+setup = { pos = [-23640, 0, -12360], angle = 564, health = 200, rnd = 6114, camera = 11, flags = [[4, 26]] }
 requires = ["room == 1:1"]
-record = "--start claire --rush 328 --warp 101:-23640:0:-12360:564:11"
+record = "--start claire --rush 328 --warp 101:-23640:0:-12360:564:11 --flag 4:26"
 
 [[run]]
-name = "sweep_101_claire_a_picture_12"
+name = "sweep_101_claire_a_picture_12_quiet"
 room = "101"
-entry = "camera 12, which no zone leads to, the body partly out of the picture"
+entry = "camera 12, which no zone leads to, the body partly out of the picture; flag 4:26 raised"
 character = 1
 player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-15480, 0, -16200], angle = 2370, health = 200, rnd = 6114, camera = 12 }
+setup = { pos = [-15480, 0, -16200], angle = 2370, health = 200, rnd = 6114, camera = 12, flags = [[4, 26]], enemy_dest = [[1, 22085, 30720], [2, -5586, 128], [3, 6343, 6376], [4, 1057, 5319]], enemy_speed = [[1, 29243, 128, 30523], [2, -22461, 0, -19391], [3, 10604, 11629, 7433], [4, 9515, 8490, 11662]] }
 requires = ["room == 1:1"]
-record = "--start claire --rush 328 --warp 101:-15480:0:-16200:2370:12"
+record = "--start claire --rush 328 --warp 101:-15480:0:-16200:2370:12 --flag 4:26"
+expect = "match"
+frame_mean = 0.08
+reached = "yes"
 
 [[run]]
-name = "sweep_101_leon_a_picture_00"
+name = "sweep_101_leon_a_picture_00_quiet"
 room = "101"
-entry = "camera 0"
+entry = "camera 0; flag 4:26 raised"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-19440, 0, -16560], angle = 1229, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-19440, 0, -16560], angle = 1229, health = 200, rnd = 6114, camera = 0, flags = [[4, 26]] }
 requires = ["room == 1:1"]
-record = "--rush 328 --warp 101:-19440:0:-16560:1229:0"
+record = "--rush 328 --warp 101:-19440:0:-16560:1229:0 --flag 4:26"
 
 [[run]]
-name = "sweep_101_leon_a_picture_01"
+name = "sweep_101_leon_a_picture_01_quiet"
 room = "101"
-entry = "camera 1"
+entry = "camera 1; flag 4:26 raised"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-20760, 0, -16440], angle = 2921, health = 200, rnd = 6114, camera = 1 }
+setup = { pos = [-20760, 0, -16440], angle = 2921, health = 200, rnd = 6114, camera = 1, flags = [[4, 26]], enemy_dest = [[1, 22085, 30720], [2, -5586, 128], [3, 9547, 9547], [4, 9548, 9548]], enemy_speed = [[1, 29243, 128, 30523], [2, -22461, 0, -19391], [3, 1058, 1, 1], [4, 3172, 3172, 3172]] }
 requires = ["room == 1:1"]
-record = "--rush 328 --warp 101:-20760:0:-16440:2921:1"
+record = "--rush 328 --warp 101:-20760:0:-16440:2921:1 --flag 4:26"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
-name = "sweep_101_leon_a_picture_02"
+name = "sweep_101_leon_a_picture_02_quiet"
 room = "101"
-entry = "camera 2"
+entry = "camera 2; flag 4:26 raised"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-23520, 0, -19440], angle = 3240, health = 200, rnd = 6114, camera = 2 }
+setup = { pos = [-23520, 0, -19440], angle = 3240, health = 200, rnd = 6114, camera = 2, flags = [[4, 26]] }
 requires = ["room == 1:1"]
-record = "--rush 328 --warp 101:-23520:0:-19440:3240:2"
+record = "--rush 328 --warp 101:-23520:0:-19440:3240:2 --flag 4:26"
 
 [[run]]
-name = "sweep_101_leon_a_picture_03"
+name = "sweep_101_leon_a_picture_03_quiet"
 room = "101"
-entry = "camera 3"
+entry = "camera 3; flag 4:26 raised"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-23520, 0, -13920], angle = 324, health = 200, rnd = 6114, camera = 3 }
+setup = { pos = [-23520, 0, -13920], angle = 324, health = 200, rnd = 6114, camera = 3, flags = [[4, 26]], enemy_dest = [[1, 22085, 30720], [2, -5586, 128], [3, 9547, 9547], [4, 9548, 9548]], enemy_speed = [[1, 29243, 128, 30523], [2, -22461, 0, -19391], [3, 1058, 1, 1], [4, 3172, 3172, 3172]] }
 requires = ["room == 1:1"]
-record = "--rush 328 --warp 101:-23520:0:-13920:324:3"
+record = "--rush 328 --warp 101:-23520:0:-13920:324:3 --flag 4:26"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
-name = "sweep_101_leon_a_picture_04"
+name = "sweep_101_leon_a_picture_04_quiet"
 room = "101"
-entry = "camera 4, in an area that fires on its own"
+entry = "camera 4, in an area that fires on its own; flag 4:26 raised"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-17040, 0, -22800], angle = 2701, health = 200, rnd = 6114, camera = 4 }
+setup = { pos = [-17040, 0, -22800], angle = 2701, health = 200, rnd = 6114, camera = 4, flags = [[4, 26]] }
 requires = ["room == 1:1"]
-record = "--rush 328 --warp 101:-17040:0:-22800:2701:4"
+record = "--rush 328 --warp 101:-17040:0:-22800:2701:4 --flag 4:26"
 
 [[run]]
 name = "sweep_101_leon_a_picture_05"
@@ -331,86 +385,101 @@ entry = "camera 5, which no zone leads to, the body partly out of the picture"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-15600, 0, -12720], angle = 1548, health = 200, rnd = 6114, camera = 5 }
+setup = { pos = [-15600, 0, -12720], angle = 1548, health = 200, rnd = 6114, camera = 5, enemy_dest = [[1, 22085, 30720], [2, -5586, 128], [3, 9547, 9547], [4, 9548, 9548]], enemy_speed = [[1, 29243, 128, 30523], [2, -22461, 0, -19391], [3, 1058, 1, 1], [4, 3172, 3172, 3172]] }
 requires = ["room == 1:1"]
 record = "--rush 328 --warp 101:-15600:0:-12720:1548:5"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
-name = "sweep_101_leon_a_picture_06"
+name = "sweep_101_leon_a_picture_06_quiet"
 room = "101"
-entry = "camera 6, which no zone leads to"
+entry = "camera 6, which no zone leads to; flag 4:26 raised"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-15600, 0, -14160], angle = 1742, health = 200, rnd = 6114, camera = 6 }
+setup = { pos = [-15600, 0, -14160], angle = 1742, health = 200, rnd = 6114, camera = 6, flags = [[4, 26]], enemy_dest = [[1, 22085, 30720], [2, -5586, 128], [3, 9547, 9547], [4, 9548, 9548]], enemy_speed = [[1, 29243, 128, 30523], [2, -22461, 0, -19391], [3, 1058, 1, 1], [4, 3172, 3172, 3172]] }
 requires = ["room == 1:1"]
-record = "--rush 328 --warp 101:-15600:0:-14160:1742:6"
+record = "--rush 328 --warp 101:-15600:0:-14160:1742:6 --flag 4:26"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
-name = "sweep_101_leon_a_picture_07"
+name = "sweep_101_leon_a_picture_07_quiet"
 room = "101"
-entry = "camera 7, which no zone leads to"
+entry = "camera 7, which no zone leads to; flag 4:26 raised"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-20520, 0, -19800], angle = 1226, health = 200, rnd = 6114, camera = 7 }
+setup = { pos = [-20520, 0, -19800], angle = 1226, health = 200, rnd = 6114, camera = 7, flags = [[4, 26]] }
 requires = ["room == 1:1"]
-record = "--rush 328 --warp 101:-20520:0:-19800:1226:7"
+record = "--rush 328 --warp 101:-20520:0:-19800:1226:7 --flag 4:26"
 
 [[run]]
-name = "sweep_101_leon_a_picture_08"
+name = "sweep_101_leon_a_picture_08_quiet"
 room = "101"
-entry = "camera 8, which no zone leads to"
+entry = "camera 8, which no zone leads to; flag 4:26 raised"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-20880, 0, -15120], angle = 2894, health = 200, rnd = 6114, camera = 8 }
+setup = { pos = [-20880, 0, -15120], angle = 2894, health = 200, rnd = 6114, camera = 8, flags = [[4, 26]], enemy_dest = [[1, 22085, 30720], [2, -5586, 128], [3, 9547, 9547], [4, 9548, 9548]], enemy_speed = [[1, 29243, 128, 30523], [2, -22461, 0, -19391], [3, 1058, 1, 1], [4, 3172, 3172, 3172]] }
 requires = ["room == 1:1"]
-record = "--rush 328 --warp 101:-20880:0:-15120:2894:8"
+record = "--rush 328 --warp 101:-20880:0:-15120:2894:8 --flag 4:26"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
-name = "sweep_101_leon_a_picture_09"
+name = "sweep_101_leon_a_picture_09_quiet"
 room = "101"
-entry = "camera 9, which no zone leads to"
+entry = "camera 9, which no zone leads to; flag 4:26 raised"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-15600, 0, -14160], angle = 1742, health = 200, rnd = 6114, camera = 9 }
+setup = { pos = [-15600, 0, -14160], angle = 1742, health = 200, rnd = 6114, camera = 9, flags = [[4, 26]] }
 requires = ["room == 1:1"]
-record = "--rush 328 --warp 101:-15600:0:-14160:1742:9"
+record = "--rush 328 --warp 101:-15600:0:-14160:1742:9 --flag 4:26"
 
 [[run]]
-name = "sweep_101_leon_a_picture_10"
+name = "sweep_101_leon_a_picture_10_quiet"
 room = "101"
-entry = "camera 10, which no zone leads to"
+entry = "camera 10, which no zone leads to; flag 4:26 raised"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-20760, 0, -14280], angle = 1653, health = 200, rnd = 6114, camera = 10 }
+setup = { pos = [-20760, 0, -14280], angle = 1653, health = 200, rnd = 6114, camera = 10, flags = [[4, 26]], enemy_dest = [[1, 22085, 30720], [2, -5586, 128], [3, 9547, 9547], [4, 9548, 9548]], enemy_speed = [[1, 29243, 128, 30523], [2, -22461, 0, -19391], [3, 1058, 1, 1], [4, 3172, 3172, 3172]] }
 requires = ["room == 1:1"]
-record = "--rush 328 --warp 101:-20760:0:-14280:1653:10"
+record = "--rush 328 --warp 101:-20760:0:-14280:1653:10 --flag 4:26"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
-name = "sweep_101_leon_a_picture_11"
+name = "sweep_101_leon_a_picture_11_quiet"
 room = "101"
-entry = "camera 11, which no zone leads to, the body partly out of the picture"
+entry = "camera 11, which no zone leads to, the body partly out of the picture; flag 4:26 raised"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-23520, 0, -12480], angle = 566, health = 200, rnd = 6114, camera = 11 }
+setup = { pos = [-23520, 0, -12480], angle = 566, health = 200, rnd = 6114, camera = 11, flags = [[4, 26]] }
 requires = ["room == 1:1"]
-record = "--rush 328 --warp 101:-23520:0:-12480:566:11"
+record = "--rush 328 --warp 101:-23520:0:-12480:566:11 --flag 4:26"
 
 [[run]]
-name = "sweep_101_leon_a_picture_12"
+name = "sweep_101_leon_a_picture_12_quiet"
 room = "101"
-entry = "camera 12, which no zone leads to, the body partly out of the picture"
+entry = "camera 12, which no zone leads to, the body partly out of the picture; flag 4:26 raised"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-15600, 0, -16080], angle = 2356, health = 200, rnd = 6114, camera = 12 }
+setup = { pos = [-15600, 0, -16080], angle = 2356, health = 200, rnd = 6114, camera = 12, flags = [[4, 26]], enemy_dest = [[1, 22085, 30720], [2, -5586, 128], [3, 9547, 9547], [4, 9548, 9548]], enemy_speed = [[1, 29243, 128, 30523], [2, -22461, 0, -19391], [3, 1058, 1, 1], [4, 3172, 3172, 3172]] }
 requires = ["room == 1:1"]
-record = "--rush 328 --warp 101:-15600:0:-16080:2356:12"
+record = "--rush 328 --warp 101:-15600:0:-16080:2356:12 --flag 4:26"
+expect = "match"
+frame_mean = 0.09
+reached = "yes"
 
 [[run]]
 name = "sweep_102_leon_a_picture_00"
@@ -419,9 +488,12 @@ entry = "camera 0"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-23400, 0, 20280], angle = 50, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-23400, 0, 20280], angle = 50, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, -4045, -7454], [1, -5586, 128], [2, 1, 1], [3, 1058, 1058]], enemy_speed = [[0, -8642, 20963, -2338], [1, -22461, 0, -19391], [2, 4229, 3205, 3172], [3, 4229, 4229, 4229]] }
 requires = ["room == 1:2"]
 record = "--rush 328 --warp 102:-23400:0:20280:50:0"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_102_leon_a_picture_01"
@@ -430,9 +502,12 @@ entry = "camera 1"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-18360, 0, 20280], angle = 1995, health = 200, rnd = 6114, camera = 1 }
+setup = { pos = [-18360, 0, 20280], angle = 1995, health = 200, rnd = 6114, camera = 1, enemy_dest = [[0, -4045, -7454], [1, -5586, 128], [2, 1, 1], [3, 1058, 1058]], enemy_speed = [[0, -8642, 20963, -2338], [1, -22461, 0, -19391], [2, 4229, 3205, 3172], [3, 4229, 4229, 4229]] }
 requires = ["room == 1:2"]
 record = "--rush 328 --warp 102:-18360:0:20280:1995:1"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_102_leon_a_picture_02"
@@ -441,9 +516,12 @@ entry = "camera 2"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-13320, 0, 14520], angle = 787, health = 200, rnd = 6114, camera = 2 }
+setup = { pos = [-13320, 0, 14520], angle = 787, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, -4045, -7454], [1, -5586, 128], [2, 1, 1], [3, 1058, 1058]], enemy_speed = [[0, -8642, 20963, -2338], [1, -22461, 0, -19391], [2, 4229, 3205, 3172], [3, 4229, 4229, 4229]] }
 requires = ["room == 1:2"]
 record = "--rush 328 --warp 102:-13320:0:14520:787:2"
+expect = "match"
+frame_mean = 0.03
+reached = "yes"
 
 [[run]]
 name = "sweep_102_leon_a_picture_03"
@@ -452,9 +530,12 @@ entry = "camera 3"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-12840, 0, 8040], angle = 870, health = 200, rnd = 6114, camera = 3 }
+setup = { pos = [-12840, 0, 8040], angle = 870, health = 200, rnd = 6114, camera = 3, enemy_dest = [[0, -4045, -7454], [1, -5586, 128], [2, 1, 1], [3, 1058, 1058]], enemy_speed = [[0, -8642, 20963, -2338], [1, -22461, 0, -19391], [2, 4229, 3205, 3172], [3, 4229, 4229, 4229]] }
 requires = ["room == 1:2"]
 record = "--rush 328 --warp 102:-12840:0:8040:870:3"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_102_leon_a_picture_04"
@@ -463,9 +544,12 @@ entry = "camera 4"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-12240, 0, 1440], angle = 3228, health = 200, rnd = 6114, camera = 4 }
+setup = { pos = [-12240, 0, 1440], angle = 3228, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, -4045, -7454], [1, -5586, 128], [2, 1, 1], [3, 1058, 1058]], enemy_speed = [[0, -8642, 20963, -2338], [1, -22461, 0, -19391], [2, 4229, 3205, 3172], [3, 4229, 4229, 4229]] }
 requires = ["room == 1:2"]
 record = "--rush 328 --warp 102:-12240:0:1440:3228:4"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_102_leon_a_picture_05"
@@ -474,9 +558,12 @@ entry = "camera 5, in an area that fires on its own"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-12000, 0, -2880], angle = 3229, health = 200, rnd = 6114, camera = 5 }
+setup = { pos = [-12000, 0, -2880], angle = 3229, health = 200, rnd = 6114, camera = 5, enemy_dest = [[0, -4045, -7454], [1, -5586, 128], [2, 1, 1], [3, 1058, 1058]], enemy_speed = [[0, -8642, 20963, -2338], [1, -22461, 0, -19391], [2, 4229, 3205, 3172], [3, 4229, 4229, 4229]] }
 requires = ["room == 1:2"]
 record = "--rush 328 --warp 102:-12000:0:-2880:3229:5"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_102_leon_a_picture_06"
@@ -485,9 +572,12 @@ entry = "camera 6"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-20160, 0, 13200], angle = 1855, health = 200, rnd = 6114, camera = 6 }
+setup = { pos = [-20160, 0, 13200], angle = 1855, health = 200, rnd = 6114, camera = 6, enemy_dest = [[0, -20160, 13200], [1, -20160, 13200], [2, 1, 1], [3, 1058, 1058]], enemy_speed = [[0, -8642, 20963, -2338], [1, -22461, 0, -19391], [2, 4229, 3205, 3172], [3, 4229, 4229, 4229]] }
 requires = ["room == 1:2"]
 record = "--rush 328 --warp 102:-20160:0:13200:1855:6"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_102_leon_a_picture_07"
@@ -496,9 +586,12 @@ entry = "camera 7"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-20640, 0, 12480], angle = 109, health = 200, rnd = 6114, camera = 7 }
+setup = { pos = [-20640, 0, 12480], angle = 109, health = 200, rnd = 6114, camera = 7, enemy_dest = [[0, -20640, 12480], [1, -20640, 12480], [2, 1, 1], [3, 1058, 1058]], enemy_speed = [[0, -8642, 20963, -2338], [1, -22461, 0, -19391], [2, 4229, 3205, 3172], [3, 4229, 4229, 4229]] }
 requires = ["room == 1:2"]
 record = "--rush 328 --warp 102:-20640:0:12480:109:7"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_103_leon_a_picture_00"
@@ -507,9 +600,12 @@ entry = "camera 0"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-24720, -5400, -17280], angle = 2969, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-24720, -5400, -17280], angle = 2969, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, -24720, -17280], [1, -24720, -17280], [2, -24720, -17280], [3, -24720, -17280]], enemy_speed = [[0, 7697, 7697, 224], [1, 28445, 128, 27436], [2, -22461, 0, -19391], [3, 6344, 6343, 6344]] }
 requires = ["room == 1:3"]
 record = "--rush 328 --warp 103:-24720:-5400:-17280:2969:0"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_103_leon_a_picture_01"
@@ -518,9 +614,12 @@ entry = "camera 1"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-24840, -5400, -16440], angle = 1168, health = 200, rnd = 6114, camera = 1 }
+setup = { pos = [-24840, -5400, -16440], angle = 1168, health = 200, rnd = 6114, camera = 1, enemy_dest = [[0, -24840, -16440], [1, -24840, -16440], [2, -24840, -16440], [3, -24840, -16440]], enemy_speed = [[0, 7697, 7697, 224], [1, 28445, 128, 27436], [2, -22461, 0, -19391], [3, 6344, 6343, 6344]] }
 requires = ["room == 1:3"]
 record = "--rush 328 --warp 103:-24840:-5400:-16440:1168:1"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_103_leon_a_picture_02"
@@ -529,9 +628,12 @@ entry = "camera 2"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-21600, -5400, -14400], angle = 3969, health = 200, rnd = 6114, camera = 2 }
+setup = { pos = [-21600, -5400, -14400], angle = 3969, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, -21600, -14400], [1, -21600, -14400], [2, -21600, -14400], [3, -21600, -14400]], enemy_speed = [[0, 7697, 7697, 224], [1, 28445, 128, 27436], [2, -22461, 0, -19391], [3, 6344, 6343, 6344]] }
 requires = ["room == 1:3"]
 record = "--rush 328 --warp 103:-21600:-5400:-14400:3969:2"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_103_leon_a_picture_03"
@@ -540,9 +642,12 @@ entry = "camera 3"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-5040, -5400, -18000], angle = 3718, health = 200, rnd = 6114, camera = 3 }
+setup = { pos = [-5040, -5400, -18000], angle = 3718, health = 200, rnd = 6114, camera = 3, enemy_dest = [[0, -5040, -18000], [1, -5040, -18000], [2, -5040, -18000], [3, -5040, -18000]], enemy_speed = [[0, 7697, 7697, 224], [1, 28445, 128, 27436], [2, -22461, 0, -19391], [3, 6344, 6343, 6344]] }
 requires = ["room == 1:3"]
 record = "--rush 328 --warp 103:-5040:-5400:-18000:3718:3"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_103_leon_a_picture_04"
@@ -551,9 +656,12 @@ entry = "camera 4"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-2040, -5400, -17880], angle = 2506, health = 200, rnd = 6114, camera = 4 }
+setup = { pos = [-2040, -5400, -17880], angle = 2506, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, -2040, -17880], [1, -2040, -17880], [2, -2040, -17880], [3, -2040, -17880]], enemy_speed = [[0, 7697, 7697, 224], [1, 28445, 128, 27436], [2, -22461, 0, -19391], [3, 6344, 6343, 6344]] }
 requires = ["room == 1:3"]
 record = "--rush 328 --warp 103:-2040:-5400:-17880:2506:4"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_103_leon_a_picture_05"
@@ -562,9 +670,12 @@ entry = "camera 5"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [11520, -5400, -14400], angle = 2200, health = 200, rnd = 6114, camera = 5 }
+setup = { pos = [11520, -5400, -14400], angle = 2200, health = 200, rnd = 6114, camera = 5, enemy_dest = [[0, 11520, -14400], [1, 11520, -14400], [2, 11520, -14400], [3, 11520, -14400]], enemy_speed = [[0, 7697, 7697, 224], [1, 28445, 128, 27436], [2, -22461, 0, -19391], [3, 6344, 6343, 6344]] }
 requires = ["room == 1:3"]
 record = "--rush 328 --warp 103:11520:-5400:-14400:2200:5"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_103_leon_a_picture_06"
@@ -573,9 +684,12 @@ entry = "camera 6, which no zone leads to from here"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [25320, -5400, -16680], angle = 2296, health = 200, rnd = 6114, camera = 6 }
+setup = { pos = [25320, -5400, -16680], angle = 2296, health = 200, rnd = 6114, camera = 6, enemy_dest = [[0, 25320, -16680], [1, 25320, -16680], [2, 25320, -16680], [3, 25320, -16680]], enemy_speed = [[0, 7697, 7697, 224], [1, 28445, 128, 27436], [2, -22461, 0, -19391], [3, 6344, 6343, 6344]] }
 requires = ["room == 1:3"]
 record = "--rush 328 --warp 103:25320:-5400:-16680:2296:6"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_103_leon_a_picture_07"
@@ -584,9 +698,12 @@ entry = "camera 7"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [23040, -5400, -17520], angle = 1259, health = 200, rnd = 6114, camera = 7 }
+setup = { pos = [23040, -5400, -17520], angle = 1259, health = 200, rnd = 6114, camera = 7, enemy_dest = [[0, 23040, -17520], [1, 23040, -17520], [2, 23040, -17520], [3, 23040, -17520]], enemy_speed = [[0, 7697, 7697, 224], [1, 28445, 128, 27436], [2, -22461, 0, -19391], [3, 6344, 6343, 6344]] }
 requires = ["room == 1:3"]
 record = "--rush 328 --warp 103:23040:-5400:-17520:1259:7"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_103_leon_a_picture_08"
@@ -595,9 +712,12 @@ entry = "camera 8"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [19320, -5400, -21960], angle = 1836, health = 200, rnd = 6114, camera = 8 }
+setup = { pos = [19320, -5400, -21960], angle = 1836, health = 200, rnd = 6114, camera = 8, enemy_dest = [[0, 19320, -21960], [1, 19320, -21960], [2, 19320, -21960], [3, 19320, -21960]], enemy_speed = [[0, 7697, 7697, 224], [1, 28445, 128, 27436], [2, -22461, 0, -19391], [3, 6344, 6343, 6344]] }
 requires = ["room == 1:3"]
 record = "--rush 328 --warp 103:19320:-5400:-21960:1836:8"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_103_leon_a_picture_09"
@@ -606,9 +726,12 @@ entry = "camera 9"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [19200, -5400, -22320], angle = 192, health = 200, rnd = 6114, camera = 9 }
+setup = { pos = [19200, -5400, -22320], angle = 192, health = 200, rnd = 6114, camera = 9, enemy_dest = [[0, 19200, -22320], [1, 19200, -22320], [2, 19200, -22320], [3, 19200, -22320]], enemy_speed = [[0, 7697, 7697, 224], [1, 28445, 128, 27436], [2, -22461, 0, -19391], [3, 6344, 6343, 6344]] }
 requires = ["room == 1:3"]
 record = "--rush 328 --warp 103:19200:-5400:-22320:192:9"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_103_leon_a_picture_10"
@@ -617,9 +740,12 @@ entry = "camera 10"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [14760, -5400, -15000], angle = 768, health = 200, rnd = 6114, camera = 10 }
+setup = { pos = [14760, -5400, -15000], angle = 768, health = 200, rnd = 6114, camera = 10, enemy_dest = [[0, 14760, -15000], [1, 14760, -15000], [2, 14760, -15000], [3, 14760, -15000]], enemy_speed = [[0, 7697, 7697, 224], [1, 28445, 128, 27436], [2, -22461, 0, -19391], [3, 6344, 6343, 6344]] }
 requires = ["room == 1:3"]
 record = "--rush 328 --warp 103:14760:-5400:-15000:768:10"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_103_leon_a_picture_11"
@@ -628,9 +754,12 @@ entry = "camera 11"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-13320, -5400, -22680], angle = 195, health = 200, rnd = 6114, camera = 11 }
+setup = { pos = [-13320, -5400, -22680], angle = 195, health = 200, rnd = 6114, camera = 11, enemy_dest = [[0, -13320, -22680], [1, -13320, -22680], [2, -13320, -22680], [3, -13320, -22680]], enemy_speed = [[0, 7697, 7697, 224], [1, 28445, 128, 27436], [2, -22461, 0, -19391], [3, 6344, 6343, 6344]] }
 requires = ["room == 1:3"]
 record = "--rush 328 --warp 103:-13320:-5400:-22680:195:11"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_103_leon_a_picture_12"
@@ -639,9 +768,12 @@ entry = "camera 12"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-5400, -5400, -21960], angle = 214, health = 200, rnd = 6114, camera = 12 }
+setup = { pos = [-5400, -5400, -21960], angle = 214, health = 200, rnd = 6114, camera = 12, enemy_dest = [[0, -5400, -21960], [1, -5400, -21960], [2, -5400, -21960], [3, -5400, -21960]], enemy_speed = [[0, 7697, 7697, 224], [1, 28445, 128, 27436], [2, -22461, 0, -19391], [3, 6344, 6343, 6344]] }
 requires = ["room == 1:3"]
 record = "--rush 328 --warp 103:-5400:-5400:-21960:214:12"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_103_leon_a_picture_13"
@@ -650,9 +782,12 @@ entry = "camera 13"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-1320, -5400, -20760], angle = 579, health = 200, rnd = 6114, camera = 13 }
+setup = { pos = [-1320, -5400, -20760], angle = 579, health = 200, rnd = 6114, camera = 13, enemy_dest = [[0, -1320, -20760], [1, -1320, -20760], [2, -1320, -20760], [3, -1320, -20760]], enemy_speed = [[0, 7697, 7697, 224], [1, 28445, 128, 27436], [2, -22461, 0, -19391], [3, 6344, 6343, 6344]] }
 requires = ["room == 1:3"]
 record = "--rush 328 --warp 103:-1320:-5400:-20760:579:13"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_103_leon_a_picture_14"
@@ -661,9 +796,12 @@ entry = "camera 14"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [600, -5400, -21960], angle = 1809, health = 200, rnd = 6114, camera = 14 }
+setup = { pos = [600, -5400, -21960], angle = 1809, health = 200, rnd = 6114, camera = 14, enemy_dest = [[0, 600, -21960], [1, 600, -21960], [2, 600, -21960], [3, 600, -21960]], enemy_speed = [[0, 7697, 7697, 224], [1, 28445, 128, 27436], [2, -22461, 0, -19391], [3, 6344, 6343, 6344]] }
 requires = ["room == 1:3"]
 record = "--rush 328 --warp 103:600:-5400:-21960:1809:14"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_103_leon_a_picture_15"
@@ -672,9 +810,12 @@ entry = "camera 15, which no zone leads to"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [14520, -5400, -25800], angle = 870, health = 200, rnd = 6114, camera = 15 }
+setup = { pos = [14520, -5400, -25800], angle = 870, health = 200, rnd = 6114, camera = 15, enemy_dest = [[0, 14520, -25800], [1, 14520, -25800], [2, 14520, -25800], [3, 14520, -25800]], enemy_speed = [[0, 7697, 7697, 224], [1, 28445, 128, 27436], [2, -22461, 0, -19391], [3, 6344, 6343, 6344]] }
 requires = ["room == 1:3"]
 record = "--rush 328 --warp 103:14520:-5400:-25800:870:15"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_104_leon_a_picture_00"
@@ -683,9 +824,12 @@ entry = "camera 0"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-17040, 0, -24000], angle = 215, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-17040, 0, -24000], angle = 215, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, -17040, -24000], [1, -17040, -24000], [2, -17040, -24000], [3, -17040, -24000], [4, -17040, -24000], [5, -17040, -24000]], enemy_speed = [[0, 23537, 16837, -3344], [1, -22461, 0, -19391], [2, 0, 0, 6704], [3, 0, 0, 6704], [4, 0, 0, 6704], [5, 0, 0, 6704]] }
 requires = ["room == 1:4"]
 record = "--rush 328 --warp 104:-17040:0:-24000:215:0"
+expect = "match"
+frame_mean = 0.09
+reached = "yes"
 
 [[run]]
 name = "sweep_104_leon_a_picture_01"
@@ -694,9 +838,12 @@ entry = "camera 1"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-11400, 0, -25080], angle = 924, health = 200, rnd = 6114, camera = 1 }
+setup = { pos = [-11400, 0, -25080], angle = 924, health = 200, rnd = 6114, camera = 1, enemy_dest = [[0, -11400, -25080], [1, -11400, -25080], [2, -11400, -25080], [3, -11400, -25080], [4, -11400, -25080], [5, -11400, -25080]], enemy_speed = [[0, 23537, 16837, -3344], [1, -22461, 0, -19391], [2, 0, 0, 6704], [3, 0, 0, 6704], [4, 0, 0, 6704], [5, 0, 0, 6704]] }
 requires = ["room == 1:4"]
 record = "--rush 328 --warp 104:-11400:0:-25080:924:1"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_104_leon_a_picture_02"
@@ -705,9 +852,12 @@ entry = "camera 2"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-3600, 0, -23280], angle = 982, health = 200, rnd = 6114, camera = 2 }
+setup = { pos = [-3600, 0, -23280], angle = 982, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, -3600, -23280], [1, -3600, -23280], [2, -3600, -23280], [3, -3600, -23280], [4, -3600, -23280], [5, -3600, -23280]], enemy_speed = [[0, 23537, 16837, -3344], [1, -22461, 0, -19391], [2, 0, 0, 6704], [3, 0, 0, 6704], [4, 0, 0, 6704], [5, 0, 0, 6704]] }
 requires = ["room == 1:4"]
 record = "--rush 328 --warp 104:-3600:0:-23280:982:2"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_104_leon_a_picture_03"
@@ -716,9 +866,12 @@ entry = "camera 3"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [3600, 0, -23520], angle = 1239, health = 200, rnd = 6114, camera = 3 }
+setup = { pos = [3600, 0, -23520], angle = 1239, health = 200, rnd = 6114, camera = 3, enemy_dest = [[0, 3600, -23520], [1, 3600, -23520], [2, 3600, -23520], [3, 3600, -23520], [4, 3600, -23520], [5, 3600, -23520]], enemy_speed = [[0, 23537, 16837, -3344], [1, -22461, 0, -19391], [2, 0, 0, 6704], [3, 0, 0, 6704], [4, 0, 0, 6704], [5, 0, 0, 6704]] }
 requires = ["room == 1:4"]
 record = "--rush 328 --warp 104:3600:0:-23520:1239:3"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_104_leon_a_picture_04"
@@ -727,9 +880,12 @@ entry = "camera 4"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [12960, 0, -23520], angle = 1314, health = 200, rnd = 6114, camera = 4 }
+setup = { pos = [12960, 0, -23520], angle = 1314, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, 12960, -23520], [1, 12960, -23520], [2, 12960, -23520], [3, 12960, -23520], [4, 12960, -23520], [5, 12960, -23520]], enemy_speed = [[0, 23537, 16837, -3344], [1, -22461, 0, -19391], [2, 0, 0, 6704], [3, 0, 0, 6704], [4, 0, 0, 6704], [5, 0, 0, 6704]] }
 requires = ["room == 1:4"]
 record = "--rush 328 --warp 104:12960:0:-23520:1314:4"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_104_leon_a_picture_05"
@@ -738,9 +894,12 @@ entry = "camera 5"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [21120, 0, -22560], angle = 1859, health = 200, rnd = 6114, camera = 5 }
+setup = { pos = [21120, 0, -22560], angle = 1859, health = 200, rnd = 6114, camera = 5, enemy_dest = [[0, 21120, -22560], [1, 21120, -22560], [2, 21120, -22560], [3, 21120, -22560], [4, 21120, -22560], [5, 21120, -22560]], enemy_speed = [[0, 23537, 16837, -3344], [1, -22461, 0, -19391], [2, 0, 0, 6704], [3, 0, 0, 6704], [4, 0, 0, 6704], [5, 0, 0, 6704]] }
 requires = ["room == 1:4"]
 record = "--rush 328 --warp 104:21120:0:-22560:1859:5"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_104_leon_a_picture_06"
@@ -749,9 +908,12 @@ entry = "camera 6"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [27000, 0, -24120], angle = 1800, health = 200, rnd = 6114, camera = 6 }
+setup = { pos = [27000, 0, -24120], angle = 1800, health = 200, rnd = 6114, camera = 6, enemy_dest = [[0, 27000, -24120], [1, 27000, -24120], [2, 27000, -24120], [3, 27000, -24120], [4, 27000, -24120], [5, 27000, -24120]], enemy_speed = [[0, 23537, 16837, -3344], [1, -22461, 0, -19391], [2, 0, 0, 6704], [3, 0, 0, 6704], [4, 0, 0, 6704], [5, 0, 0, 6704]] }
 requires = ["room == 1:4"]
 record = "--rush 328 --warp 104:27000:0:-24120:1800:6"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_105_leon_a_picture_00"
@@ -760,9 +922,12 @@ entry = "camera 0, which no zone leads to"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [11880, 0, -12120], angle = 1319, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [11880, 0, -12120], angle = 1319, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 11880, -12120], [1, 21108, 30720], [2, 3638, 1264]], enemy_speed = [[0, 23537, 16837, -3344], [1, 838, 30720, 3429], [2, 4084, 4065, 3848]] }
 requires = ["room == 1:5"]
 record = "--rush 328 --warp 105:11880:0:-12120:1319:0"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_105_leon_a_picture_01"
@@ -771,9 +936,12 @@ entry = "camera 1"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [10920, 0, -13560], angle = 2257, health = 200, rnd = 6114, camera = 1 }
+setup = { pos = [10920, 0, -13560], angle = 2257, health = 200, rnd = 6114, camera = 1, enemy_dest = [[0, 10920, -13560], [1, 21108, 30720], [2, 3638, 1264]], enemy_speed = [[0, 23537, 16837, -3344], [1, 838, 30720, 3429], [2, 4084, 4065, 3848]] }
 requires = ["room == 1:5"]
 record = "--rush 328 --warp 105:10920:0:-13560:2257:1"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_105_leon_a_picture_02"
@@ -782,9 +950,12 @@ entry = "camera 2"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [5160, 0, -14760], angle = 2260, health = 200, rnd = 6114, camera = 2 }
+setup = { pos = [5160, 0, -14760], angle = 2260, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, 5160, -14760], [1, 21108, 30720], [2, 3638, 1264]], enemy_speed = [[0, 23537, 16837, -3344], [1, 838, 30720, 3429], [2, 4084, 4065, 3848]] }
 requires = ["room == 1:5"]
 record = "--rush 328 --warp 105:5160:0:-14760:2260:2"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_105_leon_a_picture_03"
@@ -793,9 +964,12 @@ entry = "camera 3"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [5040, 0, -14880], angle = 3848, health = 200, rnd = 6114, camera = 3 }
+setup = { pos = [5040, 0, -14880], angle = 3848, health = 200, rnd = 6114, camera = 3, enemy_dest = [[0, 5040, -14880], [1, 21108, 30720], [2, 3638, 1264]], enemy_speed = [[0, 23537, 16837, -3344], [1, 838, 30720, 3429], [2, 4084, 4065, 3848]] }
 requires = ["room == 1:5"]
 record = "--rush 328 --warp 105:5040:0:-14880:3848:3"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_105_leon_a_picture_04"
@@ -804,9 +978,12 @@ entry = "camera 4"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-10080, 0, -12960], angle = 3904, health = 200, rnd = 6114, camera = 4 }
+setup = { pos = [-10080, 0, -12960], angle = 3904, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, -10080, -12960], [1, 21108, 30720], [2, 3638, 1264]], enemy_speed = [[0, 23537, 16837, -3344], [1, 838, 30720, 3429], [2, 4084, 4065, 3848]] }
 requires = ["room == 1:5"]
 record = "--rush 328 --warp 105:-10080:0:-12960:3904:4"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_105_leon_a_picture_05"
@@ -815,9 +992,12 @@ entry = "camera 5"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-3240, 0, -20040], angle = 3291, health = 200, rnd = 6114, camera = 5 }
+setup = { pos = [-3240, 0, -20040], angle = 3291, health = 200, rnd = 6114, camera = 5, enemy_dest = [[0, 194, 8270], [1, 21108, 30720], [2, 3638, 1264]], enemy_speed = [[0, 23537, 16837, -3344], [1, 838, 30720, 3429], [2, 4084, 4065, 3848]] }
 requires = ["room == 1:5"]
 record = "--rush 328 --warp 105:-3240:0:-20040:3291:5"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_105_leon_a_picture_06"
@@ -826,9 +1006,12 @@ entry = "camera 6"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-14520, 0, -14760], angle = 3309, health = 200, rnd = 6114, camera = 6 }
+setup = { pos = [-14520, 0, -14760], angle = 3309, health = 200, rnd = 6114, camera = 6, enemy_dest = [[0, 194, 8270], [1, 21108, 30720], [2, 3638, 1264]], enemy_speed = [[0, 23537, 16837, -3344], [1, 838, 30720, 3429], [2, 4084, 4065, 3848]] }
 requires = ["room == 1:5"]
 record = "--rush 328 --warp 105:-14520:0:-14760:3309:6"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_106_claire_a_picture_00"
@@ -839,9 +1022,12 @@ player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-22080, 0, 0], angle = 105, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-22080, 0, 0], angle = 105, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 543, 14], [1, -8634, 30784]], enemy_speed = [[0, -8742, 4078, 3536], [1, -11692, 0, -18350]] }
 requires = ["room == 1:6"]
 record = "--start claire --rush 328 --warp 106:-22080:0:0:105:0"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_106_claire_a_picture_01"
@@ -852,9 +1038,12 @@ player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-21600, 0, 0], angle = 1943, health = 200, rnd = 6114, camera = 1 }
+setup = { pos = [-21600, 0, 0], angle = 1943, health = 200, rnd = 6114, camera = 1, enemy_dest = [[0, 543, 14], [1, -8634, 30784]], enemy_speed = [[0, -8742, 4078, 3536], [1, -11692, 0, -18350]] }
 requires = ["room == 1:6"]
 record = "--start claire --rush 328 --warp 106:-21600:0:0:1943:1"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_106_claire_a_picture_02"
@@ -865,9 +1054,12 @@ player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-19800, 0, 1080], angle = 1228, health = 200, rnd = 6114, camera = 2 }
+setup = { pos = [-19800, 0, 1080], angle = 1228, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, 543, 14], [1, -8634, 30784]], enemy_speed = [[0, -8742, 4078, 3536], [1, -11692, 0, -18350]] }
 requires = ["room == 1:6"]
 record = "--start claire --rush 328 --warp 106:-19800:0:1080:1228:2"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_106_claire_a_picture_03"
@@ -878,9 +1070,12 @@ player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-24120, 0, 1560], angle = 785, health = 200, rnd = 6114, camera = 3 }
+setup = { pos = [-24120, 0, 1560], angle = 785, health = 200, rnd = 6114, camera = 3, enemy_dest = [[0, 543, 14], [1, -8634, 30784]], enemy_speed = [[0, -8742, 4078, 3536], [1, -11692, 0, -18350]] }
 requires = ["room == 1:6"]
 record = "--start claire --rush 328 --warp 106:-24120:0:1560:785:3"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_106_claire_a_picture_04"
@@ -891,9 +1086,12 @@ player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-21840, 0, 0], angle = 4061, health = 200, rnd = 6114, camera = 4 }
+setup = { pos = [-21840, 0, 0], angle = 4061, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, 543, 14], [1, -8634, 30784]], enemy_speed = [[0, -8742, 4078, 3536], [1, -11692, 0, -18350]] }
 requires = ["room == 1:6"]
 record = "--start claire --rush 328 --warp 106:-21840:0:0:4061:4"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_106_claire_a_picture_05"
@@ -904,9 +1102,12 @@ player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-25200, 0, 4320], angle = 709, health = 200, rnd = 6114, camera = 5 }
+setup = { pos = [-25200, 0, 4320], angle = 709, health = 200, rnd = 6114, camera = 5, enemy_dest = [[0, 543, 14], [1, -8634, 30784]], enemy_speed = [[0, -8742, 4078, 3536], [1, -11692, 0, -18350]] }
 requires = ["room == 1:6"]
 record = "--start claire --rush 328 --warp 106:-25200:0:4320:709:5"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_106_leon_a_picture_00"
@@ -915,9 +1116,12 @@ entry = "camera 0"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-21960, 0, -120], angle = 94, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-21960, 0, -120], angle = 94, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 543, 14], [1, -8634, 30784]], enemy_speed = [[0, -8742, 4078, 3536], [1, -11692, 0, -18350]] }
 requires = ["room == 1:6"]
 record = "--rush 328 --warp 106:-21960:0:-120:94:0"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_106_leon_a_picture_01"
@@ -926,9 +1130,12 @@ entry = "camera 1"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-21600, 0, -240], angle = 1972, health = 200, rnd = 6114, camera = 1 }
+setup = { pos = [-21600, 0, -240], angle = 1972, health = 200, rnd = 6114, camera = 1, enemy_dest = [[0, 543, 14], [1, -8634, 30784]], enemy_speed = [[0, -8742, 4078, 3536], [1, -11692, 0, -18350]] }
 requires = ["room == 1:6"]
 record = "--rush 328 --warp 106:-21600:0:-240:1972:1"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_106_leon_a_picture_02"
@@ -937,9 +1144,12 @@ entry = "camera 2"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-19800, 0, 1080], angle = 1228, health = 200, rnd = 6114, camera = 2 }
+setup = { pos = [-19800, 0, 1080], angle = 1228, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, 543, 14], [1, -8634, 30784]], enemy_speed = [[0, -8742, 4078, 3536], [1, -11692, 0, -18350]] }
 requires = ["room == 1:6"]
 record = "--rush 328 --warp 106:-19800:0:1080:1228:2"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_106_leon_a_picture_03"
@@ -948,9 +1158,12 @@ entry = "camera 3"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-24120, 0, 1560], angle = 785, health = 200, rnd = 6114, camera = 3 }
+setup = { pos = [-24120, 0, 1560], angle = 785, health = 200, rnd = 6114, camera = 3, enemy_dest = [[0, 543, 14], [1, -8634, 30784]], enemy_speed = [[0, -8742, 4078, 3536], [1, -11692, 0, -18350]] }
 requires = ["room == 1:6"]
 record = "--rush 328 --warp 106:-24120:0:1560:785:3"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_106_leon_a_picture_04"
@@ -959,9 +1172,12 @@ entry = "camera 4, which no zone leads to"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-21720, 0, -120], angle = 4044, health = 200, rnd = 6114, camera = 4 }
+setup = { pos = [-21720, 0, -120], angle = 4044, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, 543, 14], [1, -8634, 30784]], enemy_speed = [[0, -8742, 4078, 3536], [1, -11692, 0, -18350]] }
 requires = ["room == 1:6"]
 record = "--rush 328 --warp 106:-21720:0:-120:4044:4"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_106_leon_a_picture_05"
@@ -970,9 +1186,12 @@ entry = "camera 5"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-25080, 0, 4200], angle = 723, health = 200, rnd = 6114, camera = 5 }
+setup = { pos = [-25080, 0, 4200], angle = 723, health = 200, rnd = 6114, camera = 5, enemy_dest = [[0, 543, 14], [1, -8634, 30784]], enemy_speed = [[0, -8742, 4078, 3536], [1, -11692, 0, -18350]] }
 requires = ["room == 1:6"]
 record = "--rush 328 --warp 106:-25080:0:4200:723:5"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_107_leon_a_picture_00"
@@ -981,9 +1200,12 @@ entry = "camera 0"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-12000, 0, 2880], angle = 3917, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-12000, 0, 2880], angle = 3917, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, -12000, 2880], [1, 21108, 30720], [2, -12000, 2880]], enemy_speed = [[0, 7697, 7697, 224], [1, 838, 30720, 3429], [2, 7068, 146, 1]] }
 requires = ["room == 1:7"]
 record = "--rush 328 --warp 107:-12000:0:2880:3917:0"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_107_leon_a_picture_01"
@@ -992,9 +1214,12 @@ entry = "camera 1"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-1800, 0, 1080], angle = 3888, health = 200, rnd = 6114, camera = 1 }
+setup = { pos = [-1800, 0, 1080], angle = 3888, health = 200, rnd = 6114, camera = 1, enemy_dest = [[0, -1800, 1080], [1, -1800, 1080], [2, 0, 0], [3, 0, 0]], enemy_speed = [[0, 7697, 7697, 224], [1, -22461, 0, -19391], [2, 3976, -870, -526], [3, 4039, 267, -593]] }
 requires = ["room == 1:7"]
 record = "--rush 328 --warp 107:-1800:0:1080:3888:1"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_107_leon_a_picture_02"
@@ -1003,9 +1228,12 @@ entry = "camera 2"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [2760, 0, -4440], angle = 812, health = 200, rnd = 6114, camera = 2 }
+setup = { pos = [2760, 0, -4440], angle = 812, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, -11840, 4054], [1, -5586, 128], [2, 0, 0], [3, 0, 0]], enemy_speed = [[0, 7697, 7697, 224], [1, -22461, 0, -19391], [2, 3976, -870, -526], [3, 4039, 267, -593]] }
 requires = ["room == 1:7"]
 record = "--rush 328 --warp 107:2760:0:-4440:812:2"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_107_leon_a_picture_03"
@@ -1014,9 +1242,12 @@ entry = "camera 3"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [3000, 0, -17400], angle = 834, health = 200, rnd = 6114, camera = 3 }
+setup = { pos = [3000, 0, -17400], angle = 834, health = 200, rnd = 6114, camera = 3, enemy_dest = [[0, -11840, 4054], [1, -5586, 128], [2, 0, 0], [3, 0, 0]], enemy_speed = [[0, 7697, 7697, 224], [1, -22461, 0, -19391], [2, 3976, -870, -526], [3, 4039, 267, -593]] }
 requires = ["room == 1:7"]
 record = "--rush 328 --warp 107:3000:0:-17400:834:3"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_107_leon_a_picture_04"
@@ -1025,9 +1256,12 @@ entry = "camera 4"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [3120, 0, -17520], angle = 3253, health = 200, rnd = 6114, camera = 4 }
+setup = { pos = [3120, 0, -17520], angle = 3253, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, -11840, 4054], [1, -5586, 128], [2, 0, 0], [3, 0, 0]], enemy_speed = [[0, 7697, 7697, 224], [1, -22461, 0, -19391], [2, 3976, -870, -526], [3, 4039, 267, -593]] }
 requires = ["room == 1:7"]
 record = "--rush 328 --warp 107:3120:0:-17520:3253:4"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_107_leon_a_picture_05"
@@ -1036,9 +1270,12 @@ entry = "camera 5"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [1680, 0, -24480], angle = 3274, health = 200, rnd = 6114, camera = 5 }
+setup = { pos = [1680, 0, -24480], angle = 3274, health = 200, rnd = 6114, camera = 5, enemy_dest = [[0, -11840, 4054], [1, -5586, 128], [2, 0, 0], [3, 0, 0]], enemy_speed = [[0, 7697, 7697, 224], [1, -22461, 0, -19391], [2, 3976, -870, -526], [3, 4039, 267, -593]] }
 requires = ["room == 1:7"]
 record = "--rush 328 --warp 107:1680:0:-24480:3274:5"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_107_leon_a_picture_06"
@@ -1047,9 +1284,12 @@ entry = "camera 6, which no zone leads to"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-10440, 0, 2760], angle = 3849, health = 200, rnd = 6114, camera = 6 }
+setup = { pos = [-10440, 0, 2760], angle = 3849, health = 200, rnd = 6114, camera = 6, enemy_dest = [[0, -10440, 2760], [1, -10440, 2760], [2, 0, 0], [3, 0, 0]], enemy_speed = [[0, 7697, 7697, 224], [1, -22461, 0, -19391], [2, 3976, -870, -526], [3, 4039, 267, -593]] }
 requires = ["room == 1:7"]
 record = "--rush 328 --warp 107:-10440:0:2760:3849:6"
+expect = "match"
+frame_mean = 0.01
+reached = "camera 7"
 
 [[run]]
 name = "sweep_107_leon_a_picture_07"
@@ -1058,9 +1298,12 @@ entry = "camera 7, which no zone leads to"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [720, 0, 1680], angle = 3858, health = 200, rnd = 6114, camera = 7 }
+setup = { pos = [720, 0, 1680], angle = 3858, health = 200, rnd = 6114, camera = 7, enemy_dest = [[0, 720, 1680], [1, 720, 1680], [2, 0, 0], [3, 0, 0]], enemy_speed = [[0, 7697, 7697, 224], [1, -22461, 0, -19391], [2, 3976, -870, -526], [3, 4039, 267, -593]] }
 requires = ["room == 1:7"]
 record = "--rush 328 --warp 107:720:0:1680:3858:7"
+expect = "match"
+frame_mean = 0.0
+reached = "camera 2"
 
 [[run]]
 name = "sweep_108_leon_a_picture_00"
@@ -1072,6 +1315,9 @@ frame_stride = 16
 setup = { pos = [-8400, 0, -2880], angle = 4069, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 1:8"]
 record = "--rush 328 --warp 108:-8400:0:-2880:4069:0"
+expect = "match"
+frame_mean = 0.05
+reached = "yes"
 
 [[run]]
 name = "sweep_108_leon_a_picture_01"
@@ -1083,6 +1329,9 @@ frame_stride = 16
 setup = { pos = [-12720, 0, -4560], angle = 3764, health = 200, rnd = 6114, camera = 1 }
 requires = ["room == 1:8"]
 record = "--rush 328 --warp 108:-12720:0:-4560:3764:1"
+expect = "match"
+frame_mean = 0.03
+reached = "yes"
 
 [[run]]
 name = "sweep_108_leon_a_picture_02"
@@ -1094,6 +1343,9 @@ frame_stride = 16
 setup = { pos = [-14160, 0, -6720], angle = 3282, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 1:8"]
 record = "--rush 328 --warp 108:-14160:0:-6720:3282:2"
+expect = "match"
+frame_mean = 0.06
+reached = "yes"
 
 [[run]]
 name = "sweep_108_leon_a_picture_03"
@@ -1105,6 +1357,9 @@ frame_stride = 16
 setup = { pos = [-18360, 0, -15000], angle = 3643, health = 200, rnd = 6114, camera = 3 }
 requires = ["room == 1:8"]
 record = "--rush 328 --warp 108:-18360:0:-15000:3643:3"
+expect = "match"
+frame_mean = 0.05
+reached = "yes"
 
 [[run]]
 name = "sweep_108_leon_a_picture_04"
@@ -1116,6 +1371,9 @@ frame_stride = 16
 setup = { pos = [-11760, 0, -16080], angle = 2818, health = 200, rnd = 6114, camera = 4 }
 requires = ["room == 1:8"]
 record = "--rush 328 --warp 108:-11760:0:-16080:2818:4"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_108_leon_a_picture_05"
@@ -1127,6 +1385,9 @@ frame_stride = 16
 setup = { pos = [-18480, 0, -21360], angle = 4014, health = 200, rnd = 6114, camera = 5 }
 requires = ["room == 1:8"]
 record = "--rush 328 --warp 108:-18480:0:-21360:4014:5"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_108_leon_a_picture_06"
@@ -1138,6 +1399,9 @@ frame_stride = 16
 setup = { pos = [-19920, 0, -21360], angle = 3835, health = 200, rnd = 6114, camera = 6 }
 requires = ["room == 1:8"]
 record = "--rush 328 --warp 108:-19920:0:-21360:3835:6"
+expect = "match"
+frame_mean = 0.03
+reached = "yes"
 
 [[run]]
 name = "sweep_108_leon_a_picture_07"
@@ -1149,6 +1413,9 @@ frame_stride = 16
 setup = { pos = [-19920, 0, -20640], angle = 3292, health = 200, rnd = 6114, camera = 7 }
 requires = ["room == 1:8"]
 record = "--rush 328 --warp 108:-19920:0:-20640:3292:7"
+expect = "match"
+frame_mean = 0.26
+reached = "yes"
 
 [[run]]
 name = "sweep_108_leon_a_picture_08"
@@ -1160,6 +1427,9 @@ frame_stride = 16
 setup = { pos = [-18960, 0, -17520], angle = 3599, health = 200, rnd = 6114, camera = 8 }
 requires = ["room == 1:8"]
 record = "--rush 328 --warp 108:-18960:0:-17520:3599:8"
+expect = "match"
+frame_mean = 0.1
+reached = "yes"
 
 [[run]]
 name = "sweep_108_leon_a_picture_09"
@@ -1171,6 +1441,9 @@ frame_stride = 16
 setup = { pos = [-9120, 0, -2880], angle = 4071, health = 200, rnd = 6114, camera = 9 }
 requires = ["room == 1:8"]
 record = "--rush 328 --warp 108:-9120:0:-2880:4071:9"
+expect = "match"
+frame_mean = 0.05
+reached = "yes"
 
 [[run]]
 name = "sweep_108_leon_a_picture_10"
@@ -1182,6 +1455,9 @@ frame_stride = 16
 setup = { pos = [-12720, 0, -4560], angle = 3764, health = 200, rnd = 6114, camera = 10 }
 requires = ["room == 1:8"]
 record = "--rush 328 --warp 108:-12720:0:-4560:3764:10"
+expect = "match"
+frame_mean = 0.04
+reached = "yes"
 
 [[run]]
 name = "sweep_108_leon_a_picture_11"
@@ -1193,6 +1469,9 @@ frame_stride = 16
 setup = { pos = [-14280, 0, -7560], angle = 3270, health = 200, rnd = 6114, camera = 11 }
 requires = ["room == 1:8"]
 record = "--rush 328 --warp 108:-14280:0:-7560:3270:11"
+expect = "match"
+frame_mean = 0.09
+reached = "yes"
 
 [[run]]
 name = "sweep_108_leon_a_picture_12"
@@ -1204,6 +1483,9 @@ frame_stride = 16
 setup = { pos = [-18840, 0, -17400], angle = 3520, health = 200, rnd = 6114, camera = 12 }
 requires = ["room == 1:8"]
 record = "--rush 328 --warp 108:-18840:0:-17400:3520:12"
+expect = "match"
+frame_mean = 0.08
+reached = "yes"
 
 [[run]]
 name = "sweep_108_leon_a_picture_13"
@@ -1215,6 +1497,9 @@ frame_stride = 16
 setup = { pos = [-11760, 0, -16320], angle = 2828, health = 200, rnd = 6114, camera = 13 }
 requires = ["room == 1:8"]
 record = "--rush 328 --warp 108:-11760:0:-16320:2828:13"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_108_leon_a_picture_14"
@@ -1226,6 +1511,9 @@ frame_stride = 16
 setup = { pos = [-18480, 0, -21360], angle = 4014, health = 200, rnd = 6114, camera = 14 }
 requires = ["room == 1:8"]
 record = "--rush 328 --warp 108:-18480:0:-21360:4014:14"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_108_leon_a_picture_15"
@@ -1237,6 +1525,9 @@ frame_stride = 16
 setup = { pos = [-19920, 0, -21360], angle = 3835, health = 200, rnd = 6114, camera = 15 }
 requires = ["room == 1:8"]
 record = "--rush 328 --warp 108:-19920:0:-21360:3835:15"
+expect = "match"
+frame_mean = 0.04
+reached = "yes"
 
 [[run]]
 name = "sweep_109_leon_a_picture_00"
@@ -1245,9 +1536,12 @@ entry = "camera 0"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-2760, 0, -3480], angle = 745, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-2760, 0, -3480], angle = 745, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 4592, 4336], [1, 11822, 11822], [2, 52, 46], [3, 20544, -499], [4, 4305, -3346], [5, -11522, -4304]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0], [2, 0, 0, 0], [3, 0, 0, 0], [4, 0, 0, 0], [5, 0, 0, 0]] }
 requires = ["room == 1:9"]
 record = "--rush 328 --warp 109:-2760:0:-3480:745:0"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_109_leon_a_picture_01"
@@ -1256,9 +1550,12 @@ entry = "camera 1"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-2280, 0, -5880], angle = 3280, health = 200, rnd = 6114, camera = 1 }
+setup = { pos = [-2280, 0, -5880], angle = 3280, health = 200, rnd = 6114, camera = 1, enemy_dest = [[0, 4592, 4336], [1, 11822, 11822], [2, 52, 46], [3, 20544, -499], [4, 4305, -3346], [5, -11522, -4304]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0], [2, 0, 0, 0], [3, 0, 0, 0], [4, 0, 0, 0], [5, 0, 0, 0]] }
 requires = ["room == 1:9"]
 record = "--rush 328 --warp 109:-2280:0:-5880:3280:1"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_109_leon_a_picture_02"
@@ -1267,9 +1564,12 @@ entry = "camera 2"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-4680, 0, -12360], angle = 3913, health = 200, rnd = 6114, camera = 2 }
+setup = { pos = [-4680, 0, -12360], angle = 3913, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, 4592, 4336], [1, 11822, 11822], [2, 52, 46], [3, 20544, -499], [4, 4305, -3346], [5, -11522, -4304]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0], [2, 0, 0, 0], [3, 0, 0, 0], [4, 0, 0, 0], [5, 0, 0, 0]] }
 requires = ["room == 1:9"]
 record = "--rush 328 --warp 109:-4680:0:-12360:3913:2"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_109_leon_a_picture_03"
@@ -1278,9 +1578,12 @@ entry = "camera 3"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-14040, 0, -15720], angle = 1171, health = 200, rnd = 6114, camera = 3 }
+setup = { pos = [-14040, 0, -15720], angle = 1171, health = 200, rnd = 6114, camera = 3, enemy_dest = [[0, 4592, 4336], [1, 11822, 11822], [2, 52, 46], [3, 20544, -499], [4, 4305, -3346], [5, -11522, -4304]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0], [2, 0, 0, 0], [3, 0, 0, 0], [4, 0, 0, 0], [5, 0, 0, 0]] }
 requires = ["room == 1:9"]
 record = "--rush 328 --warp 109:-14040:0:-15720:1171:3"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_109_leon_a_picture_04"
@@ -1289,9 +1592,12 @@ entry = "camera 4"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-14160, 0, -21840], angle = 1176, health = 200, rnd = 6114, camera = 4 }
+setup = { pos = [-14160, 0, -21840], angle = 1176, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, 4592, 4336], [1, 11822, 11822], [2, 52, 46], [3, 20544, -499], [4, 4305, -3346], [5, -11522, -4304]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0], [2, 0, 0, 0], [3, 0, 0, 0], [4, 0, 0, 0], [5, 0, 0, 0]] }
 requires = ["room == 1:9"]
 record = "--rush 328 --warp 109:-14160:0:-21840:1176:4"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_109_leon_a_picture_05"
@@ -1300,9 +1606,12 @@ entry = "camera 5"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-20880, 0, -25200], angle = 1836, health = 200, rnd = 6114, camera = 5 }
+setup = { pos = [-20880, 0, -25200], angle = 1836, health = 200, rnd = 6114, camera = 5, enemy_dest = [[0, 4592, 4336], [1, 11822, 11822], [2, 52, 46], [3, 20544, -499], [4, 4305, -3346], [5, -11522, -4304]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0], [2, 0, 0, 0], [3, 0, 0, 0], [4, 0, 0, 0], [5, 0, 0, 0]] }
 requires = ["room == 1:9"]
 record = "--rush 328 --warp 109:-20880:0:-25200:1836:5"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_109_leon_a_picture_06"
@@ -1311,9 +1620,12 @@ entry = "camera 6"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-23640, 0, -25080], angle = 128, health = 200, rnd = 6114, camera = 6 }
+setup = { pos = [-23640, 0, -25080], angle = 128, health = 200, rnd = 6114, camera = 6, enemy_dest = [[0, 4592, 4336], [1, 11822, 11822], [2, 52, 46], [3, 20544, -499], [4, 4305, -3346], [5, -11522, -4304]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0], [2, 0, 0, 0], [3, 0, 0, 0], [4, 0, 0, 0], [5, 0, 0, 0]] }
 requires = ["room == 1:9"]
 record = "--rush 328 --warp 109:-23640:0:-25080:128:6"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_109_leon_a_picture_07"
@@ -1322,9 +1634,12 @@ entry = "camera 7, which no zone leads to"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-13440, 0, -12960], angle = 6, health = 200, rnd = 6114, camera = 7 }
+setup = { pos = [-13440, 0, -12960], angle = 6, health = 200, rnd = 6114, camera = 7, enemy_dest = [[0, 4592, 4336], [1, 11822, 11822], [2, 52, 46], [3, 20544, -499], [4, 4305, -3346], [5, -11522, -4304]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0], [2, 0, 0, 0], [3, 0, 0, 0], [4, 0, 0, 0], [5, 0, 0, 0]] }
 requires = ["room == 1:9"]
 record = "--rush 328 --warp 109:-13440:0:-12960:6:7"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_109_leon_a_picture_08"
@@ -1333,9 +1648,12 @@ entry = "camera 8, which no zone leads to"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-2280, 0, -5880], angle = 3280, health = 200, rnd = 6114, camera = 8 }
+setup = { pos = [-2280, 0, -5880], angle = 3280, health = 200, rnd = 6114, camera = 8, enemy_dest = [[0, 4592, 4336], [1, 11822, 11822], [2, 52, 46], [3, 20544, -499], [4, 4305, -3346], [5, -11522, -4304]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0], [2, 0, 0, 0], [3, 0, 0, 0], [4, 0, 0, 0], [5, 0, 0, 0]] }
 requires = ["room == 1:9"]
 record = "--rush 328 --warp 109:-2280:0:-5880:3280:8"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_109_leon_a_picture_09"
@@ -1344,9 +1662,12 @@ entry = "camera 9, which no zone leads to"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-4680, 0, -12360], angle = 3913, health = 200, rnd = 6114, camera = 9 }
+setup = { pos = [-4680, 0, -12360], angle = 3913, health = 200, rnd = 6114, camera = 9, enemy_dest = [[0, 4592, 4336], [1, 11822, 11822], [2, 52, 46], [3, 20544, -499], [4, 4305, -3346], [5, -11522, -4304]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0], [2, 0, 0, 0], [3, 0, 0, 0], [4, 0, 0, 0], [5, 0, 0, 0]] }
 requires = ["room == 1:9"]
 record = "--rush 328 --warp 109:-4680:0:-12360:3913:9"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_109_leon_a_picture_10"
@@ -1355,9 +1676,12 @@ entry = "camera 10, which no zone leads to, outside its own quad"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-14040, 0, -15720], angle = 1171, health = 200, rnd = 6114, camera = 10 }
+setup = { pos = [-14040, 0, -15720], angle = 1171, health = 200, rnd = 6114, camera = 10, enemy_dest = [[0, 4592, 4336], [1, 11822, 11822], [2, 52, 46], [3, 20544, -499], [4, 4305, -3346], [5, -11522, -4304]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0], [2, 0, 0, 0], [3, 0, 0, 0], [4, 0, 0, 0], [5, 0, 0, 0]] }
 requires = ["room == 1:9"]
 record = "--rush 328 --warp 109:-14040:0:-15720:1171:10"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_109_leon_a_picture_11"
@@ -1366,9 +1690,12 @@ entry = "camera 11, which no zone leads to, the body partly out of the picture"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-21000, 0, -24840], angle = 181, health = 200, rnd = 6114, camera = 11 }
+setup = { pos = [-21000, 0, -24840], angle = 181, health = 200, rnd = 6114, camera = 11, enemy_dest = [[0, 4592, 4336], [1, 11822, 11822], [2, 52, 46], [3, 20544, -499], [4, 4305, -3346], [5, -11522, -4304]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0], [2, 0, 0, 0], [3, 0, 0, 0], [4, 0, 0, 0], [5, 0, 0, 0]] }
 requires = ["room == 1:9"]
 record = "--rush 328 --warp 109:-21000:0:-24840:181:11"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_109_leon_a_picture_12"
@@ -1377,9 +1704,12 @@ entry = "camera 12, which no zone leads to"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-2760, 0, -3480], angle = 745, health = 200, rnd = 6114, camera = 12 }
+setup = { pos = [-2760, 0, -3480], angle = 745, health = 200, rnd = 6114, camera = 12, enemy_dest = [[0, 4592, 4336], [1, 11822, 11822], [2, 52, 46], [3, 20544, -499], [4, 4305, -3346], [5, -11522, -4304]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0], [2, 0, 0, 0], [3, 0, 0, 0], [4, 0, 0, 0], [5, 0, 0, 0]] }
 requires = ["room == 1:9"]
 record = "--rush 328 --warp 109:-2760:0:-3480:745:12"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_109_leon_a_picture_13"
@@ -1388,9 +1718,12 @@ entry = "camera 13, which no zone leads to"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-3600, 0, -2640], angle = 697, health = 200, rnd = 6114, camera = 13 }
+setup = { pos = [-3600, 0, -2640], angle = 697, health = 200, rnd = 6114, camera = 13, enemy_dest = [[0, 4592, 4336], [1, 11822, 11822], [2, 52, 46], [3, 20544, -499], [4, 4305, -3346], [5, -11522, -4304]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0], [2, 0, 0, 0], [3, 0, 0, 0], [4, 0, 0, 0], [5, 0, 0, 0]] }
 requires = ["room == 1:9"]
 record = "--rush 328 --warp 109:-3600:0:-2640:697:13"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_109_leon_a_picture_14"
@@ -1399,9 +1732,12 @@ entry = "camera 14, which no zone leads to"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-2760, 0, -3480], angle = 745, health = 200, rnd = 6114, camera = 14 }
+setup = { pos = [-2760, 0, -3480], angle = 745, health = 200, rnd = 6114, camera = 14, enemy_dest = [[0, 4592, 4336], [1, 11822, 11822], [2, 52, 46], [3, 20544, -499], [4, 4305, -3346], [5, -11522, -4304]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0], [2, 0, 0, 0], [3, 0, 0, 0], [4, 0, 0, 0], [5, 0, 0, 0]] }
 requires = ["room == 1:9"]
 record = "--rush 328 --warp 109:-2760:0:-3480:745:14"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_109_leon_a_picture_15"
@@ -1410,9 +1746,12 @@ entry = "camera 15, which no zone leads to, the body partly out of the picture"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-3600, 0, -720], angle = 733, health = 200, rnd = 6114, camera = 15 }
+setup = { pos = [-3600, 0, -720], angle = 733, health = 200, rnd = 6114, camera = 15, enemy_dest = [[0, 4592, 4336], [1, 11822, 11822], [2, 52, 46], [3, 20544, -499], [4, 4305, -3346], [5, -11522, -4304]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0], [2, 0, 0, 0], [3, 0, 0, 0], [4, 0, 0, 0], [5, 0, 0, 0]] }
 requires = ["room == 1:9"]
 record = "--rush 328 --warp 109:-3600:0:-720:733:15"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10a_leon_a_picture_00"
@@ -1421,9 +1760,12 @@ entry = "camera 0"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-24240, 0, -25200], angle = 2851, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-24240, 0, -25200], angle = 2851, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, -24240, -25200], [1, 21108, 30720]], enemy_speed = [[0, 13295, -2, -8401], [1, 838, 30720, 3429]] }
 requires = ["room == 1:16"]
 record = "--rush 328 --warp 10A:-24240:0:-25200:2851:0"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10a_leon_a_picture_01"
@@ -1432,9 +1774,12 @@ entry = "camera 1"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-24840, 0, -16680], angle = 2977, health = 200, rnd = 6114, camera = 1 }
+setup = { pos = [-24840, 0, -16680], angle = 2977, health = 200, rnd = 6114, camera = 1, enemy_dest = [[0, -24840, -16680], [1, 21108, 30720]], enemy_speed = [[0, 13295, -2, -8401], [1, 838, 30720, 3429]] }
 requires = ["room == 1:16"]
 record = "--rush 328 --warp 10A:-24840:0:-16680:2977:1"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_10a_leon_a_picture_02"
@@ -1443,9 +1788,12 @@ entry = "camera 2"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-25080, 0, -14040], angle = 1103, health = 200, rnd = 6114, camera = 2 }
+setup = { pos = [-25080, 0, -14040], angle = 1103, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, -25080, -14040], [1, 21108, 30720]], enemy_speed = [[0, 13295, -2, -8401], [1, 838, 30720, 3429]] }
 requires = ["room == 1:16"]
 record = "--rush 328 --warp 10A:-25080:0:-14040:1103:2"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10a_leon_a_picture_03"
@@ -1454,9 +1802,12 @@ entry = "camera 3"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-23520, 0, -6000], angle = 1869, health = 200, rnd = 6114, camera = 3 }
+setup = { pos = [-23520, 0, -6000], angle = 1869, health = 200, rnd = 6114, camera = 3, enemy_dest = [[0, -23520, -6000], [1, 21108, 30720]], enemy_speed = [[0, 13295, -2, -8401], [1, 838, 30720, 3429]] }
 requires = ["room == 1:16"]
 record = "--rush 328 --warp 10A:-23520:0:-6000:1869:3"
+expect = "match"
+frame_mean = 0.1
+reached = "yes"
 
 [[run]]
 name = "sweep_10a_leon_a_picture_04"
@@ -1465,9 +1816,12 @@ entry = "camera 4, which no zone leads to"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-17280, 0, -7200], angle = 2055, health = 200, rnd = 6114, camera = 4 }
+setup = { pos = [-17280, 0, -7200], angle = 2055, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, 4592, 4336], [1, -17280, -7200]], enemy_speed = [[0, 13295, -2, -8401], [1, 838, 30720, 3429]] }
 requires = ["room == 1:16"]
 record = "--rush 328 --warp 10A:-17280:0:-7200:2055:4"
+expect = "match"
+frame_mean = 0.07
+reached = "yes"
 
 [[run]]
 name = "sweep_10a_leon_a_picture_05"
@@ -1476,9 +1830,12 @@ entry = "camera 5"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-17760, 0, -7200], angle = 2317, health = 200, rnd = 6114, camera = 5 }
+setup = { pos = [-17760, 0, -7200], angle = 2317, health = 200, rnd = 6114, camera = 5, enemy_dest = [[0, 4592, 4336], [1, -17760, -7200]], enemy_speed = [[0, 13295, -2, -8401], [1, 838, 30720, 3429]] }
 requires = ["room == 1:16"]
 record = "--rush 328 --warp 10A:-17760:0:-7200:2317:5"
+expect = "match"
+frame_mean = 0.07
+reached = "yes"
 
 [[run]]
 name = "sweep_10a_leon_a_picture_06"
@@ -1487,9 +1844,12 @@ entry = "camera 6"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-24240, 0, -25200], angle = 2851, health = 200, rnd = 6114, camera = 6 }
+setup = { pos = [-24240, 0, -25200], angle = 2851, health = 200, rnd = 6114, camera = 6, enemy_dest = [[0, -24240, -25200], [1, 21108, 30720]], enemy_speed = [[0, 13295, -2, -8401], [1, 838, 30720, 3429]] }
 requires = ["room == 1:16"]
 record = "--rush 328 --warp 10A:-24240:0:-25200:2851:6"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10a_leon_a_picture_07"
@@ -1498,9 +1858,12 @@ entry = "camera 7"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-24840, 0, -16680], angle = 2977, health = 200, rnd = 6114, camera = 7 }
+setup = { pos = [-24840, 0, -16680], angle = 2977, health = 200, rnd = 6114, camera = 7, enemy_dest = [[0, -24840, -16680], [1, 21108, 30720]], enemy_speed = [[0, 13295, -2, -8401], [1, 838, 30720, 3429]] }
 requires = ["room == 1:16"]
 record = "--rush 328 --warp 10A:-24840:0:-16680:2977:7"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_10a_leon_a_picture_08"
@@ -1509,9 +1872,12 @@ entry = "camera 8"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-25080, 0, -14040], angle = 1103, health = 200, rnd = 6114, camera = 8 }
+setup = { pos = [-25080, 0, -14040], angle = 1103, health = 200, rnd = 6114, camera = 8, enemy_dest = [[0, -25080, -14040], [1, 21108, 30720]], enemy_speed = [[0, 13295, -2, -8401], [1, 838, 30720, 3429]] }
 requires = ["room == 1:16"]
 record = "--rush 328 --warp 10A:-25080:0:-14040:1103:8"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10a_leon_a_picture_09"
@@ -1520,9 +1886,12 @@ entry = "camera 9"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-23400, 0, -6120], angle = 1885, health = 200, rnd = 6114, camera = 9 }
+setup = { pos = [-23400, 0, -6120], angle = 1885, health = 200, rnd = 6114, camera = 9, enemy_dest = [[0, -23400, -6120], [1, 21108, 30720]], enemy_speed = [[0, 13295, -2, -8401], [1, 838, 30720, 3429]] }
 requires = ["room == 1:16"]
 record = "--rush 328 --warp 10A:-23400:0:-6120:1885:9"
+expect = "match"
+frame_mean = 0.12
+reached = "yes"
 
 [[run]]
 name = "sweep_10a_leon_a_picture_10"
@@ -1531,9 +1900,12 @@ entry = "camera 10"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-17280, 0, -7200], angle = 2055, health = 200, rnd = 6114, camera = 10 }
+setup = { pos = [-17280, 0, -7200], angle = 2055, health = 200, rnd = 6114, camera = 10, enemy_dest = [[0, 4592, 4336], [1, -17280, -7200]], enemy_speed = [[0, 13295, -2, -8401], [1, 838, 30720, 3429]] }
 requires = ["room == 1:16"]
 record = "--rush 328 --warp 10A:-17280:0:-7200:2055:10"
+expect = "match"
+frame_mean = 0.06
+reached = "yes"
 
 [[run]]
 name = "sweep_10a_leon_a_picture_11"
@@ -1542,9 +1914,12 @@ entry = "camera 11"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-23400, 0, -6360], angle = 1819, health = 200, rnd = 6114, camera = 11 }
+setup = { pos = [-23400, 0, -6360], angle = 1819, health = 200, rnd = 6114, camera = 11, enemy_dest = [[0, -23400, -6360], [1, 21108, 30720]], enemy_speed = [[0, 13295, -2, -8401], [1, 838, 30720, 3429]] }
 requires = ["room == 1:16"]
 record = "--rush 328 --warp 10A:-23400:0:-6360:1819:11"
+expect = "match"
+frame_mean = 0.07
+reached = "yes"
 
 [[run]]
 name = "sweep_10a_leon_a_picture_12"
@@ -1553,9 +1928,12 @@ entry = "camera 12"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-17280, 0, -7200], angle = 2089, health = 200, rnd = 6114, camera = 12 }
+setup = { pos = [-17280, 0, -7200], angle = 2089, health = 200, rnd = 6114, camera = 12, enemy_dest = [[0, 4592, 4336], [1, -17280, -7200]], enemy_speed = [[0, 13295, -2, -8401], [1, 838, 30720, 3429]] }
 requires = ["room == 1:16"]
 record = "--rush 328 --warp 10A:-17280:0:-7200:2089:12"
+expect = "match"
+frame_mean = 0.05
+reached = "yes"
 
 [[run]]
 name = "sweep_10a_leon_a_picture_13"
@@ -1564,9 +1942,12 @@ entry = "camera 13"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-19320, 0, -1080], angle = 3250, health = 200, rnd = 6114, camera = 13 }
+setup = { pos = [-19320, 0, -1080], angle = 3250, health = 200, rnd = 6114, camera = 13, enemy_dest = [[0, 4592, 4336], [1, 21108, 30720]], enemy_speed = [[0, 13295, -2, -8401], [1, 838, 30720, 3429]] }
 requires = ["room == 1:16"]
 record = "--rush 328 --warp 10A:-19320:0:-1080:3250:13"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10a_leon_a_picture_14"
@@ -1575,9 +1956,12 @@ entry = "camera 14"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-19320, 0, 1320], angle = 857, health = 200, rnd = 6114, camera = 14 }
+setup = { pos = [-19320, 0, 1320], angle = 857, health = 200, rnd = 6114, camera = 14, enemy_dest = [[0, 4592, 4336], [1, 21108, 30720]], enemy_speed = [[0, 13295, -2, -8401], [1, 838, 30720, 3429]] }
 requires = ["room == 1:16"]
 record = "--rush 328 --warp 10A:-19320:0:1320:857:14"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10a_leon_a_picture_15"
@@ -1586,9 +1970,12 @@ entry = "camera 15"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-19800, 0, 9720], angle = 722, health = 200, rnd = 6114, camera = 15 }
+setup = { pos = [-19800, 0, 9720], angle = 722, health = 200, rnd = 6114, camera = 15, enemy_dest = [[0, 4592, 4336], [1, 21108, 30720]], enemy_speed = [[0, 13295, -2, -8401], [1, 838, 30720, 3429]] }
 requires = ["room == 1:16"]
 record = "--rush 328 --warp 10A:-19800:0:9720:722:15"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10b_claire_a_picture_00"
@@ -1602,6 +1989,9 @@ frame_stride = 16
 setup = { pos = [-19800, 0, -13560], angle = 1758, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 1:17"]
 record = "--start claire --rush 328 --warp 10B:-19800:0:-13560:1758:0"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10b_claire_a_picture_01"
@@ -1615,6 +2005,9 @@ frame_stride = 16
 setup = { pos = [-22200, 0, -18840], angle = 1177, health = 200, rnd = 6114, camera = 1 }
 requires = ["room == 1:17"]
 record = "--start claire --rush 328 --warp 10B:-22200:0:-18840:1177:1"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_10b_claire_a_picture_02"
@@ -1641,6 +2034,9 @@ frame_stride = 16
 setup = { pos = [-21600, 0, -24720], angle = 3024, health = 200, rnd = 6114, camera = 3 }
 requires = ["room == 1:17"]
 record = "--start claire --rush 328 --warp 10B:-21600:0:-24720:3024:3"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10b_claire_a_picture_04"
@@ -1654,6 +2050,9 @@ frame_stride = 16
 setup = { pos = [-22320, 0, -17040], angle = 2897, health = 200, rnd = 6114, camera = 4 }
 requires = ["room == 1:17"]
 record = "--start claire --rush 328 --warp 10B:-22320:0:-17040:2897:4"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_10b_claire_a_picture_05"
@@ -1667,6 +2066,9 @@ frame_stride = 16
 setup = { pos = [-21720, 0, -18120], angle = 2862, health = 200, rnd = 6114, camera = 5 }
 requires = ["room == 1:17"]
 record = "--start claire --rush 328 --warp 10B:-21720:0:-18120:2862:5"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_10b_claire_a_picture_06"
@@ -1680,6 +2082,9 @@ frame_stride = 16
 setup = { pos = [-19920, 0, -24960], angle = 2837, health = 200, rnd = 6114, camera = 6 }
 requires = ["room == 1:17"]
 record = "--start claire --rush 328 --warp 10B:-19920:0:-24960:2837:6"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_10b_claire_a_picture_07"
@@ -1693,6 +2098,9 @@ frame_stride = 16
 setup = { pos = [-22440, 0, -20040], angle = 1183, health = 200, rnd = 6114, camera = 7 }
 requires = ["room == 1:17"]
 record = "--start claire --rush 328 --warp 10B:-22440:0:-20040:1183:7"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10b_claire_a_picture_08"
@@ -1706,6 +2114,9 @@ frame_stride = 16
 setup = { pos = [-19800, 0, -25800], angle = 2593, health = 200, rnd = 6114, camera = 8 }
 requires = ["room == 1:17"]
 record = "--start claire --rush 328 --warp 10B:-19800:0:-25800:2593:8"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_10b_claire_a_picture_09"
@@ -1732,6 +2143,9 @@ frame_stride = 16
 setup = { pos = [-19800, 0, -25800], angle = 2404, health = 200, rnd = 6114, camera = 10 }
 requires = ["room == 1:17"]
 record = "--start claire --rush 328 --warp 10B:-19800:0:-25800:2404:10"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_10b_claire_a_picture_11"
@@ -1758,6 +2172,9 @@ frame_stride = 16
 setup = { pos = [-21720, 0, -18120], angle = 2862, health = 200, rnd = 6114, camera = 12 }
 requires = ["room == 1:17"]
 record = "--start claire --rush 328 --warp 10B:-21720:0:-18120:2862:12"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_10b_claire_a_picture_13"
@@ -1797,6 +2214,9 @@ frame_stride = 16
 setup = { pos = [-21720, 0, -18120], angle = 2862, health = 200, rnd = 6114, camera = 15 }
 requires = ["room == 1:17"]
 record = "--start claire --rush 328 --warp 10B:-21720:0:-18120:2862:15"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_10b_leon_a_picture_00"
@@ -1808,6 +2228,9 @@ frame_stride = 16
 setup = { pos = [-19800, 0, -13560], angle = 1758, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 1:17"]
 record = "--rush 328 --warp 10B:-19800:0:-13560:1758:0"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10b_leon_a_picture_01"
@@ -1819,6 +2242,9 @@ frame_stride = 16
 setup = { pos = [-22200, 0, -18840], angle = 1177, health = 200, rnd = 6114, camera = 1 }
 requires = ["room == 1:17"]
 record = "--rush 328 --warp 10B:-22200:0:-18840:1177:1"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10b_leon_a_picture_02"
@@ -1830,6 +2256,9 @@ frame_stride = 16
 setup = { pos = [-22200, 0, -18360], angle = 2924, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 1:17"]
 record = "--rush 328 --warp 10B:-22200:0:-18360:2924:2"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_10b_leon_a_picture_03"
@@ -1841,6 +2270,9 @@ frame_stride = 16
 setup = { pos = [-21720, 0, -24600], angle = 3040, health = 200, rnd = 6114, camera = 3 }
 requires = ["room == 1:17"]
 record = "--rush 328 --warp 10B:-21720:0:-24600:3040:3"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10b_leon_a_picture_04"
@@ -1863,6 +2295,9 @@ frame_stride = 16
 setup = { pos = [-21720, 0, -18120], angle = 2862, health = 200, rnd = 6114, camera = 5 }
 requires = ["room == 1:17"]
 record = "--rush 328 --warp 10B:-21720:0:-18120:2862:5"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_10b_leon_a_picture_06"
@@ -1885,6 +2320,9 @@ frame_stride = 16
 setup = { pos = [-22440, 0, -20040], angle = 1183, health = 200, rnd = 6114, camera = 7 }
 requires = ["room == 1:17"]
 record = "--rush 328 --warp 10B:-22440:0:-20040:1183:7"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10b_leon_a_picture_08"
@@ -1896,6 +2334,9 @@ frame_stride = 16
 setup = { pos = [-19920, 0, -25200], angle = 1702, health = 200, rnd = 6114, camera = 8 }
 requires = ["room == 1:17"]
 record = "--rush 328 --warp 10B:-19920:0:-25200:1702:8"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_10b_leon_a_picture_09"
@@ -1918,6 +2359,9 @@ frame_stride = 16
 setup = { pos = [-19920, 0, -25200], angle = 2303, health = 200, rnd = 6114, camera = 10 }
 requires = ["room == 1:17"]
 record = "--rush 328 --warp 10B:-19920:0:-25200:2303:10"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_10b_leon_a_picture_11"
@@ -1929,6 +2373,9 @@ frame_stride = 16
 setup = { pos = [-19920, 0, -25200], angle = 2303, health = 200, rnd = 6114, camera = 11 }
 requires = ["room == 1:17"]
 record = "--rush 328 --warp 10B:-19920:0:-25200:2303:11"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_10b_leon_a_picture_12"
@@ -1951,6 +2398,9 @@ frame_stride = 16
 setup = { pos = [-21720, 0, -24600], angle = 3040, health = 200, rnd = 6114, camera = 13 }
 requires = ["room == 1:17"]
 record = "--rush 328 --warp 10B:-21720:0:-24600:3040:13"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10b_leon_a_picture_14"
@@ -1984,6 +2434,9 @@ frame_stride = 16
 setup = { pos = [7080, -3600, -4920], angle = 2440, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 1:18"]
 record = "--rush 328 --warp 10C:7080:-3600:-4920:2440:0"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_10c_leon_a_picture_01"
@@ -1995,6 +2448,9 @@ frame_stride = 16
 setup = { pos = [5760, -3600, -5520], angle = 3224, health = 200, rnd = 6114, camera = 1 }
 requires = ["room == 1:18"]
 record = "--rush 328 --warp 10C:5760:-3600:-5520:3224:1"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_10c_leon_a_picture_02"
@@ -2006,6 +2462,9 @@ frame_stride = 16
 setup = { pos = [-480, -3600, -9840], angle = 3984, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 1:18"]
 record = "--rush 328 --warp 10C:-480:-3600:-9840:3984:2"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10c_leon_a_picture_03"
@@ -2017,6 +2476,9 @@ frame_stride = 16
 setup = { pos = [-12000, -3600, -10560], angle = 3898, health = 200, rnd = 6114, camera = 3 }
 requires = ["room == 1:18"]
 record = "--rush 328 --warp 10C:-12000:-3600:-10560:3898:3"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10c_leon_a_picture_04"
@@ -2028,6 +2490,9 @@ frame_stride = 16
 setup = { pos = [-15960, -3600, -10200], angle = 3959, health = 200, rnd = 6114, camera = 4 }
 requires = ["room == 1:18"]
 record = "--rush 328 --warp 10C:-15960:-3600:-10200:3959:4"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10c_leon_a_picture_05"
@@ -2039,6 +2504,9 @@ frame_stride = 16
 setup = { pos = [-21480, -3600, -10680], angle = 2297, health = 200, rnd = 6114, camera = 5 }
 requires = ["room == 1:18"]
 record = "--rush 328 --warp 10C:-21480:-3600:-10680:2297:5"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_10c_leon_a_picture_06"
@@ -2050,6 +2518,9 @@ frame_stride = 16
 setup = { pos = [-21840, -3600, -10560], angle = 3867, health = 200, rnd = 6114, camera = 6 }
 requires = ["room == 1:18"]
 record = "--rush 328 --warp 10C:-21840:-3600:-10560:3867:6"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_10c_leon_a_picture_07"
@@ -2061,6 +2532,9 @@ frame_stride = 16
 setup = { pos = [-23880, -3600, -13320], angle = 3275, health = 200, rnd = 6114, camera = 7 }
 requires = ["room == 1:18"]
 record = "--rush 328 --warp 10C:-23880:-3600:-13320:3275:7"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_10c_leon_a_picture_08"
@@ -2072,6 +2546,9 @@ frame_stride = 16
 setup = { pos = [-19200, -3600, -13440], angle = 2868, health = 200, rnd = 6114, camera = 8 }
 requires = ["room == 1:18"]
 record = "--rush 328 --warp 10C:-19200:-3600:-13440:2868:8"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10c_leon_a_picture_09"
@@ -2083,6 +2560,9 @@ frame_stride = 16
 setup = { pos = [-17520, -3600, -16800], angle = 2589, health = 200, rnd = 6114, camera = 9 }
 requires = ["room == 1:18"]
 record = "--rush 328 --warp 10C:-17520:-3600:-16800:2589:9"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_10d_claire_a_picture_00"
@@ -2096,6 +2576,9 @@ frame_stride = 16
 setup = { pos = [-12600, 0, -11400], angle = 2257, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 1:19"]
 record = "--start claire --rush 328 --warp 10D:-12600:0:-11400:2257:0"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10d_claire_a_picture_01"
@@ -2109,6 +2592,9 @@ frame_stride = 16
 setup = { pos = [-15840, 0, -11520], angle = 3842, health = 200, rnd = 6114, camera = 1 }
 requires = ["room == 1:19"]
 record = "--start claire --rush 328 --warp 10D:-15840:0:-11520:3842:1"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10d_claire_a_picture_02"
@@ -2122,6 +2608,9 @@ frame_stride = 16
 setup = { pos = [-24960, 0, -14400], angle = 1234, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 1:19"]
 record = "--start claire --rush 328 --warp 10D:-24960:0:-14400:1234:2"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10d_claire_a_picture_03"
@@ -2135,6 +2624,9 @@ frame_stride = 16
 setup = { pos = [-24840, 0, -17640], angle = 2869, health = 200, rnd = 6114, camera = 3 }
 requires = ["room == 1:19"]
 record = "--start claire --rush 328 --warp 10D:-24840:0:-17640:2869:3"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10d_claire_a_picture_04"
@@ -2148,6 +2640,9 @@ frame_stride = 16
 setup = { pos = [-24720, 0, -25440], angle = 2857, health = 200, rnd = 6114, camera = 4 }
 requires = ["room == 1:19"]
 record = "--start claire --rush 328 --warp 10D:-24720:0:-25440:2857:4"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10d_leon_a_picture_00"
@@ -2159,6 +2654,9 @@ frame_stride = 16
 setup = { pos = [-12600, 0, -11400], angle = 2257, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 1:19"]
 record = "--rush 328 --warp 10D:-12600:0:-11400:2257:0"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10d_leon_a_picture_01"
@@ -2170,6 +2668,9 @@ frame_stride = 16
 setup = { pos = [-15840, 0, -11520], angle = 3842, health = 200, rnd = 6114, camera = 1 }
 requires = ["room == 1:19"]
 record = "--rush 328 --warp 10D:-15840:0:-11520:3842:1"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10d_leon_a_picture_02"
@@ -2181,6 +2682,9 @@ frame_stride = 16
 setup = { pos = [-24960, 0, -14400], angle = 1234, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 1:19"]
 record = "--rush 328 --warp 10D:-24960:0:-14400:1234:2"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10d_leon_a_picture_03"
@@ -2192,6 +2696,9 @@ frame_stride = 16
 setup = { pos = [-24960, 0, -17760], angle = 2888, health = 200, rnd = 6114, camera = 3 }
 requires = ["room == 1:19"]
 record = "--rush 328 --warp 10D:-24960:0:-17760:2888:3"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10d_leon_a_picture_04"
@@ -2203,6 +2710,9 @@ frame_stride = 16
 setup = { pos = [-24720, 0, -25440], angle = 2857, health = 200, rnd = 6114, camera = 4 }
 requires = ["room == 1:19"]
 record = "--rush 328 --warp 10D:-24720:0:-25440:2857:4"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10e_claire_a_picture_00"
@@ -2216,6 +2726,9 @@ frame_stride = 16
 setup = { pos = [-21240, 0, -24600], angle = 232, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 1:20"]
 record = "--start claire --rush 328 --warp 10E:-21240:0:-24600:232:0"
+expect = "match"
+frame_mean = 0.68
+reached = "yes"
 
 [[run]]
 name = "sweep_10e_claire_a_picture_01"
@@ -2229,6 +2742,9 @@ frame_stride = 16
 setup = { pos = [-18480, 0, -22560], angle = 3175, health = 200, rnd = 6114, camera = 1 }
 requires = ["room == 1:20"]
 record = "--start claire --rush 328 --warp 10E:-18480:0:-22560:3175:1"
+expect = "match"
+frame_mean = 0.62
+reached = "yes"
 
 [[run]]
 name = "sweep_10e_claire_a_picture_02"
@@ -2242,6 +2758,9 @@ frame_stride = 16
 setup = { pos = [-23760, 0, -20880], angle = 1108, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 1:20"]
 record = "--start claire --rush 328 --warp 10E:-23760:0:-20880:1108:2"
+expect = "match"
+frame_mean = 0.8
+reached = "yes"
 
 [[run]]
 name = "sweep_10e_claire_a_picture_03"
@@ -2268,6 +2787,9 @@ frame_stride = 16
 setup = { pos = [-18120, 0, -19080], angle = 1929, health = 200, rnd = 6114, camera = 4 }
 requires = ["room == 1:20"]
 record = "--start claire --rush 328 --warp 10E:-18120:0:-19080:1929:4"
+expect = "match"
+frame_mean = 0.86
+reached = "yes"
 
 [[run]]
 name = "sweep_10e_claire_a_picture_05"
@@ -2281,6 +2803,9 @@ frame_stride = 16
 setup = { pos = [-19680, 0, -16080], angle = 2270, health = 200, rnd = 6114, camera = 5 }
 requires = ["room == 1:20"]
 record = "--start claire --rush 328 --warp 10E:-19680:0:-16080:2270:5"
+expect = "match"
+frame_mean = 2.03
+reached = "yes"
 
 [[run]]
 name = "sweep_10e_claire_a_picture_06"
@@ -2294,6 +2819,9 @@ frame_stride = 16
 setup = { pos = [-22080, 0, -16080], angle = 3910, health = 200, rnd = 6114, camera = 6 }
 requires = ["room == 1:20"]
 record = "--start claire --rush 328 --warp 10E:-22080:0:-16080:3910:6"
+expect = "match"
+frame_mean = 1.94
+reached = "yes"
 
 [[run]]
 name = "sweep_10e_claire_a_picture_07"
@@ -2307,6 +2835,9 @@ frame_stride = 16
 setup = { pos = [-26280, 0, -15000], angle = 701, health = 200, rnd = 6114, camera = 7 }
 requires = ["room == 1:20"]
 record = "--start claire --rush 328 --warp 10E:-26280:0:-15000:701:7"
+expect = "match"
+frame_mean = 1.67
+reached = "yes"
 
 [[run]]
 name = "sweep_10e_claire_a_picture_08"
@@ -2346,6 +2877,9 @@ frame_stride = 16
 setup = { pos = [-19680, 0, -16080], angle = 2270, health = 200, rnd = 6114, camera = 10 }
 requires = ["room == 1:20"]
 record = "--start claire --rush 328 --warp 10E:-19680:0:-16080:2270:10"
+expect = "match"
+frame_mean = 0.37
+reached = "yes"
 
 [[run]]
 name = "sweep_10e_claire_a_picture_11"
@@ -2359,6 +2893,9 @@ frame_stride = 16
 setup = { pos = [-22080, 0, -16080], angle = 3910, health = 200, rnd = 6114, camera = 11 }
 requires = ["room == 1:20"]
 record = "--start claire --rush 328 --warp 10E:-22080:0:-16080:3910:11"
+expect = "match"
+frame_mean = 0.43
+reached = "yes"
 
 [[run]]
 name = "sweep_10e_claire_a_picture_12"
@@ -2372,6 +2909,9 @@ frame_stride = 16
 setup = { pos = [-18120, 0, -19320], angle = 2794, health = 200, rnd = 6114, camera = 12 }
 requires = ["room == 1:20"]
 record = "--start claire --rush 328 --warp 10E:-18120:0:-19320:2794:12"
+expect = "match"
+frame_mean = 2.38
+reached = "yes"
 
 [[run]]
 name = "sweep_10e_claire_a_picture_13"
@@ -2396,6 +2936,9 @@ frame_stride = 16
 setup = { pos = [-21360, 0, -24960], angle = 182, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 1:20"]
 record = "--rush 328 --warp 10E:-21360:0:-24960:182:0"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10e_leon_a_picture_01"
@@ -2418,6 +2961,9 @@ frame_stride = 16
 setup = { pos = [-23760, 0, -20880], angle = 1108, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 1:20"]
 record = "--rush 328 --warp 10E:-23760:0:-20880:1108:2"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10e_leon_a_picture_03"
@@ -2429,6 +2975,9 @@ frame_stride = 16
 setup = { pos = [-20880, 0, -19200], angle = 2054, health = 200, rnd = 6114, camera = 3 }
 requires = ["room == 1:20"]
 record = "--rush 328 --warp 10E:-20880:0:-19200:2054:3"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10e_leon_a_picture_04"
@@ -2451,6 +3000,9 @@ frame_stride = 16
 setup = { pos = [-19680, 0, -16080], angle = 2270, health = 200, rnd = 6114, camera = 5 }
 requires = ["room == 1:20"]
 record = "--rush 328 --warp 10E:-19680:0:-16080:2270:5"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10e_leon_a_picture_06"
@@ -2473,6 +3025,9 @@ frame_stride = 16
 setup = { pos = [-26160, 0, -15120], angle = 728, health = 200, rnd = 6114, camera = 7 }
 requires = ["room == 1:20"]
 record = "--rush 328 --warp 10E:-26160:0:-15120:728:7"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_10e_leon_a_picture_08"
@@ -2484,6 +3039,9 @@ frame_stride = 16
 setup = { pos = [-20880, 0, -19200], angle = 2054, health = 200, rnd = 6114, camera = 8 }
 requires = ["room == 1:20"]
 record = "--rush 328 --warp 10E:-20880:0:-19200:2054:8"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10e_leon_a_picture_09"
@@ -2495,6 +3053,9 @@ frame_stride = 16
 setup = { pos = [-18240, 0, -19200], angle = 1954, health = 200, rnd = 6114, camera = 9 }
 requires = ["room == 1:20"]
 record = "--rush 328 --warp 10E:-18240:0:-19200:1954:9"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10e_leon_a_picture_10"
@@ -2506,6 +3067,9 @@ frame_stride = 16
 setup = { pos = [-19680, 0, -16080], angle = 2270, health = 200, rnd = 6114, camera = 10 }
 requires = ["room == 1:20"]
 record = "--rush 328 --warp 10E:-19680:0:-16080:2270:10"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10e_leon_a_picture_11"
@@ -2517,6 +3081,9 @@ frame_stride = 16
 setup = { pos = [-22080, 0, -16080], angle = 3910, health = 200, rnd = 6114, camera = 11 }
 requires = ["room == 1:20"]
 record = "--rush 328 --warp 10E:-22080:0:-16080:3910:11"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10e_leon_a_picture_12"
@@ -2528,6 +3095,9 @@ frame_stride = 16
 setup = { pos = [-18240, 0, -19440], angle = 2813, health = 200, rnd = 6114, camera = 12 }
 requires = ["room == 1:20"]
 record = "--rush 328 --warp 10E:-18240:0:-19440:2813:12"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10e_leon_a_picture_13"
@@ -2539,6 +3109,9 @@ frame_stride = 16
 setup = { pos = [-18240, 0, -14640], angle = 1540, health = 200, rnd = 6114, camera = 13 }
 requires = ["room == 1:20"]
 record = "--rush 328 --warp 10E:-18240:0:-14640:1540:13"
+expect = "match"
+frame_mean = 0.05
+reached = "yes"
 
 [[run]]
 name = "sweep_10f_claire_a_picture_00"
@@ -2552,6 +3125,9 @@ frame_stride = 16
 setup = { pos = [-19920, 0, -19920], angle = 2293, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 1:21"]
 record = "--start claire --rush 328 --warp 10F:-19920:0:-19920:2293:0"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_10f_claire_a_picture_01"
@@ -2565,6 +3141,9 @@ frame_stride = 16
 setup = { pos = [-20040, 0, -19800], angle = 3868, health = 200, rnd = 6114, camera = 1 }
 requires = ["room == 1:21"]
 record = "--start claire --rush 328 --warp 10F:-20040:0:-19800:3868:1"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10f_claire_a_picture_02"
@@ -2578,6 +3157,9 @@ frame_stride = 16
 setup = { pos = [-23760, 0, -17760], angle = 3827, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 1:21"]
 record = "--start claire --rush 328 --warp 10F:-23760:0:-17760:3827:2"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10f_claire_a_picture_03"
@@ -2591,6 +3173,9 @@ frame_stride = 16
 setup = { pos = [-15360, 0, -19200], angle = 2280, health = 200, rnd = 6114, camera = 3 }
 requires = ["room == 1:21"]
 record = "--start claire --rush 328 --warp 10F:-15360:0:-19200:2280:3"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10f_leon_a_picture_00"
@@ -2602,6 +3187,9 @@ frame_stride = 16
 setup = { pos = [-19920, 0, -19920], angle = 2293, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 1:21"]
 record = "--rush 328 --warp 10F:-19920:0:-19920:2293:0"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10f_leon_a_picture_01"
@@ -2613,6 +3201,9 @@ frame_stride = 16
 setup = { pos = [-20040, 0, -19800], angle = 3868, health = 200, rnd = 6114, camera = 1 }
 requires = ["room == 1:21"]
 record = "--rush 328 --warp 10F:-20040:0:-19800:3868:1"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_10f_leon_a_picture_02"
@@ -2624,6 +3215,9 @@ frame_stride = 16
 setup = { pos = [-23760, 0, -17760], angle = 3827, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 1:21"]
 record = "--rush 328 --warp 10F:-23760:0:-17760:3827:2"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_10f_leon_a_picture_03"
@@ -2635,6 +3229,9 @@ frame_stride = 16
 setup = { pos = [-15480, 0, -19080], angle = 2268, health = 200, rnd = 6114, camera = 3 }
 requires = ["room == 1:21"]
 record = "--rush 328 --warp 10F:-15480:0:-19080:2268:3"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_110_leon_a_picture_00"
@@ -2643,9 +3240,12 @@ entry = "camera 0, which no zone leads to"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-2040, -7200, -3480], angle = 2271, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-2040, -7200, -3480], angle = 2271, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 8675, 4355], [1, -2040, -3480], [2, 2115, 2115]], enemy_speed = [[0, -11264, -3598, 1], [1, 838, 30720, 3429], [2, 3172, 3172, 2147]] }
 requires = ["room == 1:22"]
 record = "--rush 328 --warp 110:-2040:-7200:-3480:2271:0"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_110_leon_a_picture_01"
@@ -2654,9 +3254,12 @@ entry = "camera 1"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-2160, -7200, -20640], angle = 2601, health = 200, rnd = 6114, camera = 1 }
+setup = { pos = [-2160, -7200, -20640], angle = 2601, health = 200, rnd = 6114, camera = 1, enemy_dest = [[0, 8675, 4355], [1, -2160, -20640], [2, 2115, 2115]], enemy_speed = [[0, -11264, -3598, 1], [1, 838, 30720, 3429], [2, 3172, 3172, 2147]] }
 requires = ["room == 1:22"]
 record = "--rush 328 --warp 110:-2160:-7200:-20640:2601:1"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_110_leon_a_picture_02"
@@ -2665,9 +3268,12 @@ entry = "camera 2"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-3720, -7200, -8520], angle = 2612, health = 200, rnd = 6114, camera = 2 }
+setup = { pos = [-3720, -7200, -8520], angle = 2612, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, 8675, 4355], [1, -3720, -8520], [2, 2115, 2115]], enemy_speed = [[0, -11264, -3598, 1], [1, 838, 30720, 3429], [2, 3172, 3172, 2147]] }
 requires = ["room == 1:22"]
 record = "--rush 328 --warp 110:-3720:-7200:-8520:2612:2"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_110_leon_a_picture_03"
@@ -2676,9 +3282,12 @@ entry = "camera 3"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-2520, -7200, -5880], angle = 1534, health = 200, rnd = 6114, camera = 3 }
+setup = { pos = [-2520, -7200, -5880], angle = 1534, health = 200, rnd = 6114, camera = 3, enemy_dest = [[0, 8675, 4355], [1, -2520, -5880], [2, 2115, 2115]], enemy_speed = [[0, -11264, -3598, 1], [1, 838, 30720, 3429], [2, 3172, 3172, 2147]] }
 requires = ["room == 1:22"]
 record = "--rush 328 --warp 110:-2520:-7200:-5880:1534:3"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_110_leon_a_picture_04"
@@ -2687,9 +3296,12 @@ entry = "camera 4"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-2520, -7200, 9960], angle = 1587, health = 200, rnd = 6114, camera = 4 }
+setup = { pos = [-2520, -7200, 9960], angle = 1587, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, 8675, 4355], [1, 21108, 30720], [2, -2520, 9960]], enemy_speed = [[0, -11264, -3598, 1], [1, 838, 30720, 3429], [2, 3172, 3172, 2147]] }
 requires = ["room == 1:22"]
 record = "--rush 328 --warp 110:-2520:-7200:9960:1587:4"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_110_leon_a_picture_05"
@@ -2698,9 +3310,12 @@ entry = "camera 5"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-18240, -7200, 10320], angle = 1130, health = 200, rnd = 6114, camera = 5 }
+setup = { pos = [-18240, -7200, 10320], angle = 1130, health = 200, rnd = 6114, camera = 5, enemy_dest = [[0, 8675, 4355], [1, 21108, 30720], [2, -18240, 10320]], enemy_speed = [[0, -11264, -3598, 1], [1, 838, 30720, 3429], [2, 3172, 3172, 2147]] }
 requires = ["room == 1:22"]
 record = "--rush 328 --warp 110:-18240:-7200:10320:1130:5"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_110_leon_a_picture_06"
@@ -2709,9 +3324,12 @@ entry = "camera 6"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-25080, -7200, 6840], angle = 1094, health = 200, rnd = 6114, camera = 6 }
+setup = { pos = [-25080, -7200, 6840], angle = 1094, health = 200, rnd = 6114, camera = 6, enemy_dest = [[0, -25080, 6840], [1, 21108, 30720], [2, 2115, 2115]], enemy_speed = [[0, -11264, -3598, 1], [1, 838, 30720, 3429], [2, 3172, 3172, 2147]] }
 requires = ["room == 1:22"]
 record = "--rush 328 --warp 110:-25080:-7200:6840:1094:6"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_110_leon_a_picture_07"
@@ -2720,9 +3338,12 @@ entry = "camera 7"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-25320, -7200, 600], angle = 1087, health = 200, rnd = 6114, camera = 7 }
+setup = { pos = [-25320, -7200, 600], angle = 1087, health = 200, rnd = 6114, camera = 7, enemy_dest = [[0, -25320, 600], [1, 21108, 30720], [2, 2115, 2115]], enemy_speed = [[0, -11264, -3598, 1], [1, 838, 30720, 3429], [2, 3172, 3172, 2147]] }
 requires = ["room == 1:22"]
 record = "--rush 328 --warp 110:-25320:-7200:600:1087:7"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_110_leon_a_picture_08"
@@ -2731,9 +3352,12 @@ entry = "camera 8"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-25080, -7200, -5160], angle = 597, health = 200, rnd = 6114, camera = 8 }
+setup = { pos = [-25080, -7200, -5160], angle = 597, health = 200, rnd = 6114, camera = 8, enemy_dest = [[0, -25080, -5160], [1, 21108, 30720], [2, 2115, 2115]], enemy_speed = [[0, -11264, -3598, 1], [1, 838, 30720, 3429], [2, 3172, 3172, 2147]] }
 requires = ["room == 1:22"]
 record = "--rush 328 --warp 110:-25080:-7200:-5160:597:8"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_110_leon_a_picture_09"
@@ -2742,9 +3366,12 @@ entry = "camera 9"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-25320, -7200, -14760], angle = 2982, health = 200, rnd = 6114, camera = 9 }
+setup = { pos = [-25320, -7200, -14760], angle = 2982, health = 200, rnd = 6114, camera = 9, enemy_dest = [[0, -25320, -14760], [1, 21108, 30720], [2, 2115, 2115]], enemy_speed = [[0, -11264, -3598, 1], [1, 838, 30720, 3429], [2, 3172, 3172, 2147]] }
 requires = ["room == 1:22"]
 record = "--rush 328 --warp 110:-25320:-7200:-14760:2982:9"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_110_leon_a_picture_10"
@@ -2753,9 +3380,12 @@ entry = "camera 10"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-24840, -7200, -25080], angle = 2907, health = 200, rnd = 6114, camera = 10 }
+setup = { pos = [-24840, -7200, -25080], angle = 2907, health = 200, rnd = 6114, camera = 10, enemy_dest = [[0, -24840, -25080], [1, 21108, 30720], [2, 2115, 2115]], enemy_speed = [[0, -11264, -3598, 1], [1, 838, 30720, 3429], [2, 3172, 3172, 2147]] }
 requires = ["room == 1:22"]
 record = "--rush 328 --warp 110:-24840:-7200:-25080:2907:10"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_110_leon_a_picture_11"
@@ -2764,9 +3394,12 @@ entry = "camera 11, which no zone leads to, the body partly out of the picture"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-5760, -7200, 11760], angle = 1999, health = 200, rnd = 6114, camera = 11 }
+setup = { pos = [-5760, -7200, 11760], angle = 1999, health = 200, rnd = 6114, camera = 11, enemy_dest = [[0, 8675, 4355], [1, 21108, 30720], [2, -5760, 11760]], enemy_speed = [[0, -11264, -3598, 1], [1, 838, 30720, 3429], [2, 3172, 3172, 2147]] }
 requires = ["room == 1:22"]
 record = "--rush 328 --warp 110:-5760:-7200:11760:1999:11"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_110_leon_a_picture_12"
@@ -2775,9 +3408,12 @@ entry = "camera 12, which no zone leads to, outside its own quad"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-3720, -7200, -7080], angle = 2768, health = 200, rnd = 6114, camera = 12 }
+setup = { pos = [-3720, -7200, -7080], angle = 2768, health = 200, rnd = 6114, camera = 12, enemy_dest = [[0, 8675, 4355], [1, -3720, -7080], [2, 2115, 2115]], enemy_speed = [[0, -11264, -3598, 1], [1, 838, 30720, 3429], [2, 3172, 3172, 2147]] }
 requires = ["room == 1:22"]
 record = "--rush 328 --warp 110:-3720:-7200:-7080:2768:12"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_110_leon_a_picture_13"
@@ -2786,9 +3422,12 @@ entry = "camera 13"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-15600, -7200, 8640], angle = 1144, health = 200, rnd = 6114, camera = 13 }
+setup = { pos = [-15600, -7200, 8640], angle = 1144, health = 200, rnd = 6114, camera = 13, enemy_dest = [[0, 8675, 4355], [1, 21108, 30720], [2, 2115, 2115]], enemy_speed = [[0, -11264, -3598, 1], [1, 838, 30720, 3429], [2, 3172, 3172, 2147]] }
 requires = ["room == 1:22"]
 record = "--rush 328 --warp 110:-15600:-7200:8640:1144:13"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_110_leon_a_picture_14"
@@ -2797,9 +3436,12 @@ entry = "camera 14, which no zone leads to"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-10920, -7200, 10200], angle = 810, health = 200, rnd = 6114, camera = 14 }
+setup = { pos = [-10920, -7200, 10200], angle = 810, health = 200, rnd = 6114, camera = 14, enemy_dest = [[0, 8675, 4355], [1, 21108, 30720], [2, -10920, 10200]], enemy_speed = [[0, -11264, -3598, 1], [1, 838, 30720, 3429], [2, 3172, 3172, 2147]] }
 requires = ["room == 1:22"]
 record = "--rush 328 --warp 110:-10920:-7200:10200:810:14"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_111_claire_a_picture_00"
@@ -2813,6 +3455,9 @@ frame_stride = 16
 setup = { pos = [-21720, 0, -19080], angle = 872, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 1:23"]
 record = "--start claire --rush 328 --warp 111:-21720:0:-19080:872:0"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_111_claire_a_picture_01"
@@ -2826,6 +3471,9 @@ frame_stride = 16
 setup = { pos = [-21600, 0, -20880], angle = 3240, health = 200, rnd = 6114, camera = 1 }
 requires = ["room == 1:23"]
 record = "--start claire --rush 328 --warp 111:-21600:0:-20880:3240:1"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_111_claire_a_picture_02"
@@ -2839,6 +3487,9 @@ frame_stride = 16
 setup = { pos = [-21840, 0, -23520], angle = 3243, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 1:23"]
 record = "--start claire --rush 328 --warp 111:-21840:0:-23520:3243:2"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_111_claire_a_picture_03"
@@ -2852,6 +3503,9 @@ frame_stride = 16
 setup = { pos = [-21600, 0, -18480], angle = 793, health = 200, rnd = 6114, camera = 3 }
 requires = ["room == 1:23"]
 record = "--start claire --rush 328 --warp 111:-21600:0:-18480:793:3"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_111_claire_a_picture_04"
@@ -2878,6 +3532,9 @@ frame_stride = 16
 setup = { pos = [-23160, 0, -26040], angle = 3511, health = 200, rnd = 6114, camera = 5 }
 requires = ["room == 1:23"]
 record = "--start claire --rush 328 --warp 111:-23160:0:-26040:3511:5"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_111_claire_a_picture_06"
@@ -2891,6 +3548,9 @@ frame_stride = 16
 setup = { pos = [-26280, 0, -25560], angle = 152, health = 200, rnd = 6114, camera = 6 }
 requires = ["room == 1:23"]
 record = "--start claire --rush 328 --warp 111:-26280:0:-25560:152:6"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_111_claire_a_picture_08"
@@ -2917,6 +3577,9 @@ frame_stride = 16
 setup = { pos = [-26280, 0, -25560], angle = 563, health = 200, rnd = 6114, camera = 9 }
 requires = ["room == 1:23"]
 record = "--start claire --rush 328 --warp 111:-26280:0:-25560:563:9"
+expect = "match"
+frame_mean = 0.03
+reached = "yes"
 
 [[run]]
 name = "sweep_111_claire_a_picture_10"
@@ -2930,6 +3593,9 @@ frame_stride = 16
 setup = { pos = [-26280, 0, -25560], angle = 151, health = 200, rnd = 6114, camera = 10 }
 requires = ["room == 1:23"]
 record = "--start claire --rush 328 --warp 111:-26280:0:-25560:151:10"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_111_leon_a_picture_00"
@@ -2941,6 +3607,9 @@ frame_stride = 16
 setup = { pos = [-21720, 0, -19080], angle = 872, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 1:23"]
 record = "--rush 328 --warp 111:-21720:0:-19080:872:0"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_111_leon_a_picture_01"
@@ -2952,6 +3621,9 @@ frame_stride = 16
 setup = { pos = [-21600, 0, -20880], angle = 3240, health = 200, rnd = 6114, camera = 1 }
 requires = ["room == 1:23"]
 record = "--rush 328 --warp 111:-21600:0:-20880:3240:1"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_111_leon_a_picture_02"
@@ -2963,6 +3635,9 @@ frame_stride = 16
 setup = { pos = [-21840, 0, -23520], angle = 3243, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 1:23"]
 record = "--rush 328 --warp 111:-21840:0:-23520:3243:2"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_111_leon_a_picture_03"
@@ -2985,6 +3660,9 @@ frame_stride = 16
 setup = { pos = [-21840, 0, -23760], angle = 3286, health = 200, rnd = 6114, camera = 4 }
 requires = ["room == 1:23"]
 record = "--rush 328 --warp 111:-21840:0:-23760:3286:4"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_111_leon_a_picture_05"
@@ -2996,6 +3674,9 @@ frame_stride = 16
 setup = { pos = [-23280, 0, -25920], angle = 3537, health = 200, rnd = 6114, camera = 5 }
 requires = ["room == 1:23"]
 record = "--rush 328 --warp 111:-23280:0:-25920:3537:5"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_111_leon_a_picture_06"
@@ -3007,6 +3688,9 @@ frame_stride = 16
 setup = { pos = [-26160, 0, -25440], angle = 173, health = 200, rnd = 6114, camera = 6 }
 requires = ["room == 1:23"]
 record = "--rush 328 --warp 111:-26160:0:-25440:173:6"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_111_leon_a_picture_08"
@@ -3018,6 +3702,9 @@ frame_stride = 16
 setup = { pos = [-26280, 0, -25080], angle = 306, health = 200, rnd = 6114, camera = 8 }
 requires = ["room == 1:23"]
 record = "--rush 328 --warp 111:-26280:0:-25080:306:8"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_111_leon_a_picture_09"
@@ -3029,6 +3716,9 @@ frame_stride = 16
 setup = { pos = [-26280, 0, -25560], angle = 563, health = 200, rnd = 6114, camera = 9 }
 requires = ["room == 1:23"]
 record = "--rush 328 --warp 111:-26280:0:-25560:563:9"
+expect = "match"
+frame_mean = 0.03
+reached = "yes"
 
 [[run]]
 name = "sweep_111_leon_a_picture_10"
@@ -3040,6 +3730,9 @@ frame_stride = 16
 setup = { pos = [-26160, 0, -25440], angle = 167, health = 200, rnd = 6114, camera = 10 }
 requires = ["room == 1:23"]
 record = "--rush 328 --warp 111:-26160:0:-25440:167:10"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_112_claire_a_picture_00"
@@ -3053,6 +3746,9 @@ frame_stride = 16
 setup = { pos = [-12720, 0, -18960], angle = 2151, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 1:24"]
 record = "--start claire --rush 328 --warp 112:-12720:0:-18960:2151:0"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_112_claire_a_picture_01"
@@ -3066,6 +3762,9 @@ frame_stride = 16
 setup = { pos = [-12840, 0, -19560], angle = 3898, health = 200, rnd = 6114, camera = 1 }
 requires = ["room == 1:24"]
 record = "--start claire --rush 328 --warp 112:-12840:0:-19560:3898:1"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_112_claire_a_picture_02"
@@ -3079,6 +3778,9 @@ frame_stride = 16
 setup = { pos = [-9480, 0, -16200], angle = 1173, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 1:24"]
 record = "--start claire --rush 328 --warp 112:-9480:0:-16200:1173:2"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_112_claire_a_picture_03"
@@ -3092,6 +3794,9 @@ frame_stride = 16
 setup = { pos = [-14520, 0, -16200], angle = 853, health = 200, rnd = 6114, camera = 3 }
 requires = ["room == 1:24"]
 record = "--start claire --rush 328 --warp 112:-14520:0:-16200:853:3"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_112_claire_a_picture_04"
@@ -3105,6 +3810,9 @@ frame_stride = 16
 setup = { pos = [-22920, 0, -21000], angle = 3905, health = 200, rnd = 6114, camera = 4 }
 requires = ["room == 1:24"]
 record = "--start claire --rush 328 --warp 112:-22920:0:-21000:3905:4"
+expect = "match"
+frame_mean = 0.04
+reached = "yes"
 
 [[run]]
 name = "sweep_112_claire_a_picture_05"
@@ -3118,6 +3826,9 @@ frame_stride = 16
 setup = { pos = [-16560, 0, -13440], angle = 509, health = 200, rnd = 6114, camera = 5 }
 requires = ["room == 1:24"]
 record = "--start claire --rush 328 --warp 112:-16560:0:-13440:509:5"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_112_claire_a_picture_06"
@@ -3131,6 +3842,9 @@ frame_stride = 16
 setup = { pos = [-15120, 0, -25920], angle = 2844, health = 200, rnd = 6114, camera = 6 }
 requires = ["room == 1:24"]
 record = "--start claire --rush 328 --warp 112:-15120:0:-25920:2844:6"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_112_claire_a_picture_07"
@@ -3157,6 +3871,9 @@ frame_stride = 16
 setup = { pos = [-13320, -5400, -13320], angle = 1738, health = 200, rnd = 6114, camera = 8 }
 requires = ["room == 1:24"]
 record = "--start claire --rush 328 --warp 112:-13320:-5400:-13320:1738:8"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_112_claire_a_picture_09"
@@ -3170,6 +3887,9 @@ frame_stride = 16
 setup = { pos = [-16920, -5400, -13320], angle = 960, health = 200, rnd = 6114, camera = 9 }
 requires = ["room == 1:24"]
 record = "--start claire --rush 328 --warp 112:-16920:-5400:-13320:960:9"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_112_claire_a_picture_10"
@@ -3183,6 +3903,9 @@ frame_stride = 16
 setup = { pos = [-21240, -5400, -13080], angle = 475, health = 200, rnd = 6114, camera = 10 }
 requires = ["room == 1:24"]
 record = "--start claire --rush 328 --warp 112:-21240:-5400:-13080:475:10"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_112_claire_a_picture_11"
@@ -3196,6 +3919,9 @@ frame_stride = 16
 setup = { pos = [-23280, 0, -14160], angle = 105, health = 200, rnd = 6114, camera = 11 }
 requires = ["room == 1:24"]
 record = "--start claire --rush 328 --warp 112:-23280:0:-14160:105:11"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_112_claire_a_picture_12"
@@ -3209,6 +3935,9 @@ frame_stride = 16
 setup = { pos = [-22200, 0, -13080], angle = 1808, health = 200, rnd = 6114, camera = 12 }
 requires = ["room == 1:24"]
 record = "--start claire --rush 328 --warp 112:-22200:0:-13080:1808:12"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_112_claire_a_picture_13"
@@ -3235,6 +3964,9 @@ frame_stride = 16
 setup = { pos = [-26040, 0, -15480], angle = 3857, health = 200, rnd = 6114, camera = 14 }
 requires = ["room == 1:24"]
 record = "--start claire --rush 328 --warp 112:-26040:0:-15480:3857:14"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_112_claire_a_picture_15"
@@ -3248,6 +3980,9 @@ frame_stride = 16
 setup = { pos = [-14160, 0, -12480], angle = 2602, health = 200, rnd = 6114, camera = 15 }
 requires = ["room == 1:24"]
 record = "--start claire --rush 328 --warp 112:-14160:0:-12480:2602:15"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_112_leon_a_picture_00"
@@ -3259,6 +3994,9 @@ frame_stride = 16
 setup = { pos = [-12720, 0, -18960], angle = 2151, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 1:24"]
 record = "--rush 328 --warp 112:-12720:0:-18960:2151:0"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_112_leon_a_picture_01"
@@ -3281,6 +4019,9 @@ frame_stride = 16
 setup = { pos = [-9480, 0, -16200], angle = 1173, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 1:24"]
 record = "--rush 328 --warp 112:-9480:0:-16200:1173:2"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_112_leon_a_picture_03"
@@ -3292,6 +4033,9 @@ frame_stride = 16
 setup = { pos = [-14520, 0, -16200], angle = 853, health = 200, rnd = 6114, camera = 3 }
 requires = ["room == 1:24"]
 record = "--rush 328 --warp 112:-14520:0:-16200:853:3"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_112_leon_a_picture_04"
@@ -3314,6 +4058,9 @@ frame_stride = 16
 setup = { pos = [-16440, 0, -13320], angle = 531, health = 200, rnd = 6114, camera = 5 }
 requires = ["room == 1:24"]
 record = "--rush 328 --warp 112:-16440:0:-13320:531:5"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_112_leon_a_picture_06"
@@ -3325,6 +4072,9 @@ frame_stride = 16
 setup = { pos = [-15360, 0, -25920], angle = 2906, health = 200, rnd = 6114, camera = 6 }
 requires = ["room == 1:24"]
 record = "--rush 328 --warp 112:-15360:0:-25920:2906:6"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_112_leon_a_picture_07"
@@ -3336,6 +4086,9 @@ frame_stride = 16
 setup = { pos = [-7680, -5400, -20880], angle = 2837, health = 200, rnd = 6114, camera = 7 }
 requires = ["room == 1:24"]
 record = "--rush 328 --warp 112:-7680:-5400:-20880:2837:7"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_112_leon_a_picture_08"
@@ -3347,6 +4100,9 @@ frame_stride = 16
 setup = { pos = [-13200, -5400, -13200], angle = 1733, health = 200, rnd = 6114, camera = 8 }
 requires = ["room == 1:24"]
 record = "--rush 328 --warp 112:-13200:-5400:-13200:1733:8"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_112_leon_a_picture_09"
@@ -3358,6 +4114,9 @@ frame_stride = 16
 setup = { pos = [-17040, -5400, -13200], angle = 953, health = 200, rnd = 6114, camera = 9 }
 requires = ["room == 1:24"]
 record = "--rush 328 --warp 112:-17040:-5400:-13200:953:9"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_112_leon_a_picture_10"
@@ -3369,6 +4128,9 @@ frame_stride = 16
 setup = { pos = [-21240, -5400, -13080], angle = 475, health = 200, rnd = 6114, camera = 10 }
 requires = ["room == 1:24"]
 record = "--rush 328 --warp 112:-21240:-5400:-13080:475:10"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_112_leon_a_picture_11"
@@ -3380,6 +4142,9 @@ frame_stride = 16
 setup = { pos = [-23280, 0, -14160], angle = 105, health = 200, rnd = 6114, camera = 11 }
 requires = ["room == 1:24"]
 record = "--rush 328 --warp 112:-23280:0:-14160:105:11"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_112_leon_a_picture_12"
@@ -3402,6 +4167,9 @@ frame_stride = 16
 setup = { pos = [-20280, 0, -11880], angle = 1867, health = 200, rnd = 6114, camera = 13 }
 requires = ["room == 1:24"]
 record = "--rush 328 --warp 112:-20280:0:-11880:1867:13"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_112_leon_a_picture_14"
@@ -3413,6 +4181,9 @@ frame_stride = 16
 setup = { pos = [-25920, 0, -15360], angle = 3874, health = 200, rnd = 6114, camera = 14 }
 requires = ["room == 1:24"]
 record = "--rush 328 --warp 112:-25920:0:-15360:3874:14"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_112_leon_a_picture_15"
@@ -3437,6 +4208,9 @@ frame_stride = 16
 setup = { pos = [-23280, 0, -21600], angle = 3246, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 1:25"]
 record = "--start claire --rush 328 --warp 113:-23280:0:-21600:3246:0"
+expect = "match"
+frame_mean = 1.81
+reached = "yes"
 
 [[run]]
 name = "sweep_113_claire_a_picture_01"
@@ -3450,6 +4224,9 @@ frame_stride = 16
 setup = { pos = [-23640, 0, -21240], angle = 904, health = 200, rnd = 6114, camera = 1 }
 requires = ["room == 1:25"]
 record = "--start claire --rush 328 --warp 113:-23640:0:-21240:904:1"
+expect = "match"
+frame_mean = 1.81
+reached = "camera 0"
 
 [[run]]
 name = "sweep_113_claire_a_picture_02"
@@ -3463,6 +4240,9 @@ frame_stride = 16
 setup = { pos = [-19320, 0, -17880], angle = 1933, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 1:25"]
 record = "--start claire --rush 328 --warp 113:-19320:0:-17880:1933:2"
+expect = "match"
+frame_mean = 1.56
+reached = "yes"
 
 [[run]]
 name = "sweep_113_claire_a_picture_03"
@@ -3489,6 +4269,9 @@ frame_stride = 16
 setup = { pos = [-25680, 0, -12240], angle = 910, health = 200, rnd = 6114, camera = 4 }
 requires = ["room == 1:25"]
 record = "--start claire --rush 328 --warp 113:-25680:0:-12240:910:4"
+expect = "match"
+frame_mean = 0.55
+reached = "yes"
 
 [[run]]
 name = "sweep_113_claire_a_picture_05"
@@ -3502,6 +4285,9 @@ frame_stride = 16
 setup = { pos = [-26160, 0, -1680], angle = 860, health = 200, rnd = 6114, camera = 5 }
 requires = ["room == 1:25"]
 record = "--start claire --rush 328 --warp 113:-26160:0:-1680:860:5"
+expect = "match"
+frame_mean = 0.52
+reached = "yes"
 
 [[run]]
 name = "sweep_113_claire_a_picture_06"
@@ -3515,6 +4301,9 @@ frame_stride = 16
 setup = { pos = [-14640, 0, -18000], angle = 1304, health = 200, rnd = 6114, camera = 6 }
 requires = ["room == 1:25"]
 record = "--start claire --rush 328 --warp 113:-14640:0:-18000:1304:6"
+expect = "match"
+frame_mean = 1.05
+reached = "yes"
 
 [[run]]
 name = "sweep_113_claire_a_picture_07"
@@ -3528,6 +4317,9 @@ frame_stride = 16
 setup = { pos = [-26160, 0, -18240], angle = 241, health = 200, rnd = 6114, camera = 7 }
 requires = ["room == 1:25"]
 record = "--start claire --rush 328 --warp 113:-26160:0:-18240:241:7"
+expect = "match"
+frame_mean = 1.7
+reached = "yes"
 
 [[run]]
 name = "sweep_113_leon_a_picture_00"
@@ -3536,9 +4328,12 @@ entry = "camera 0"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-24000, 0, -24000], angle = 3252, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-24000, 0, -24000], angle = 3252, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, -24000, -24000], [1, -5586, 128], [2, 1, 1], [3, 9547, 9548], [4, 5319, 5319]], enemy_speed = [[0, -242, -799, -287], [1, -22461, 0, -19391], [2, 10572, 10572, 10572], [3, 1, 1, 1], [4, 4229, 4229, 4229]] }
 requires = ["room == 1:25"]
 record = "--rush 328 --warp 113:-24000:0:-24000:3252:0"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_113_leon_a_picture_01"
@@ -3547,9 +4342,12 @@ entry = "camera 1"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-25200, 0, -15120], angle = 879, health = 200, rnd = 6114, camera = 1 }
+setup = { pos = [-25200, 0, -15120], angle = 879, health = 200, rnd = 6114, camera = 1, enemy_dest = [[0, 4109, 12482], [1, -5586, 128], [2, 1, 1], [3, 9547, 9548], [4, 5319, 5319]], enemy_speed = [[0, -242, -799, -287], [1, -22461, 0, -19391], [2, 10572, 10572, 10572], [3, 1, 1, 1], [4, 4229, 4229, 4229]] }
 requires = ["room == 1:25"]
 record = "--rush 328 --warp 113:-25200:0:-15120:879:1"
+expect = "match"
+frame_mean = 0.05
+reached = "yes"
 
 [[run]]
 name = "sweep_113_leon_a_picture_02"
@@ -3558,9 +4356,12 @@ entry = "camera 2"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-16680, 0, -17400], angle = 1932, health = 200, rnd = 6114, camera = 2 }
+setup = { pos = [-16680, 0, -17400], angle = 1932, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, 4109, 12482], [1, -5586, 128], [2, 1, 1], [3, 9547, 9548], [4, 5319, 5319]], enemy_speed = [[0, -242, -799, -287], [1, -22461, 0, -19391], [2, 10572, 10572, 10572], [3, 1, 1, 1], [4, 4229, 4229, 4229]] }
 requires = ["room == 1:25"]
 record = "--rush 328 --warp 113:-16680:0:-17400:1932:2"
+expect = "match"
+frame_mean = 0.03
+reached = "yes"
 
 [[run]]
 name = "sweep_113_leon_a_picture_03"
@@ -3569,9 +4370,12 @@ entry = "camera 3"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-14040, 0, -17400], angle = 1818, health = 200, rnd = 6114, camera = 3 }
+setup = { pos = [-14040, 0, -17400], angle = 1818, health = 200, rnd = 6114, camera = 3, enemy_dest = [[0, 4109, 12482], [1, -5586, 128], [2, 1, 1], [3, 9547, 9548], [4, 5319, 5319]], enemy_speed = [[0, -242, -799, -287], [1, -22461, 0, -19391], [2, 10572, 10572, 10572], [3, 1, 1, 1], [4, 4229, 4229, 4229]] }
 requires = ["room == 1:25"]
 record = "--rush 328 --warp 113:-14040:0:-17400:1818:3"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_113_leon_a_picture_04"
@@ -3580,9 +4384,12 @@ entry = "camera 4"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-25680, 0, -12240], angle = 910, health = 200, rnd = 6114, camera = 4 }
+setup = { pos = [-25680, 0, -12240], angle = 910, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, 4109, 12482], [1, -5586, 128], [2, 1, 1], [3, 9547, 9548], [4, 5319, 5319]], enemy_speed = [[0, -242, -799, -287], [1, -22461, 0, -19391], [2, 10572, 10572, 10572], [3, 1, 1, 1], [4, 4229, 4229, 4229]] }
 requires = ["room == 1:25"]
 record = "--rush 328 --warp 113:-25680:0:-12240:910:4"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_113_leon_a_picture_05"
@@ -3591,9 +4398,12 @@ entry = "camera 5"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-26040, 0, -2040], angle = 864, health = 200, rnd = 6114, camera = 5 }
+setup = { pos = [-26040, 0, -2040], angle = 864, health = 200, rnd = 6114, camera = 5, enemy_dest = [[0, 4109, 12482], [1, -5586, 128], [2, 1, 1], [3, 9547, 9548], [4, 5319, 5319]], enemy_speed = [[0, -242, -799, -287], [1, -22461, 0, -19391], [2, 10572, 10572, 10572], [3, 1, 1, 1], [4, 4229, 4229, 4229]] }
 requires = ["room == 1:25"]
 record = "--rush 328 --warp 113:-26040:0:-2040:864:5"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_113_leon_a_picture_06"
@@ -3602,9 +4412,12 @@ entry = "camera 6, which no zone leads to, the body partly out of the picture"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-14040, 0, -17640], angle = 1410, health = 200, rnd = 6114, camera = 6 }
+setup = { pos = [-14040, 0, -17640], angle = 1410, health = 200, rnd = 6114, camera = 6, enemy_dest = [[0, 4109, 12482], [1, -5586, 128], [2, 1, 1], [3, 9547, 9548], [4, 5319, 5319]], enemy_speed = [[0, -242, -799, -287], [1, -22461, 0, -19391], [2, 10572, 10572, 10572], [3, 1, 1, 1], [4, 4229, 4229, 4229]] }
 requires = ["room == 1:25"]
 record = "--rush 328 --warp 113:-14040:0:-17640:1410:6"
+expect = "match"
+frame_mean = 0.04
+reached = "yes"
 
 [[run]]
 name = "sweep_113_leon_a_picture_07"
@@ -3629,6 +4442,9 @@ frame_stride = 16
 setup = { pos = [-15360, 0, -24960], angle = 1878, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 1:32"]
 record = "--start claire --rush 328 --warp 114:-15360:0:-24960:1878:0"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_114_claire_a_picture_01"
@@ -3642,6 +4458,9 @@ frame_stride = 16
 setup = { pos = [-19560, 0, -25080], angle = 1870, health = 200, rnd = 6114, camera = 1 }
 requires = ["room == 1:32"]
 record = "--start claire --rush 328 --warp 114:-19560:0:-25080:1870:1"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_114_claire_a_picture_02"
@@ -3655,6 +4474,9 @@ frame_stride = 16
 setup = { pos = [-19080, 0, -25320], angle = 163, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 1:32"]
 record = "--start claire --rush 328 --warp 114:-19080:0:-25320:163:2"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_114_claire_a_picture_03"
@@ -3668,6 +4490,9 @@ frame_stride = 16
 setup = { pos = [-26400, 0, -18000], angle = 2895, health = 200, rnd = 6114, camera = 3 }
 requires = ["room == 1:32"]
 record = "--start claire --rush 328 --warp 114:-26400:0:-18000:2895:3"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_114_claire_a_picture_04"
@@ -3681,6 +4506,9 @@ frame_stride = 16
 setup = { pos = [-26880, 0, -17760], angle = 1163, health = 200, rnd = 6114, camera = 4 }
 requires = ["room == 1:32"]
 record = "--start claire --rush 328 --warp 114:-26880:0:-17760:1163:4"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_114_claire_a_picture_05"
@@ -3694,6 +4522,9 @@ frame_stride = 16
 setup = { pos = [-26520, 0, -8280], angle = 1188, health = 200, rnd = 6114, camera = 5 }
 requires = ["room == 1:32"]
 record = "--start claire --rush 328 --warp 114:-26520:0:-8280:1188:5"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_114_claire_a_picture_06"
@@ -3715,9 +4546,12 @@ entry = "camera 0"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-15360, 0, -24960], angle = 1878, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-15360, 0, -24960], angle = 1878, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 8675, 4355], [1, 21108, 30720], [2, -15360, -24960]], enemy_speed = [[0, -11264, -3598, 1], [1, 838, 30720, 3429], [2, 0, 37, 0]] }
 requires = ["room == 1:32"]
 record = "--rush 328 --warp 114:-15360:0:-24960:1878:0"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_114_leon_a_picture_01"
@@ -3726,9 +4560,12 @@ entry = "camera 1"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-19560, 0, -25080], angle = 1870, health = 200, rnd = 6114, camera = 1 }
+setup = { pos = [-19560, 0, -25080], angle = 1870, health = 200, rnd = 6114, camera = 1, enemy_dest = [[0, 8675, 4355], [1, 21108, 30720], [2, -19560, -25080]], enemy_speed = [[0, -11264, -3598, 1], [1, 838, 30720, 3429], [2, 0, 37, 0]] }
 requires = ["room == 1:32"]
 record = "--rush 328 --warp 114:-19560:0:-25080:1870:1"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_114_leon_a_picture_02"
@@ -3748,9 +4585,12 @@ entry = "camera 3"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-26400, 0, -18000], angle = 2895, health = 200, rnd = 6114, camera = 3 }
+setup = { pos = [-26400, 0, -18000], angle = 2895, health = 200, rnd = 6114, camera = 3, enemy_dest = [[0, -26400, -18000], [1, -26400, -18000], [2, 0, 0]], enemy_speed = [[0, -11264, -3598, 1], [1, 838, 30720, 3429], [2, 0, 37, 0]] }
 requires = ["room == 1:32"]
 record = "--rush 328 --warp 114:-26400:0:-18000:2895:3"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_114_leon_a_picture_04"
@@ -3759,9 +4599,12 @@ entry = "camera 4"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-26880, 0, -17760], angle = 1163, health = 200, rnd = 6114, camera = 4 }
+setup = { pos = [-26880, 0, -17760], angle = 1163, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, -26880, -17760], [1, -26880, -17760], [2, 0, 0]], enemy_speed = [[0, -11264, -3598, 1], [1, 838, 30720, 3429], [2, 0, 37, 0]] }
 requires = ["room == 1:32"]
 record = "--rush 328 --warp 114:-26880:0:-17760:1163:4"
+expect = "match"
+frame_mean = 0.03
+reached = "yes"
 
 [[run]]
 name = "sweep_114_leon_a_picture_05"
@@ -3770,9 +4613,12 @@ entry = "camera 5"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-26520, 0, -8280], angle = 1188, health = 200, rnd = 6114, camera = 5 }
+setup = { pos = [-26520, 0, -8280], angle = 1188, health = 200, rnd = 6114, camera = 5, enemy_dest = [[0, -26520, -8280], [1, -26520, -8280], [2, 0, 0]], enemy_speed = [[0, -11264, -3598, 1], [1, 838, 30720, 3429], [2, 0, 37, 0]] }
 requires = ["room == 1:32"]
 record = "--rush 328 --warp 114:-26520:0:-8280:1188:5"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_114_leon_a_picture_06"
@@ -3781,9 +4627,12 @@ entry = "camera 6, which no zone leads to, the body partly out of the picture"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-24240, 0, -24480], angle = 1125, health = 200, rnd = 6114, camera = 6 }
+setup = { pos = [-24240, 0, -24480], angle = 1125, health = 200, rnd = 6114, camera = 6, enemy_dest = [[0, 8675, 4355], [1, 21108, 30720], [2, -24240, -24480]], enemy_speed = [[0, -11264, -3598, 1], [1, 838, 30720, 3429], [2, 0, 37, 0]] }
 requires = ["room == 1:32"]
 record = "--rush 328 --warp 114:-24240:0:-24480:1125:6"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_115_claire_a_picture_00"
@@ -3797,6 +4646,9 @@ frame_stride = 16
 setup = { pos = [-20520, 0, -12840], angle = 1682, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 1:33"]
 record = "--start claire --rush 328 --warp 115:-20520:0:-12840:1682:0"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_115_claire_a_picture_01"
@@ -3810,6 +4662,9 @@ frame_stride = 16
 setup = { pos = [-23520, 0, -15600], angle = 1230, health = 200, rnd = 6114, camera = 1 }
 requires = ["room == 1:33"]
 record = "--start claire --rush 328 --warp 115:-23520:0:-15600:1230:1"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_115_claire_a_picture_02"
@@ -3823,6 +4678,9 @@ frame_stride = 16
 setup = { pos = [-24360, 0, -15720], angle = 2918, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 1:33"]
 record = "--start claire --rush 328 --warp 115:-24360:0:-15720:2918:2"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_115_claire_a_picture_03"
@@ -3836,6 +4694,9 @@ frame_stride = 16
 setup = { pos = [-24120, 0, -22920], angle = 2938, health = 200, rnd = 6114, camera = 3 }
 requires = ["room == 1:33"]
 record = "--start claire --rush 328 --warp 115:-24120:0:-22920:2938:3"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_115_claire_a_picture_04"
@@ -3849,6 +4710,9 @@ frame_stride = 16
 setup = { pos = [-19800, 0, -24120], angle = 2194, health = 200, rnd = 6114, camera = 4 }
 requires = ["room == 1:33"]
 record = "--start claire --rush 328 --warp 115:-19800:0:-24120:2194:4"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_115_claire_a_picture_05"
@@ -3862,6 +4726,9 @@ frame_stride = 16
 setup = { pos = [-19560, 0, -18120], angle = 2307, health = 200, rnd = 6114, camera = 5 }
 requires = ["room == 1:33"]
 record = "--start claire --rush 328 --warp 115:-19560:0:-18120:2307:5"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_115_claire_a_picture_06"
@@ -3875,6 +4742,9 @@ frame_stride = 16
 setup = { pos = [-23280, 0, -21840], angle = 2888, health = 200, rnd = 6114, camera = 6 }
 requires = ["room == 1:33"]
 record = "--start claire --rush 328 --warp 115:-23280:0:-21840:2888:6"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_115_claire_a_picture_07"
@@ -3888,6 +4758,9 @@ frame_stride = 16
 setup = { pos = [-25920, 0, -17040], angle = 3135, health = 200, rnd = 6114, camera = 7 }
 requires = ["room == 1:33"]
 record = "--start claire --rush 328 --warp 115:-25920:0:-17040:3135:7"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_115_claire_a_picture_08"
@@ -3927,6 +4800,9 @@ frame_stride = 16
 setup = { pos = [-25680, 0, -23760], angle = 3467, health = 200, rnd = 6114, camera = 10 }
 requires = ["room == 1:33"]
 record = "--start claire --rush 328 --warp 115:-25680:0:-23760:3467:10"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_115_claire_a_picture_11"
@@ -3940,6 +4816,9 @@ frame_stride = 16
 setup = { pos = [-25680, 0, -23280], angle = 3732, health = 200, rnd = 6114, camera = 11 }
 requires = ["room == 1:33"]
 record = "--start claire --rush 328 --warp 115:-25680:0:-23280:3732:11"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_115_claire_a_picture_12"
@@ -3977,6 +4856,9 @@ frame_stride = 16
 setup = { pos = [-20400, 0, -12960], angle = 1705, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 1:33"]
 record = "--rush 328 --warp 115:-20400:0:-12960:1705:0"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_115_leon_a_picture_01"
@@ -3988,6 +4870,9 @@ frame_stride = 16
 setup = { pos = [-23520, 0, -15600], angle = 1230, health = 200, rnd = 6114, camera = 1 }
 requires = ["room == 1:33"]
 record = "--rush 328 --warp 115:-23520:0:-15600:1230:1"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_115_leon_a_picture_02"
@@ -3999,6 +4884,9 @@ frame_stride = 16
 setup = { pos = [-24360, 0, -15720], angle = 2918, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 1:33"]
 record = "--rush 328 --warp 115:-24360:0:-15720:2918:2"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_115_leon_a_picture_03"
@@ -4010,6 +4898,9 @@ frame_stride = 16
 setup = { pos = [-24120, 0, -22920], angle = 2938, health = 200, rnd = 6114, camera = 3 }
 requires = ["room == 1:33"]
 record = "--rush 328 --warp 115:-24120:0:-22920:2938:3"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_115_leon_a_picture_04"
@@ -4032,6 +4923,9 @@ frame_stride = 16
 setup = { pos = [-19200, 0, -18240], angle = 2303, health = 200, rnd = 6114, camera = 5 }
 requires = ["room == 1:33"]
 record = "--rush 328 --warp 115:-19200:0:-18240:2303:5"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_115_leon_a_picture_06"
@@ -4043,6 +4937,9 @@ frame_stride = 16
 setup = { pos = [-23280, 0, -21840], angle = 2888, health = 200, rnd = 6114, camera = 6 }
 requires = ["room == 1:33"]
 record = "--rush 328 --warp 115:-23280:0:-21840:2888:6"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_115_leon_a_picture_07"
@@ -4054,6 +4951,9 @@ frame_stride = 16
 setup = { pos = [-25920, 0, -17040], angle = 3135, health = 200, rnd = 6114, camera = 7 }
 requires = ["room == 1:33"]
 record = "--rush 328 --warp 115:-25920:0:-17040:3135:7"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_115_leon_a_picture_08"
@@ -4065,6 +4965,9 @@ frame_stride = 16
 setup = { pos = [-22440, 0, -21000], angle = 2993, health = 200, rnd = 6114, camera = 8 }
 requires = ["room == 1:33"]
 record = "--rush 328 --warp 115:-22440:0:-21000:2993:8"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_115_leon_a_picture_09"
@@ -4076,6 +4979,9 @@ frame_stride = 16
 setup = { pos = [-20280, 0, -13560], angle = 1160, health = 200, rnd = 6114, camera = 9 }
 requires = ["room == 1:33"]
 record = "--rush 328 --warp 115:-20280:0:-13560:1160:9"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_115_leon_a_picture_10"
@@ -4087,6 +4993,9 @@ frame_stride = 16
 setup = { pos = [-25560, 0, -23640], angle = 3460, health = 200, rnd = 6114, camera = 10 }
 requires = ["room == 1:33"]
 record = "--rush 328 --warp 115:-25560:0:-23640:3460:10"
+expect = "match"
+frame_mean = 0.03
+reached = "yes"
 
 [[run]]
 name = "sweep_115_leon_a_picture_11"
@@ -4109,6 +5018,9 @@ frame_stride = 16
 setup = { pos = [-19680, 0, -12960], angle = 1176, health = 200, rnd = 6114, camera = 12 }
 requires = ["room == 1:33"]
 record = "--rush 328 --warp 115:-19680:0:-12960:1176:12"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_115_leon_a_picture_13"
@@ -4120,6 +5032,9 @@ frame_stride = 16
 setup = { pos = [-23880, 0, -12120], angle = 1176, health = 200, rnd = 6114, camera = 13 }
 requires = ["room == 1:33"]
 record = "--rush 328 --warp 115:-23880:0:-12120:1176:13"
+expect = "match"
+frame_mean = 0.03
+reached = "yes"
 
 [[run]]
 name = "sweep_116_leon_a_picture_00"
@@ -4131,6 +5046,9 @@ frame_stride = 16
 setup = { pos = [-20280, 0, -23640], angle = 178, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 1:34"]
 record = "--rush 328 --warp 116:-20280:0:-23640:178:0"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_116_leon_a_picture_01"
@@ -4142,6 +5060,9 @@ frame_stride = 16
 setup = { pos = [-17880, 0, -23640], angle = 10, health = 200, rnd = 6114, camera = 1 }
 requires = ["room == 1:34"]
 record = "--rush 328 --warp 116:-17880:0:-23640:10:1"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_116_leon_a_picture_02"
@@ -4153,6 +5074,9 @@ frame_stride = 16
 setup = { pos = [-22320, -7200, -23280], angle = 186, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 1:34"]
 record = "--rush 328 --warp 116:-22320:-7200:-23280:186:2"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_117_claire_a_picture_00"
@@ -4163,9 +5087,12 @@ player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-24840, -14400, -10680], angle = 3725, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-24840, -14400, -10680], angle = 3725, health = 200, rnd = 6114, camera = 0, enemy_dest = [[1, -24840, -10680]], enemy_speed = [[1, -11264, -3598, 1]] }
 requires = ["room == 1:35"]
 record = "--start claire --rush 328 --warp 117:-24840:-14400:-10680:3725:0"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_117_claire_a_picture_01"
@@ -4176,9 +5103,12 @@ player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-25440, -14400, 1200], angle = 3852, health = 200, rnd = 6114, camera = 1 }
+setup = { pos = [-25440, -14400, 1200], angle = 3852, health = 200, rnd = 6114, camera = 1, enemy_dest = [[1, -25440, 1200]], enemy_speed = [[1, -11264, -3598, 1]] }
 requires = ["room == 1:35"]
 record = "--start claire --rush 328 --warp 117:-25440:-14400:1200:3852:1"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_117_claire_a_picture_02"
@@ -4189,9 +5119,12 @@ player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-25440, -14400, 4800], angle = 526, health = 200, rnd = 6114, camera = 2 }
+setup = { pos = [-25440, -14400, 4800], angle = 526, health = 200, rnd = 6114, camera = 2, enemy_dest = [[1, -25440, 4800]], enemy_speed = [[1, -11264, -3598, 1]] }
 requires = ["room == 1:35"]
 record = "--start claire --rush 328 --warp 117:-25440:-14400:4800:526:2"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_117_claire_a_picture_03"
@@ -4202,9 +5135,12 @@ player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-24840, -14400, -19800], angle = 3847, health = 200, rnd = 6114, camera = 3 }
+setup = { pos = [-24840, -14400, -19800], angle = 3847, health = 200, rnd = 6114, camera = 3, enemy_dest = [[1, -24840, -19800]], enemy_speed = [[1, -11264, -3598, 1]] }
 requires = ["room == 1:35"]
 record = "--start claire --rush 328 --warp 117:-24840:-14400:-19800:3847:3"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_117_claire_a_picture_04"
@@ -4215,9 +5151,12 @@ player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-26280, -14400, -1080], angle = 3790, health = 200, rnd = 6114, camera = 4 }
+setup = { pos = [-26280, -14400, -1080], angle = 3790, health = 200, rnd = 6114, camera = 4, enemy_dest = [[1, -26280, -1080]], enemy_speed = [[1, -11264, -3598, 1]] }
 requires = ["room == 1:35"]
 record = "--start claire --rush 328 --warp 117:-26280:-14400:-1080:3790:4"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_117_claire_a_picture_05"
@@ -4228,9 +5167,12 @@ player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-25320, -14400, -3720], angle = 3159, health = 200, rnd = 6114, camera = 5 }
+setup = { pos = [-25320, -14400, -3720], angle = 3159, health = 200, rnd = 6114, camera = 5, enemy_dest = [[1, -25320, -3720]], enemy_speed = [[1, -11264, -3598, 1]] }
 requires = ["room == 1:35"]
 record = "--start claire --rush 328 --warp 117:-25320:-14400:-3720:3159:5"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_117_claire_a_picture_06"
@@ -4241,9 +5183,12 @@ player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-25080, -14400, -600], angle = 3876, health = 200, rnd = 6114, camera = 6 }
+setup = { pos = [-25080, -14400, -600], angle = 3876, health = 200, rnd = 6114, camera = 6, enemy_dest = [[1, -25080, -600]], enemy_speed = [[1, -11264, -3598, 1]] }
 requires = ["room == 1:35"]
 record = "--start claire --rush 328 --warp 117:-25080:-14400:-600:3876:6"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_117_claire_a_picture_07"
@@ -4254,9 +5199,12 @@ player = 1
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-25200, -14400, 2880], angle = 548, health = 200, rnd = 6114, camera = 7 }
+setup = { pos = [-25200, -14400, 2880], angle = 548, health = 200, rnd = 6114, camera = 7, enemy_dest = [[1, -25200, 2880]], enemy_speed = [[1, -11264, -3598, 1]] }
 requires = ["room == 1:35"]
 record = "--start claire --rush 328 --warp 117:-25200:-14400:2880:548:7"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_117_leon_a_picture_00"
@@ -4268,6 +5216,9 @@ frame_stride = 16
 setup = { pos = [-24960, -14400, -10800], angle = 3724, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 1:35"]
 record = "--rush 328 --warp 117:-24960:-14400:-10800:3724:0"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_117_leon_a_picture_01"
@@ -4279,6 +5230,9 @@ frame_stride = 16
 setup = { pos = [-25440, -14400, 1200], angle = 3852, health = 200, rnd = 6114, camera = 1 }
 requires = ["room == 1:35"]
 record = "--rush 328 --warp 117:-25440:-14400:1200:3852:1"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_117_leon_a_picture_02"
@@ -4290,6 +5244,9 @@ frame_stride = 16
 setup = { pos = [-25440, -14400, 4800], angle = 526, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 1:35"]
 record = "--rush 328 --warp 117:-25440:-14400:4800:526:2"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_117_leon_a_picture_03"
@@ -4301,6 +5258,9 @@ frame_stride = 16
 setup = { pos = [-24960, -14400, -19680], angle = 3864, health = 200, rnd = 6114, camera = 3 }
 requires = ["room == 1:35"]
 record = "--rush 328 --warp 117:-24960:-14400:-19680:3864:3"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_117_leon_a_picture_04"
@@ -4312,6 +5272,9 @@ frame_stride = 16
 setup = { pos = [-26160, -14400, -960], angle = 3798, health = 200, rnd = 6114, camera = 4 }
 requires = ["room == 1:35"]
 record = "--rush 328 --warp 117:-26160:-14400:-960:3798:4"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_117_leon_a_picture_05"
@@ -4323,6 +5286,9 @@ frame_stride = 16
 setup = { pos = [-25320, -14400, -3720], angle = 3159, health = 200, rnd = 6114, camera = 5 }
 requires = ["room == 1:35"]
 record = "--rush 328 --warp 117:-25320:-14400:-3720:3159:5"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_117_leon_a_picture_06"
@@ -4334,6 +5300,9 @@ frame_stride = 16
 setup = { pos = [-25080, -14400, -600], angle = 3876, health = 200, rnd = 6114, camera = 6 }
 requires = ["room == 1:35"]
 record = "--rush 328 --warp 117:-25080:-14400:-600:3876:6"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_117_leon_a_picture_07"
@@ -4345,6 +5314,9 @@ frame_stride = 16
 setup = { pos = [-25200, -14400, 2880], angle = 548, health = 200, rnd = 6114, camera = 7 }
 requires = ["room == 1:35"]
 record = "--rush 328 --warp 117:-25200:-14400:2880:548:7"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_118_leon_a_picture_00"
@@ -4353,9 +5325,12 @@ entry = "camera 0"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-9360, 0, 240], angle = 1001, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-9360, 0, 240], angle = 1001, health = 200, rnd = 6114, camera = 0, enemy_dest = [[1, -3568, 19947], [2, -5586, 128], [3, 4229, 2115]], enemy_speed = [[1, -12013, -1557, 11559], [2, -22461, 0, -19391], [3, 1, 1, 1]] }
 requires = ["room == 1:36"]
 record = "--rush 328 --warp 118:-9360:0:240:1001:0"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_118_leon_a_picture_01"
@@ -4364,9 +5339,12 @@ entry = "camera 1"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-9840, 0, -3840], angle = 3154, health = 200, rnd = 6114, camera = 1 }
+setup = { pos = [-9840, 0, -3840], angle = 3154, health = 200, rnd = 6114, camera = 1, enemy_dest = [[1, -3568, 19947], [2, -5586, 128], [3, 4229, 2115]], enemy_speed = [[1, -12013, -1557, 11559], [2, -22461, 0, -19391], [3, 1, 1, 1]] }
 requires = ["room == 1:36"]
 record = "--rush 328 --warp 118:-9840:0:-3840:3154:1"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_118_leon_a_picture_02"
@@ -4375,9 +5353,12 @@ entry = "camera 2, which no zone leads to from here, outside its own quad"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-23640, 0, -25320], angle = 3566, health = 200, rnd = 6114, camera = 2 }
+setup = { pos = [-23640, 0, -25320], angle = 3566, health = 200, rnd = 6114, camera = 2, enemy_dest = [[1, -23640, -25320], [2, -23640, -25320], [3, -23640, -25320]], enemy_speed = [[1, -12013, -1557, 11559], [2, -22461, 0, -19391], [3, 1, 1, 1]] }
 requires = ["room == 1:36"]
 record = "--rush 328 --warp 118:-23640:0:-25320:3566:2"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_118_leon_a_picture_03"
@@ -4386,9 +5367,12 @@ entry = "camera 3, which no zone leads to from here, outside its own quad"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-25560, 0, -22200], angle = 3958, health = 200, rnd = 6114, camera = 3 }
+setup = { pos = [-25560, 0, -22200], angle = 3958, health = 200, rnd = 6114, camera = 3, enemy_dest = [[1, -25560, -22200], [2, -25560, -22200], [3, -25560, -22200]], enemy_speed = [[1, -12013, -1557, 11559], [2, -22461, 0, -19391], [3, 1, 1, 1]] }
 requires = ["room == 1:36"]
 record = "--rush 328 --warp 118:-25560:0:-22200:3958:3"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_118_leon_a_picture_04"
@@ -4397,9 +5381,12 @@ entry = "camera 4, which no zone leads to from here"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-23640, 0, -9720], angle = 652, health = 200, rnd = 6114, camera = 4 }
+setup = { pos = [-23640, 0, -9720], angle = 652, health = 200, rnd = 6114, camera = 4, enemy_dest = [[1, -23640, -9720], [2, -23640, -9720], [3, -23640, -9720]], enemy_speed = [[1, -12013, -1557, 11559], [2, -22461, 0, -19391], [3, 1, 1, 1]] }
 requires = ["room == 1:36"]
 record = "--rush 328 --warp 118:-23640:0:-9720:652:4"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_118_leon_a_picture_05"
@@ -4408,9 +5395,12 @@ entry = "camera 5"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-23640, 0, -16920], angle = 612, health = 200, rnd = 6114, camera = 5 }
+setup = { pos = [-23640, 0, -16920], angle = 612, health = 200, rnd = 6114, camera = 5, enemy_dest = [[1, -23640, -16920], [2, -23640, -16920], [3, -23640, -16920]], enemy_speed = [[1, -12013, -1557, 11559], [2, -22461, 0, -19391], [3, 1, 1, 1]] }
 requires = ["room == 1:36"]
 record = "--rush 328 --warp 118:-23640:0:-16920:612:5"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_118_leon_a_picture_06"
@@ -4419,9 +5409,12 @@ entry = "camera 6, which no zone leads to from here, outside its own quad"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-23640, 0, -12360], angle = 3384, health = 200, rnd = 6114, camera = 6 }
+setup = { pos = [-23640, 0, -12360], angle = 3384, health = 200, rnd = 6114, camera = 6, enemy_dest = [[1, -23640, -12360], [2, -23640, -12360], [3, -23640, -12360]], enemy_speed = [[1, -12013, -1557, 11559], [2, -22461, 0, -19391], [3, 1, 1, 1]] }
 requires = ["room == 1:36"]
 record = "--rush 328 --warp 118:-23640:0:-12360:3384:6"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_118_leon_a_picture_07"
@@ -4430,9 +5423,12 @@ entry = "camera 7, which no zone leads to from here"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-24000, 0, -7200], angle = 3996, health = 200, rnd = 6114, camera = 7 }
+setup = { pos = [-24000, 0, -7200], angle = 3996, health = 200, rnd = 6114, camera = 7, enemy_dest = [[1, -24000, -7200], [2, -24000, -7200], [3, -24000, -7200]], enemy_speed = [[1, -12013, -1557, 11559], [2, -22461, 0, -19391], [3, 1, 1, 1]] }
 requires = ["room == 1:36"]
 record = "--rush 328 --warp 118:-24000:0:-7200:3996:7"
+expect = "match"
+frame_mean = 0.0
+reached = "yes"
 
 [[run]]
 name = "sweep_118_leon_a_picture_08"
@@ -4441,9 +5437,12 @@ entry = "camera 8"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-25440, 0, -9600], angle = 1132, health = 200, rnd = 6114, camera = 8 }
+setup = { pos = [-25440, 0, -9600], angle = 1132, health = 200, rnd = 6114, camera = 8, enemy_dest = [[1, -25440, -9600], [2, -25440, -9600], [3, -25440, -9600]], enemy_speed = [[1, -12013, -1557, 11559], [2, -22461, 0, -19391], [3, 1, 1, 1]] }
 requires = ["room == 1:36"]
 record = "--rush 328 --warp 118:-25440:0:-9600:1132:8"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_118_leon_a_picture_09"
@@ -4452,9 +5451,12 @@ entry = "camera 9"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-25800, 0, -16680], angle = 1149, health = 200, rnd = 6114, camera = 9 }
+setup = { pos = [-25800, 0, -16680], angle = 1149, health = 200, rnd = 6114, camera = 9, enemy_dest = [[1, -25800, -16680], [2, -25800, -16680], [3, -25800, -16680]], enemy_speed = [[1, -12013, -1557, 11559], [2, -22461, 0, -19391], [3, 1, 1, 1]] }
 requires = ["room == 1:36"]
 record = "--rush 328 --warp 118:-25800:0:-16680:1149:9"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_118_leon_a_picture_10"
@@ -4463,9 +5465,12 @@ entry = "camera 10"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-24840, 0, -18840], angle = 2820, health = 200, rnd = 6114, camera = 10 }
+setup = { pos = [-24840, 0, -18840], angle = 2820, health = 200, rnd = 6114, camera = 10, enemy_dest = [[1, -24840, -18840], [2, -24840, -18840], [3, -24840, -18840]], enemy_speed = [[1, -12013, -1557, 11559], [2, -22461, 0, -19391], [3, 1, 1, 1]] }
 requires = ["room == 1:36"]
 record = "--rush 328 --warp 118:-24840:0:-18840:2820:10"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_118_leon_a_picture_11"
@@ -4474,9 +5479,12 @@ entry = "camera 11"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-9240, 0, 3000], angle = 1262, health = 200, rnd = 6114, camera = 11 }
+setup = { pos = [-9240, 0, 3000], angle = 1262, health = 200, rnd = 6114, camera = 11, enemy_dest = [[1, -3568, 19947], [2, -5586, 128], [3, 4229, 2115]], enemy_speed = [[1, -12013, -1557, 11559], [2, -22461, 0, -19391], [3, 1, 1, 1]] }
 requires = ["room == 1:36"]
 record = "--rush 328 --warp 118:-9240:0:3000:1262:11"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_119_leon_a_picture_00"
@@ -4485,9 +5493,12 @@ entry = "camera 0"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-5760, 0, -16560], angle = 537, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-5760, 0, -16560], angle = 537, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 194, 8270], [1, -5586, 128], [2, 4074, 252], [3, 4074, 252], [4, 4074, 252]], enemy_speed = [[0, 23537, 16837, -3344], [1, -22461, 0, -19391], [2, 4007, 391, 4075], [3, 464, 391, 4075], [4, 2904, 391, 4075]] }
 requires = ["room == 1:37"]
 record = "--rush 328 --warp 119:-5760:0:-16560:537:0"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_119_leon_a_picture_01"
@@ -4496,9 +5507,12 @@ entry = "camera 1"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [480, 0, -24240], angle = 624, health = 200, rnd = 6114, camera = 1 }
+setup = { pos = [480, 0, -24240], angle = 624, health = 200, rnd = 6114, camera = 1, enemy_dest = [[0, 194, 8270], [1, -5586, 128], [2, 4074, 252], [3, 4074, 252], [4, 4074, 252]], enemy_speed = [[0, 23537, 16837, -3344], [1, -22461, 0, -19391], [2, 4007, 391, 4075], [3, 464, 391, 4075], [4, 2904, 391, 4075]] }
 requires = ["room == 1:37"]
 record = "--rush 328 --warp 119:480:0:-24240:624:1"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_119_leon_a_picture_02"
@@ -4507,9 +5521,12 @@ entry = "camera 2"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [3600, 0, -24240], angle = 1462, health = 200, rnd = 6114, camera = 2 }
+setup = { pos = [3600, 0, -24240], angle = 1462, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, 194, 8270], [1, -5586, 128], [2, 4074, 252], [3, 4074, 252], [4, 4074, 252]], enemy_speed = [[0, 23537, 16837, -3344], [1, -22461, 0, -19391], [2, 4007, 391, 4075], [3, 464, 391, 4075], [4, 2904, 391, 4075]] }
 requires = ["room == 1:37"]
 record = "--rush 328 --warp 119:3600:0:-24240:1462:2"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_119_leon_a_picture_03"
@@ -4518,9 +5535,12 @@ entry = "camera 3"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [10920, 0, -22920], angle = 1737, health = 200, rnd = 6114, camera = 3 }
+setup = { pos = [10920, 0, -22920], angle = 1737, health = 200, rnd = 6114, camera = 3, enemy_dest = [[0, 194, 8270], [1, -5586, 128], [2, 4074, 252], [3, 4074, 252], [4, 4074, 252]], enemy_speed = [[0, 23537, 16837, -3344], [1, -22461, 0, -19391], [2, 4007, 391, 4075], [3, 464, 391, 4075], [4, 2904, 391, 4075]] }
 requires = ["room == 1:37"]
 record = "--rush 328 --warp 119:10920:0:-22920:1737:3"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_119_leon_a_picture_04"
@@ -4529,9 +5549,12 @@ entry = "camera 4, which no zone leads to"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [7920, 0, -22080], angle = 355, health = 200, rnd = 6114, camera = 4 }
+setup = { pos = [7920, 0, -22080], angle = 355, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, 194, 8270], [1, -5586, 128], [2, 4074, 252], [3, 4074, 252], [4, 4074, 252]], enemy_speed = [[0, 23537, 16837, -3344], [1, -22461, 0, -19391], [2, 4007, 391, 4075], [3, 464, 391, 4075], [4, 2904, 391, 4075]] }
 requires = ["room == 1:37"]
 record = "--rush 328 --warp 119:7920:0:-22080:355:4"
+expect = "match"
+frame_mean = 0.09
+reached = "yes"
 
 [[run]]
 name = "sweep_119_leon_a_picture_05"
@@ -4540,9 +5563,12 @@ entry = "camera 5"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [14520, 0, -20520], angle = 1343, health = 200, rnd = 6114, camera = 5 }
+setup = { pos = [14520, 0, -20520], angle = 1343, health = 200, rnd = 6114, camera = 5, enemy_dest = [[0, 194, 8270], [1, -5586, 128], [2, 4074, 252], [3, 4074, 252], [4, 4074, 252]], enemy_speed = [[0, 23537, 16837, -3344], [1, -22461, 0, -19391], [2, 4007, 391, 4075], [3, 464, 391, 4075], [4, 2904, 391, 4075]] }
 requires = ["room == 1:37"]
 record = "--rush 328 --warp 119:14520:0:-20520:1343:5"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_11a_leon_a_picture_00"
@@ -4551,9 +5577,12 @@ entry = "camera 0"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-7080, 0, -360], angle = 3907, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-7080, 0, -360], angle = 3907, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 8675, 4355], [1, -8634, 30784]], enemy_speed = [[0, -11264, -3598, 1], [1, -11692, 0, -18350]] }
 requires = ["room == 1:38"]
 record = "--rush 328 --warp 11A:-7080:0:-360:3907:0"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_11a_leon_a_picture_01"
@@ -4562,9 +5591,12 @@ entry = "camera 1"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-1320, 0, -360], angle = 3934, health = 200, rnd = 6114, camera = 1 }
+setup = { pos = [-1320, 0, -360], angle = 3934, health = 200, rnd = 6114, camera = 1, enemy_dest = [[0, -1320, -360], [1, -1320, -360]], enemy_speed = [[0, -11264, -3598, 1], [1, -11692, 0, -18350]] }
 requires = ["room == 1:38"]
 record = "--rush 328 --warp 11A:-1320:0:-360:3934:1"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_11a_leon_a_picture_02"
@@ -4573,9 +5605,12 @@ entry = "camera 2"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [840, 0, -120], angle = 2198, health = 200, rnd = 6114, camera = 2 }
+setup = { pos = [840, 0, -120], angle = 2198, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, 840, -120], [1, 840, -120]], enemy_speed = [[0, -11264, -3598, 1], [1, -11692, 0, -18350]] }
 requires = ["room == 1:38"]
 record = "--rush 328 --warp 11A:840:0:-120:2198:2"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_11a_leon_a_picture_03"
@@ -4584,9 +5619,12 @@ entry = "camera 3"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [8040, 0, -360], angle = 2299, health = 200, rnd = 6114, camera = 3 }
+setup = { pos = [8040, 0, -360], angle = 2299, health = 200, rnd = 6114, camera = 3, enemy_dest = [[0, 8040, -360], [1, 8040, -360]], enemy_speed = [[0, -11264, -3598, 1], [1, -11692, 0, -18350]] }
 requires = ["room == 1:38"]
 record = "--rush 328 --warp 11A:8040:0:-360:2299:3"
+expect = "match"
+frame_mean = 0.03
+reached = "yes"
 
 [[run]]
 name = "sweep_11b_leon_a_picture_00"
@@ -4595,9 +5633,12 @@ entry = "camera 0"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-6960, 0, -23040], angle = 3909, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-6960, 0, -23040], angle = 3909, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, -6960, -23040], [1, -5586, 128], [2, 4096, 0], [3, 4096, 0], [4, 4096, 0], [5, 4096, 0]], enemy_speed = [[0, -8642, 20963, -2338], [1, -22461, 0, -19391], [2, -11721, 0, -25260], [3, 1, 1, 1], [4, 2115, 2115, 2115], [5, 2115, 3205, 4262]] }
 requires = ["room == 1:39"]
 record = "--rush 328 --warp 11B:-6960:0:-23040:3909:0"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
 
 [[run]]
 name = "sweep_11b_leon_a_picture_01"
@@ -4606,9 +5647,12 @@ entry = "camera 1"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-3120, 0, -19440], angle = 3600, health = 200, rnd = 6114, camera = 1 }
+setup = { pos = [-3120, 0, -19440], angle = 3600, health = 200, rnd = 6114, camera = 1, enemy_dest = [[0, -4045, -7454], [1, -3120, -19440], [2, -3120, -19440], [3, -3120, -19440], [4, 4096, 0], [5, 4096, 0]], enemy_speed = [[0, -8642, 20963, -2338], [1, -22461, 0, -19391], [2, -11721, 0, -25260], [3, 1, 1, 1], [4, 2115, 2115, 2115], [5, 2115, 3205, 4262]] }
 requires = ["room == 1:39"]
 record = "--rush 328 --warp 11B:-3120:0:-19440:3600:1"
+expect = "match"
+frame_mean = 0.03
+reached = "yes"
 
 [[run]]
 name = "sweep_11b_leon_a_picture_02"
@@ -4617,9 +5661,12 @@ entry = "camera 2"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [360, 0, -19320], angle = 2924, health = 200, rnd = 6114, camera = 2 }
+setup = { pos = [360, 0, -19320], angle = 2924, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, -4045, -7454], [1, 360, -19320], [2, 360, -19320], [3, 360, -19320], [4, 4096, 0], [5, 4096, 0]], enemy_speed = [[0, -8642, 20963, -2338], [1, -22461, 0, -19391], [2, -11721, 0, -25260], [3, 1, 1, 1], [4, 2115, 2115, 2115], [5, 2115, 3205, 4262]] }
 requires = ["room == 1:39"]
 record = "--rush 328 --warp 11B:360:0:-19320:2924:2"
+expect = "match"
+frame_mean = 0.04
+reached = "yes"
 
 [[run]]
 name = "sweep_11b_leon_a_picture_03"
@@ -4628,9 +5675,12 @@ entry = "camera 3"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [3960, 0, -17880], angle = 2285, health = 200, rnd = 6114, camera = 3 }
+setup = { pos = [3960, 0, -17880], angle = 2285, health = 200, rnd = 6114, camera = 3, enemy_dest = [[0, -4045, -7454], [1, 3960, -17880], [2, 3960, -17880], [3, 3960, -17880], [4, 4096, 0], [5, 4096, 0]], enemy_speed = [[0, -8642, 20963, -2338], [1, -22461, 0, -19391], [2, -11721, 0, -25260], [3, 1, 1, 1], [4, 2115, 2115, 2115], [5, 2115, 3205, 4262]] }
 requires = ["room == 1:39"]
 record = "--rush 328 --warp 11B:3960:0:-17880:2285:3"
+expect = "match"
+frame_mean = 0.02
+reached = "yes"
 
 [[run]]
 name = "sweep_11b_leon_a_picture_04"
@@ -4639,6 +5689,9 @@ entry = "camera 4"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [8760, 0, -15960], angle = 1751, health = 200, rnd = 6114, camera = 4 }
+setup = { pos = [8760, 0, -15960], angle = 1751, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, -4045, -7454], [1, -5586, 128], [2, 4096, 0], [3, 4096, 0], [4, 8760, -15960], [5, 8760, -15960]], enemy_speed = [[0, -8642, 20963, -2338], [1, -22461, 0, -19391], [2, -11721, 0, -25260], [3, 1, 1, 1], [4, 2115, 2115, 2115], [5, 2115, 3205, 4262]] }
 requires = ["room == 1:39"]
 record = "--rush 328 --warp 11B:8760:0:-15960:1751:4"
+expect = "match"
+frame_mean = 0.01
+reached = "yes"
