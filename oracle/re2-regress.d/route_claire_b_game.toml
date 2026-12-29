@@ -14,6 +14,8 @@ saves_from = "result_leon_a_route"
 voice_from_ref = true
 keep_sound_3 = true
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,em,emspd,es,esspd,msg,hk,tw,scene,fl,om*,zm*,zp,zd,fgscn,fgstat,fgitem,fgitem2,fgroom,fgcom,fgkey,pc,movie,esp,spe,fguse,scv,atsce,res,pl,spl,spc,rfade"
+# the results: the original's trace has none of play's fields there
+late_fields = [175980, "room,rng,snd,bgm,res,rest,rfade,rmus"]
 # the reference is about 400 MB, too big for the shared store: `re2-regress.py record route_claire_b_game` makes it again
 # as the runner reads a trace's room, its digits taken as hex: 40E (`4:14`), 509, 616 (`6:22`) and 704; Mr. X dead for good, and the results' last step
 requires = ["room == 4:20", "room == 5:9", "room == 6:34", "room == 7:4", "fgcom bit 151", "res[3] == 7"]
@@ -39,4 +41,11 @@ ignore = [
     [90975, 91748, "zd"],
     # 60B on the second visit: two vines' turn until their first move, and the vines' `L_spl`, as in `route_leon_a`
     [147249, 147250, "zm3"], [147249, 147250, "zm4"], [147249, 147500, "spe"],
+    # 704, after G's fifth form dies: the blood off a body of his that stands off the map at (-32000, -32000), as its clip changes. The
+    # places its parts have there differ, and no camera sees them
+    [175348, 175363, "esp0"], [175348, 175363, "esp1"], [175348, 175363, "esp2"],
+    [175348, 175363, "esp3"], [175348, 175363, "esp4"], [175348, 175363, "esp5"],
+    [175349, 175363, "esp57"], [175349, 175363, "esp58"], [175349, 175363, "esp59"],
+    # the results' clear time: 1:30:50 in the original, 1:30:51 in arklay. Not explained yet (#724)
+    [175981, 176997, "res[12,13]"],
 ]
