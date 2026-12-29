@@ -544,6 +544,35 @@ fn the_overwrite_draws_its_arrowhead_and_types_in_the_row() {
     assert!(!bar_only(&typed), "the first character, in the save's row");
 }
 
+/// The question a save left without a file asks after the results: its
+/// answers at the places the original's frames show (`result_claire_b_bonus`),
+/// the arrowhead 7 left of the lit one.
+#[test]
+fn leaving_without_a_save_asks_at_the_originals_places() {
+    let dir = folder("unsaved-draw");
+    let font = solid_font();
+    let mut screen = open(&dir);
+    to_the_list(&mut screen, &dir);
+    for (choice, answer_x) in [(0, 93), (1, 177)] {
+        screen.test_eval::<()>(&format!(
+            "M.state.state, M.state.choice, M.state.blink = 0x60, {choice}, 0"
+        ));
+        let mut cx = context(&dir);
+        cx.font = Some(&font);
+        let mut framebuffer = Framebuffer::new();
+        screen.draw(&cx, &mut framebuffer);
+        assert!(!screen.failed(), "the draw ran");
+        // The arrowhead's middle row: its edge, its body and its tip.
+        let row = |x: usize| framebuffer.rgba[((0xDE + 8) * framebuffer.width as usize + x) * 4];
+        let left = answer_x - 7;
+        assert_eq!(
+            [left - 1, left, left + 1, left + 3, left + 4].map(row),
+            [0, 57, 206, 206, 115],
+            "answer {choice}"
+        );
+    }
+}
+
 #[test]
 fn the_choices_cursor_blinks_15_of_32_ticks_and_restarts_on_a_move() {
     let dir = folder("blink");
