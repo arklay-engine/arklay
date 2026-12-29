@@ -61,7 +61,7 @@ local STUCK <const> = 31 -- `+0x22d`.
 local HOLD_COUNT <const> = 32 -- `+0x240`: the squeezes left in a hold.
 local DEAD <const> = 33 -- `+0x233`: how far `FUN_004880c0` has gone.
 local FADED <const> = 34 -- The steps `FUN_00487b90` has darkened the parts.
-local NECK_ZERO <const> = 35 -- `Neck_no` 0 (state 8's wait), not 9.
+local NECK_ZERO <const> = 35 -- `Neck_no` 0 (state 8's wait, the spark shot's death), not 9.
 local SIZE <const> = 36 -- `Size`: state 9's scale as it breathes.
 local NECK_STILL <const> = 37 -- `Neck_flg`'s bit 1 is up from the next `Joint_move`.
 
@@ -1729,6 +1729,7 @@ local function die_sparks(e)
     for _ = 1, 3 do
         blood(e, BLOOD_PARTS[e:rnd() & 0xF], 10)
     end
+    e:set_var(NECK_ZERO, 1)
     e:set_var(BLOOD, 0x2D)
     command(e, 7, 3)
     for part = 0, PARTS - 1 do

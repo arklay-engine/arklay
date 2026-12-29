@@ -1881,9 +1881,13 @@ fn moves(character: &Character) -> bool {
 }
 
 /// A body `Game_loop` doesn't run still has its parts where `Sce_em_set`
-/// or its last run left them: keep the places the trace's `zo` lists
+/// or its last run left them, and is drawn there while it's in play: at rest
+/// if it has never run. Keep the places the trace's `zo` lists
 /// ([`crate::zombie2::places_own_parts`]), which its routine would.
 fn keep_part_places(character: &Character, zombie: &mut crate::zombie2::Zombie, model: &Emd) {
+    if character.be_flg & 1 != 0 {
+        zombie.rest_on(&model.skeleton);
+    }
     if crate::zombie2::places_own_parts(character.id) {
         zombie.part_places =
             player2::part_places(&model.skeleton.relative, &character.work.joint_offsets);
@@ -5713,6 +5717,81 @@ pub(crate) mod tests {
         let row = game.re2.zombie_offsets_trace();
         let rest = ",0,-100,0".repeat(13);
         assert_eq!(row, format!("0:5,94,6{rest}"));
+    }
+
+    /// A body a script puts in the room with a `Type` that never runs is drawn
+    /// where it stands with its parts at rest: a shot, a bolt and a look find
+    /// them there, not at the room's origin (#1329).
+    #[test]
+    fn a_body_that_never_runs_is_drawn_at_rest_where_it_stands() {
+        let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap()).unwrap();
+        let mut character = sherry(0);
+        character.id = crate::zombie2::EM3F_ID;
+        character.model = crate::zombie2::EM3F_ID;
+        character.partner = None;
+        character.body.pos = [3000, -70, 500];
+        character.work.kind |= player2::KIND_NOT_MOVED;
+        character.zombie = Some(crate::zombie2::Zombie::default());
+        assert!(!moves(&character));
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![Some(Box::new(character))];
+        let room = RoomState::default();
+        run_load_stop_with(&mut game, &room, &pack, None, |_| {
+            Some(std::sync::Arc::new(posable_model()))
+        });
+        game.re2.tick_parts_down(None);
+        let body = game.re2.characters.0[0].as_deref().unwrap();
+        let part = |part| body.zombie.as_ref().unwrap().shot_part(part);
+        assert_eq!(part(0), Some([3000, -170, 500]));
+        assert_eq!(part(1), Some([3000, -270, 500]));
+    }
+
+    /// `Root_ck` looks for the player from part `Neck_no` of the enemy itself,
+    /// where its last draw left it, whatever its work's own head says.
+    #[test]
+    fn an_enemys_own_look_is_from_the_part_its_last_draw_left() {
+        let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap()).unwrap();
+        // A wall on the +z side.
+        let room = RoomState {
+            sca: Some(crate::state::Sca {
+                records: vec![crate::state::ScaRect {
+                    x: 400,
+                    z: 100,
+                    width: 100,
+                    depth: 5000,
+                    id: 0xFC80,
+                    kind: 0x90C3,
+                    floor: 0xF,
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let (clear, hidden) = ([1000, -1500, -500], [1000, -1500, 1000]);
+        let sees = |drawn: [i32; 3], head: [i32; 3]| {
+            let mut character = sherry(0);
+            character.id = 0x10;
+            character.model = 0x10;
+            character.partner = None;
+            character.work.routine = [1, 0, 0, 0];
+            character.work.neck.position = Some(head);
+            let mut zombie = crate::zombie2::Zombie::default();
+            zombie.set_sight_turn(1);
+            let m = player2::rot_matrix([0; 3]);
+            zombie.drawn = vec![Some(player2::Matrix { m, t: drawn }); 15];
+            zombie.keep_draw();
+            character.zombie = Some(zombie);
+            let mut game = GameState::default();
+            game.re2.player.neck.position = Some([0, -1500, 0]);
+            game.re2.characters.0 = vec![Some(Box::new(character))];
+            run_load_stop_with(&mut game, &room, &pack, None, |_| {
+                Some(std::sync::Arc::new(posable_model()))
+            });
+            let body = game.re2.characters.0[0].as_deref().unwrap();
+            body.zombie.as_ref().unwrap().in_sight()
+        };
+        assert!(sees(clear, hidden));
+        assert!(!sees(hidden, clear));
     }
 
     /// `Joint_trans2` (`0x4C0CE0`) turns a body by all of `Cdir`: a scene

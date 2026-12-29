@@ -1846,10 +1846,16 @@ impl Zombie {
         self.last_draw.clone_from(&self.drawn);
     }
 
-    /// The model's parts, for other modules' tests.
-    #[cfg(test)]
+    /// `PartsWork_link`: the model's parts, once. A body that has never run
+    /// nor been drawn is drawn on them.
     pub(crate) fn rest_on(&mut self, skeleton: &crate::model::Skeleton) {
+        if !self.rest.is_empty() {
+            return;
+        }
         self.rest = player2::PoseTree::at_rest(skeleton);
+        if self.drawn.is_empty() && self.pose_tree.is_empty() {
+            self.pose_tree.clone_from(&self.rest);
+        }
     }
 
     /// `PartsWork_link`, for a new work given `model`'s parts: the last work
@@ -2418,6 +2424,12 @@ impl Zombie {
     /// `+0x150`, which `Set_enemy_work` starts at the room's enemy count.
     pub fn set_sight_turn(&mut self, turn: u8) {
         self.sight_turn = turn;
+    }
+
+    /// Whether its last look found the player.
+    #[cfg(test)]
+    pub(crate) fn in_sight(&self) -> bool {
+        self.status & STATUS_IN_SIGHT != 0
     }
 
     /// `+0x150`, `Root_ck`'s turn.
@@ -3106,9 +3118,7 @@ pub fn em_zombie(
         kept_arms: [None; 2],
         old_pos,
     };
-    if em.z.rest.is_empty() {
-        em.z.rest = player2::PoseTree::at_rest(tick.skeleton);
-    }
+    em.z.rest_on(tick.skeleton);
     // The scripts run first, and `Workm` stops following the skeleton from
     // what the last tick left there. `Sce_parts_down` is the script's on
     // whichever work it has: room 500's shoots a claw off G2.

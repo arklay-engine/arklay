@@ -11727,6 +11727,8 @@ mod tests {
             let state: (i64, i64, i64, i64) =
                 eval(&lua, "return w.vars[20], w.vars[8], w.vars[16], w.r[2]");
             assert_eq!(state, (0x2C, 7, 1, 1));
+            // Who aims at it reads the neck there too.
+            assert_eq!(eval::<i64>(&lua, "return w.vars[35]"), 1);
             let (_, plain) = run(&ivy(), "w.r = { [0] = 3, 2, 0, 0 }", 1, &["rot_neck_joint"]);
             assert!(plain[0].starts_with("rot_neck_joint(9,"), "{plain:?}");
         }
