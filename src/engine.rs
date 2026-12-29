@@ -31398,6 +31398,8 @@ mod tests {
                 };
                 11
             ],
+            // An RE 2 room's view quads have signed corners.
+            sca: Some(Default::default()),
             // All of the surface is in view.
             zones: vec![crate::state::Zone {
                 cam_to: 10,
