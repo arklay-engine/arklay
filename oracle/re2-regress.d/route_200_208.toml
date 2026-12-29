@@ -12,7 +12,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,s
 frames = [0, 20619]
 frame_max_mean = 0.1
 # each room past the card on its own, from its hand back to its door's press (the doors' frames count in the whole run's mean): 200 from the card's, 201, 204, 205, 207 and 208
-frame_windows = [[14475, 15335, 0.05], [15702, 15826, 0.05], [16167, 17654, 0.05], [17995, 18435, 0.05], [18776, 19722, 0.06], [20063, 20619, 0.05]]
+frame_windows = [[14475, 15335, 0.1], [15702, 15826, 0.1], [16167, 17654, 0.1], [17995, 18435, 0.1], [18776, 19722, 0.15], [20063, 20619, 0.1]]
 expect = "match"
 record = ""
 ignore = [

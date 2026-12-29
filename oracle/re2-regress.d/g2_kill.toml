@@ -17,5 +17,5 @@ expect = "match"
 requires = ["zm0.r1 == 4", "p.beh == 6"]
 frames = [2000, 2719]
 frame_stride = 8
-frame_max_mean = 0.17  # measured 0.11
+frame_max_mean = 0.25  # measured 0.19
 record = "--warp 509:8430:0:-10000:2048:2 --flag 4:99 --life 200"

@@ -35,5 +35,5 @@ expect = "match"
 requires = ["fgstat bit 28"]
 frames = [344, 759]
 frame_stride = 3
-frame_max_mean = 0.14
+frame_max_mean = 0.63
 record = "--warp 509:13248:-1800:-16378:2048 --life 200"

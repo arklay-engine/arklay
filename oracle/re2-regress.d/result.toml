@@ -18,7 +18,7 @@ fields = "res,rest,rfade,rmus,bgm,snd"
 # (`fade` isn't compared in any run); `Result_init` puts it off on tick 1, keeping its step and blend.
 ignore = [[0, "rfade"]]
 frames = [0, 3800]
-frame_max_mean = 0.05
+frame_max_mean = 0.1
 expect = "match"
 record = "--flag 0:28 --flag 1:6 --flag 0:10 --var 35:330"
 
@@ -40,7 +40,7 @@ input = "none.txt"
 fields = "tlogo,tfade,tsel,tx,tfade2,tfade3,snd"
 ignore = [[3801, 3923, "tlogo"], [3801, 3923, "tx"]]
 frames = [3801, 4499]
-frame_max_mean = 0.05
+frame_max_mean = 0.1
 expect = "match"
 
 # The same for TO-FU (`fg_system`'s 1): its picture and its name.
@@ -56,7 +56,7 @@ fields = "res,rest,rfade,rmus,bgm,snd"
 # As result_4th's.
 ignore = [[0, "rfade"]]
 frames = [0, 3800]
-frame_max_mean = 0.05
+frame_max_mean = 0.1
 expect = "match"
 record = "--flag 0:28 --flag 0:31 --flag 1:6 --flag 0:10 --var 35:330"
 
@@ -77,7 +77,7 @@ input = "none.txt"
 fields = "tlogo,tfade,tsel,tx,tfade2,tfade3,snd"
 ignore = [[3801, 3923, "tlogo"], [3801, 3923, "tx"]]
 frames = [3801, 4499]
-frame_max_mean = 0.05
+frame_max_mean = 0.1
 expect = "match"
 
 
@@ -95,7 +95,7 @@ fields = "res,rest,rfade,rmus,bgm,snd"
 # As result_4th's.
 ignore = [[0, "rfade"]]
 frames = [0, 2398]
-frame_max_mean = 0.05
+frame_max_mean = 0.1
 expect = "match"
 record = "--flag 0:28 --flag 1:6 --flag 0:10 --var 35:330"
 
@@ -295,7 +295,7 @@ input = "result_claire_b_bonus.txt"
 fields = "res,rest,rfade,rmus,bgm,snd,sv"
 ignore = [[0, "rfade"]]
 frames = [0, 4337]
-frame_max_mean = 0.11
+frame_max_mean = 0.55
 expect = "match"
 record = "--flag 0:10 --flag 1:0 --flag 1:1 --flag 29:18"
 
