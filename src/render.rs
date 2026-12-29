@@ -638,6 +638,11 @@ impl Framebuffer {
     /// framebuffer but not the clip rect, as the rect primitives are);
     /// `true` when a list took it.
     fn record_solid(&mut self, rect: [i32; 4], colour: [f32; 4]) -> bool {
+        self.record_solid_with(rect, colour, 0)
+    }
+
+    /// [`Self::record_solid`] with the item's [`crate::draw2d::Map::flags`].
+    fn record_solid_with(&mut self, rect: [i32; 4], colour: [f32; 4], flags: u32) -> bool {
         let visible = self.visible(rect, false);
         let Some(list) = self.list.as_deref_mut() else {
             return false;
@@ -653,7 +658,10 @@ impl Framebuffer {
             uv: [0.0; 4],
             clip: rect,
             colour,
-            map: crate::draw2d::Map::default(),
+            map: crate::draw2d::Map {
+                flags,
+                ..Default::default()
+            },
         });
         true
     }
@@ -1642,20 +1650,24 @@ impl Framebuffer {
     /// it with the frame, 1 adds it, 2 takes it away and 3 adds a quarter of
     /// it, each channel clamped. The PC's renderer takes mode 2 away as a
     /// product, the frame times `1 - level / 255` (rounded), and the
-    /// recordings show it so. A recorded (GPU) frame takes the nearest
-    /// blend it has: a black or white veil of the same weight.
+    /// recordings show it so.
     pub fn psx_tile(&mut self, dst: [i32; 4], mode: u8, level: u8) {
         let [x, y, width, height] = dst;
         if self.list.is_some() {
-            let alpha = f32::from(level) / 255.0;
-            let colour = match mode & 3 {
-                2 => [0.0, 0.0, 0.0, alpha],
-                0 => [alpha, alpha, alpha, 0.5],
-                _ => [1.0, 1.0, 1.0, alpha],
+            let grey = |level: u8, alpha: f32| {
+                let level = f32::from(level) / 255.0;
+                [level, level, level, alpha]
             };
-            self.record_solid(
+            let (colour, flags) = match mode & 3 {
+                0 => (grey(level, 0.5), 0),
+                1 => (grey(level, 1.0), crate::draw2d::ADDITIVE),
+                2 => (grey(0, f32::from(level) / 255.0), 0),
+                _ => (grey(level / 4, 1.0), crate::draw2d::ADDITIVE),
+            };
+            self.record_solid_with(
                 [x, y, x.saturating_add(width), y.saturating_add(height)],
                 colour,
+                flags,
             );
             return;
         }
@@ -1935,7 +1947,13 @@ impl Framebuffer {
                 SpriteBlend::Alpha(alpha) => [1.0, 1.0, 1.0, f32::from(alpha) / 255.0],
             };
             let visible = [start_x, start_y, end_x, end_y];
-            let flags = u32::from(blend == SpriteBlend::Add) * crate::draw2d::ADDITIVE;
+            let flags = match blend {
+                SpriteBlend::Add => crate::draw2d::ADDITIVE,
+                SpriteBlend::Alpha(_) if (src_w, src_h) != (dst_w, dst_h) => {
+                    crate::draw2d::CENTRED | crate::draw2d::DOUBLED
+                }
+                _ => 0,
+            };
             self.list_sprite(src, dst, mirror, visible, flags, colour, sample);
             return;
         }

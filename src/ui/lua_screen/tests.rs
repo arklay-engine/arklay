@@ -1735,7 +1735,8 @@ fn hd_covers(framebuffer: &crate::render::Framebuffer, x: i32, y: i32) -> bool {
         if item.map.flags & MASKED == 0 {
             return true;
         }
-        let [u, v] = item.map.texel(x, y);
+        let grid = item.map.grid();
+        let [u, v] = item.map.texel(x * grid, y * grid);
         let [ax, ay] = [u + item.map.atlas[0], v + item.map.atlas[1]];
         let offset = (ay as usize * crate::draw2d::ATLAS_WIDTH as usize + ax as usize) * 4 + 3;
         list.atlas.texels.get(offset) == Some(&255)
