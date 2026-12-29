@@ -59696,9 +59696,9 @@ end
     /// script did.
     #[test]
     fn re2_shadow_takes_its_own_colour_before_a_scripts() {
-        let own = Some(crate::zombie2::SPIDER_POOL_COLOR);
-        assert_eq!(re2_shadow_color(own, None), own.unwrap());
-        assert_eq!(re2_shadow_color(own, Some(0x40_4040)), own.unwrap());
+        let own = crate::zombie2::SPIDER_POOL_COLOR;
+        assert_eq!(re2_shadow_color(Some(own), None), own);
+        assert_eq!(re2_shadow_color(Some(own), Some(0x40_4040)), own);
         assert_eq!(re2_shadow_color(None, Some(0x40_4040)), 0x40_4040);
         assert_eq!(re2_shadow_color(None, None), shadow::PLAYER_COLOR);
     }

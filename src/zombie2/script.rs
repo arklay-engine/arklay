@@ -9877,6 +9877,27 @@ mod tests {
             assert_eq!(death(SMG), [[0, 0x19, 0x1000, -1]]);
         }
 
+        /// `FUN_00473f70`: a young spider's shadow turns into its blood on the
+        /// floor (0xBF10BF), and stays as it is in the air (`+0x222`).
+        #[test]
+        fn a_young_spiders_shadow_turns_to_its_blood_on_the_floor() {
+            let script = include_str!("../../games/re2/enemy/26/enemy.lua");
+            let stub = format!(
+                "{SPIDER_STUB}
+                 {YOUNG_STUB}
+                 function e:set_shadow_color(v) e:effect(v) end"
+            );
+            let coloured = |air: u8| {
+                let setup = format!(
+                    "KIND = 0x2002; ROUTINES = {{ [0] = 3, {SMG}, 0, 0 }}; VARS = {{ [3] = {air} }}"
+                );
+                let effects = tick(script, &stub, &setup, &[]).effects;
+                effects.contains(&vec![i64::from(crate::zombie2::SPIDER_POOL_COLOR)])
+            };
+            assert!(coloured(0));
+            assert!(!coloured(1));
+        }
+
         /// `0x4767c0`'s `Routine_2` 0, the shot's death: clip 9 at the
         /// frame `Rnd & 7` picks (`Hokan_flg` 0xF), blood (effect 0, row 8)
         /// on part 0, a life of -1 and sound 3, then the slide this tick.

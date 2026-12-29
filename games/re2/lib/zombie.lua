@@ -1951,6 +1951,9 @@ end
 
 -- `Em10_Init`.
 local function init(e, v)
+    -- `Kage_work_set` takes a new shadow, without a pool.
+    e:set_shadow_color(nil)
+    e:set_pool(0)
     e:routines(1, 0, 0, 0)
     e:set_damage_cnt(0)
     e:set_d_life(0xD)

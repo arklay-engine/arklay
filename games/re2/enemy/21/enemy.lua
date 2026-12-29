@@ -1675,6 +1675,8 @@ local DIE <const> = { [0] = die_on_floor, die_gone, die_on_wall, die_thrown }
 
 -- `FUN_0045fd50`.
 local function init(e)
+    -- `Kage_work_set` takes a new shadow, without a pool.
+    e:set_shadow_color(nil)
     e:routines(1, 0, 0, 0)
     e:set_damage_flg(0)
     e:set_sce_flg(0)
