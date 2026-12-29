@@ -494,6 +494,13 @@ impl UserData for Api<'_> {
             }
         });
 
+        methods.add_method("save_info", |lua, api, name: String| {
+            save::file_path(&api.host.save_dir, &name)
+                .and_then(|path| save::load_file(&path).ok())
+                .map(|file| slot_table(lua, &save::SaveSlotInfo::from_file(&file)))
+                .transpose()
+        });
+
         methods.add_method_mut("load", |_lua, api, name: String| {
             if !matches!(api.host.mode, Mode::Load) {
                 return Ok((false, Some("the screen is not in load mode".to_string())));

@@ -22,6 +22,8 @@
 -- | 0x1F | as 3, the new save taking the row, whose old file is deleted once the new one is written (the original deletes it in 0x1E, before the write); then 0x20 |
 -- | 0x22, 0x20 | the label types a character on each tick the timer is 0, then 4 ticks (`2:22`) or 8 after a space or `_` (`2:24`); then 0x24 (0x21 from 0x20) with the timer at 60 |
 -- | 0x24, 0x21 | waits: a press, or the timer run out, goes to 0x61 |
+-- | 10 | the row's file is read, for the game to start from once the screen is gone; then 0x61, or 0x62 when it can't be read |
+-- | 0x62 | "Load failed." under the list until a press, which plays the move cue and goes back to 2 |
 -- | 0x61, 99 | the exit |
 --
 -- The engine reads the work back for the trace's `sv` (`api:set("sv_*")`).
@@ -29,7 +31,7 @@
 -- (`oracle/re2.md`, "The save screen"): the layout here is measured from
 -- the original's frames, and the overwrite is the patched one (the
 -- executable's own is a three-way choice with an Update that keeps the
--- name). A file that can't be read (0x62 and its message) isn't ported.
+-- name).
 
 local CrText = require("ui/cr_text")
 
@@ -38,7 +40,7 @@ local M = {}
 local STATE_FONT, STATE_LIST, STATE_BROWSE, STATE_WRITE, STATE_LOAD = 0, 1, 2, 3, 10
 local STATE_REVEAL, STATE_WAIT, STATE_DONE, STATE_CANCEL = 0x22, 0x24, 0x61, 99
 local STATE_ASK, STATE_OVERWRITE, STATE_RETYPE, STATE_REWAIT = 0x1E, 0x1F, 0x20, 0x21
-local STATE_UNSAVED = 0x60
+local STATE_UNSAVED, STATE_FAILED = 0x60, 0x62
 
 local FADE_STEP, FADE_FULL = 0x1800, 0x8000
 
@@ -472,6 +474,17 @@ local function reveal(api, wait)
     end
 end
 
+-- State 0x62: a press goes back to the list. `SavePrintTbl` prints the
+-- message on every tick the state runs, the press's too, and not on the
+-- tick the read failed.
+local function failed(api, input)
+    if input.confirm or input.cancel or input.start then
+        api:core_sound(CUE_MOVE)
+        s.state = STATE_BROWSE
+    end
+    s.failed = true
+end
+
 local function wait(input)
     if input.confirm or input.cancel or input.start then
         s.timer = 0
@@ -486,6 +499,7 @@ end
 -- One `Card_access` state.
 local function step(api, input)
     local state = s.state
+    s.failed = false
     if state == STATE_FONT then
         s.state = STATE_LIST
     elseif state == STATE_LIST then
@@ -500,11 +514,17 @@ local function step(api, input)
     elseif state == STATE_LOAD then
         -- State 10 reads the row's file into the game's work (`Load_pop`)
         -- and is done: the screen leaves as after a save, and the game
-        -- starts once it is gone. Here the save is read when the screen
-        -- ends; a file that can't be read (state 0x62 and its message)
-        -- leaves as a cancel does.
-        s.loaded = s.saves[s.picked]
-        s.state = s.loaded and STATE_DONE or STATE_CANCEL
+        -- starts once it is gone. Here the file is only checked, and read
+        -- when the screen ends. One that can't be read any more, or isn't
+        -- RE 2's now (the list holds only such files), stops in 0x62.
+        local entry = s.saves[s.picked]
+        local info = entry and api:save_info(entry.name)
+        if info and info.re2 then
+            s.loaded = entry
+            s.state = STATE_DONE
+        else
+            s.state = STATE_FAILED
+        end
     elseif state == STATE_WRITE then
         write(api, STATE_REVEAL)
     elseif state == STATE_REVEAL then
@@ -523,6 +543,8 @@ local function step(api, input)
         s.choice = 1
     elseif state == STATE_UNSAVED then
         unsaved(api, input)
+    elseif state == STATE_FAILED then
+        failed(api, input)
     elseif state == STATE_DONE or state == STATE_CANCEL then
         start_exit()
     end
@@ -683,6 +705,14 @@ local function draw_unsaved(api)
     end
 end
 
+-- `SavePrintTbl(2)`: the executable's third message, "failed to load" in
+-- Japanese. Classic REbirth's table has its English third and fourth the
+-- other way round, so its screen says "Save failed." here; the words are
+-- its fourth's, which are what the executable means.
+local function draw_failed(api)
+    centred(api, ASK_Y, "Load failed.", GREEN)
+end
+
 function M.draw(api)
     api:clear()
     if background then
@@ -725,6 +755,9 @@ function M.draw(api)
         -- The bar is added over its row's text.
         api:fade_tile(1, BAR_GREY, BAR_X, ROW_Y + s.cursor * ROW_H, BAR_W, BAR_H)
     end
+    if s.failed then
+        draw_failed(api)
+    end
     if typing then
         if state ~= STATE_WRITE then
             draw_footer(api, s.new)
@@ -735,7 +768,7 @@ function M.draw(api)
         draw_ask(api)
     elseif state == STATE_UNSAVED then
         draw_unsaved(api)
-    elseif state ~= STATE_OVERWRITE then
+    elseif state ~= STATE_OVERWRITE and state ~= STATE_FAILED then
         local i = s.cursor + s.top
         if i > -s.mode and i <= s.count - s.mode then
             draw_footer(api, s.saves[i + s.mode])

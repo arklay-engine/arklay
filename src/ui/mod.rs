@@ -362,6 +362,8 @@ pub struct ScreenStatics(
     /// RE 2's handgun byte, and what this copy's own loads have done to it
     /// since it was made ([`ScreenStatics::re2_adopt`]).
     std::rc::Rc<std::cell::Cell<(crate::player2::HandgunFrame, crate::player2::HandgunUpdate)>>,
+    /// RE 2's `0x692FAC` ([`crate::scd2::host::Re2State::status_cut`]).
+    std::rc::Rc<std::cell::Cell<u8>>,
 );
 
 impl ScreenStatics {
@@ -411,6 +413,18 @@ impl ScreenStatics {
         let frame = update.apply(frame);
         self.1.set((frame, since.then(update)));
         frame
+    }
+
+    /// The cut the process's last status task opened on
+    /// ([`crate::scd2::host::Re2State::status_cut`]), which the next game
+    /// goes on with: neither a new game nor a load writes it.
+    pub fn re2_status_cut(&self) -> u8 {
+        self.2.get()
+    }
+
+    /// A status task has opened on `cut`.
+    pub fn set_re2_status_cut(&self, cut: u8) {
+        self.2.set(cut);
     }
 
     /// Take on the loads `other` saw since it was made: a session's own

@@ -956,6 +956,84 @@ fn a_decide_on_a_save_loads_it_as_the_screen_ends() {
     );
 }
 
+/// A save that could be read when the list was made and can't when its row is
+/// taken (states 10 and 0x62): the screen stays with "Load failed." in green
+/// under the list, printed from the tick after the read to the press's, with
+/// no footer until the list is back. A decide, a cancel or START goes back to
+/// it with the move cue.
+#[test]
+fn a_save_that_cant_be_read_any_more_stops_with_the_message() {
+    let dir = folder("unreadable");
+    saves_in(&dir, 1);
+    let mut screen = open_load(&dir);
+    to_the_list(&mut screen, &dir);
+    let font = solid_font();
+    // Whether the message's green is on its row, and whether the footer's
+    // has anything, past where the two overlap.
+    let drawn = |screen: &mut LuaScreen| {
+        let mut cx = context(&dir);
+        cx.font = Some(&font);
+        let mut framebuffer = Framebuffer::new();
+        screen.draw(&cx, &mut framebuffer);
+        assert!(!screen.failed(), "the draw ran");
+        let any = |rows: std::ops::Range<usize>, is: &dyn Fn(&[u8]) -> bool| {
+            rows.into_iter().any(|y| {
+                (20..300usize).any(|x| {
+                    let at = (y * framebuffer.width as usize + x) * 4;
+                    is(&framebuffer.rgba[at..at + 3])
+                })
+            })
+        };
+        (
+            any(0xCF..0xD8, &|pixel| pixel == [0, 0xC8, 0x0A]),
+            any(0xDF..0xE4, &|pixel| pixel != [0, 0, 0]),
+        )
+    };
+    let path = dir.join("save00.dat");
+    let whole = std::fs::read(&path).unwrap();
+    let confirm = press(|input| input.confirm = true);
+    let presses = [
+        confirm,
+        press(|input| input.cancel = true),
+        press(|input| input.start = true),
+    ];
+    for (index, leave) in presses.into_iter().enumerate() {
+        // Cut short, gone, or an RE 1 save in its place.
+        match index {
+            0 => std::fs::write(&path, &whole[..64]).unwrap(),
+            1 => std::fs::remove_file(&path).unwrap(),
+            _ => write_at(&dir, "save00.dat", &re_block(1, false), 0),
+        }
+        assert_eq!(drawn(&mut screen), (false, true), "the list's footer");
+        tick(&mut screen, &dir, confirm);
+        assert_eq!(sv(&screen)[2], 10);
+        let (result, cues) = tick(&mut screen, &dir, UiInput::default());
+        assert_eq!((result, cues), (ScreenResult::Continue, vec![]));
+        assert_eq!(sv(&screen)[2], 0x62, "the read");
+        assert_eq!(drawn(&mut screen), (false, false));
+        assert_eq!(screen.value("sv_loaded"), 0);
+        for _ in 0..3 {
+            let (result, cues) = tick(&mut screen, &dir, UiInput::default());
+            assert_eq!((result, cues), (ScreenResult::Continue, vec![]));
+            assert_eq!(sv(&screen)[2], 0x62);
+            assert_eq!(drawn(&mut screen), (true, false));
+        }
+        assert_eq!(
+            tick(&mut screen, &dir, leave),
+            (ScreenResult::Continue, vec![UiCue::Core(4)])
+        );
+        assert_eq!(sv(&screen)[2], 2, "the press");
+        assert_eq!(drawn(&mut screen), (true, true));
+        tick(&mut screen, &dir, UiInput::default());
+        assert_eq!(sv(&screen)[2], 2);
+    }
+    // Back as it was, the same row loads.
+    std::fs::write(&path, &whole).unwrap();
+    tick(&mut screen, &dir, confirm);
+    tick(&mut screen, &dir, UiInput::default());
+    assert_eq!(sv(&screen)[2], 0x61);
+}
+
 /// Left and right held step the name scroll by 8 between 0 and 21, each
 /// step with the move cue and the cursor's wait, and nothing at either end;
 /// a held direction keeps a decide from being taken (`save_200_scroll`'s
