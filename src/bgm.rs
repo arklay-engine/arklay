@@ -712,29 +712,14 @@ fn apply_re2_music(mixer: &mut Mixer, game: &mut GameState, cache: &mut BgmCache
     apply_re2_levels(mixer, game);
 }
 
-/// What `Bgm_ck_room115` (`0x4EEF50`) takes off every volume in that room.
-fn room_115_quieter(game: &GameState) -> u8 {
-    let origin = game.origin();
-    if origin.stage == 1 && origin.room == 0x15 {
-        0xf
-    } else {
-        0
-    }
-}
-
-/// Tell the music what its volumes are read back through.
+/// Tell the music the percents the mixer scales its volumes by.
 pub fn scale_re2_volumes(game: &mut GameState) {
-    game.re2.music.scale = crate::bgm2::VolumeScale {
-        percent: game.re2.volumes.map_or(100, |[music, _]| music),
-        off: room_115_quieter(game),
-    };
+    game.re2.music.scale.percent = crate::audio::music_percents();
 }
 
 fn apply_re2_levels(mixer: &mut Mixer, game: &GameState) {
-    let quieter = room_115_quieter(game);
     for (index, channel) in game.re2.music.channels.iter().enumerate() {
-        let volume = channel.volume.saturating_sub(quieter);
-        mixer.set_bgm_channel_level(index, volume, 1.0);
+        mixer.set_bgm_channel_level(index, channel.volume, 1.0);
         mixer.set_bgm_channel_pan(index, sfx::pan_from_raw(i32::from(channel.pan) * 0x17));
     }
 }
@@ -1222,7 +1207,7 @@ mod tests {
             let out = mixer.captured().unwrap();
             [0, 2].map(|at| f32::from(i16::from_le_bytes([out[at], out[at + 1]])))
         };
-        let gain = crate::se2::volume_gain(game.re2.music.channels[0].volume);
+        let gain = crate::se2::scaled_gain(game.re2.music.channels[0].volume, 100);
         let near = |got: [f32; 2], want: [f32; 2]| {
             let close = |side: usize| (got[side] - want[side] * gain).abs() < 1.5;
             assert!(close(0) && close(1), "{got:?}, {want:?} at {gain}");
@@ -1258,7 +1243,7 @@ mod tests {
             mixer.take_captured();
             mixer.capture_frames(1, game.re2.mono);
             let out = mixer.captured().unwrap();
-            let gain = crate::se2::volume_gain(game.re2.music.channels[0].volume);
+            let gain = crate::se2::scaled_gain(game.re2.music.channels[0].volume, 100);
             [0, 2].map(|at| {
                 let sample = f32::from(i16::from_le_bytes([out[at], out[at + 1]]));
                 (sample / gain / 100.0).round() as i32 * 100

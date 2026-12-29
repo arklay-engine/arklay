@@ -2984,7 +2984,7 @@ impl crate::result2::MusicHost for Re2ResultMusic<'_> {
         }
         let bgm = &mut self.re2.music;
         match music {
-            crate::result2::Music::FadeOut(time) => bgm.fade_on(time, self.system),
+            crate::result2::Music::FadeOut(time) => bgm.fade_out(time, self.system),
             crate::result2::Music::FinishFade => {
                 // `Snd_se_call`'s steps, the stop and then the free.
                 for _ in 0..=u8::MAX as usize + 1 {
@@ -6658,6 +6658,7 @@ impl GameSession {
             return;
         };
         mixer.forget_sfx_banks();
+        mixer.take_quality();
         // They sound from here on, before the next tick's levels.
         bgm::apply_levels(mixer, &self.game);
         for (index, channel) in self.game.re2.music.channels.iter().enumerate() {
@@ -10535,6 +10536,13 @@ impl GameSession {
             }
             // `Set_door`'s `Snd_bgm_ck`.
             let target = self.game.origins.of(session.target);
+            // `Set_door` writes the room before it, so the fade's volumes are
+            // that room's.
+            if session.door.re2.is_some()
+                && let Some(stage) = target.re2_stage().checked_sub(1)
+            {
+                self.game.re2.music.set_place(stage, target.room);
+            }
             if session.door.re2.is_some()
                 && let Some(word) = target
                     .re2_stage()
@@ -14023,11 +14031,11 @@ impl App {
                     mixer.stop_all_bgm();
                     // `Snd_bgm_ctr(0x1000000)` gives the first channel the
                     // sequence's volume whatever the loader's table says
-                    // of it, and plays the others as they were loaded.
+                    // of it, and plays the others as they were loaded, some
+                    // silent until a fade.
                     for (channel, name) in crate::bgm2::main_tracks(id).into_iter().enumerate() {
-                        if channel != 0 && !crate::bgm2::main_audible(id, channel) {
-                            continue;
-                        }
+                        let audible = channel == 0 || crate::bgm2::main_audible(id, channel);
+                        let level = if audible { SCREEN_MUSIC_LEVEL } else { 0 };
                         let stem = name.and_then(crate::bgm2::track_stem);
                         if let Some(wav) = stem.and_then(|stem| ui_sfx_cache.load_stem(pack, stem))
                         {
@@ -14037,7 +14045,7 @@ impl App {
                             let cut = crate::bgm2::main_cut(id, channel);
                             mixer.set_bgm_channel_cut(channel, cut);
                             mixer.set_bgm_channel_kind(channel, crate::music::TrackKind::Music);
-                            mixer.set_bgm_channel_level(channel, SCREEN_MUSIC_LEVEL, 1.0);
+                            mixer.set_bgm_channel_level(channel, level.into(), 1.0);
                             mixer.restart_bgm_channel(channel);
                         }
                     }
@@ -14053,8 +14061,8 @@ impl App {
         rest
     }
 
-    /// One tick of a screen's music fade ([`ui::UiCue::MusicFade`]): the
-    /// channels' level falls evenly, and the music stops at the end.
+    /// One tick of a screen's music fade ([`ui::UiCue::MusicFade`]): every
+    /// channel is at `Main_vol`, which falls, and the music stops at the end.
     fn step_ui_music_fade(&mut self) {
         let Some(left) = self.ui_music_fade else {
             return;
@@ -14069,9 +14077,9 @@ impl App {
             self.ui_music_fade = None;
             return;
         }
-        let fade = f32::from(left) / f32::from(UI_MUSIC_FADE_TICKS);
+        let level = crate::bgm2::main_vol_after(UI_MUSIC_FADE_TICKS - left);
         for channel in 0..3 {
-            mixer.set_bgm_channel_level(channel, SCREEN_MUSIC_LEVEL, fade);
+            mixer.set_bgm_channel_level(channel, level.into(), 1.0);
         }
         self.ui_music_fade = Some(left);
     }
@@ -34086,7 +34094,8 @@ mod tests {
     }
 
     /// `Set_door` keeps the room a door leaves in `scd_var_last_rdt`
-    /// (variable 27) as it places the player in the next.
+    /// (variable 27) as it places the player in the next, and the music's
+    /// volumes are the next room's from there, well before its load.
     #[test]
     fn re2_a_door_keeps_the_room_it_left() {
         let dir = TempDir::new();
@@ -34105,14 +34114,24 @@ mod tests {
         });
         let var = crate::scd2::host::VAR_LAST_RDT;
         session.game.re2.vars[var] = 0x1234;
+        session.game.re2.music.set_place(0, 0x15);
         re2_tick(&mut session, &pack, UiInput::default());
         assert!(session.transition.is_some(), "the door is taken");
+        let mut placed = 0;
         for _ in 0..300 {
             if session.game.id == b || session.transition.is_none() {
                 break;
             }
+            let quieter = session.game.re2.music.quieter();
+            if session.game.re2.vars[var] == 0x1234 {
+                assert_eq!(quieter, 15, "room 115 still");
+            } else {
+                assert_eq!(quieter, 0);
+                placed += 1;
+            }
             session.tick_transition(&pack, false);
         }
+        assert!(placed > 0, "the player is placed before the load");
         assert_eq!(session.game.id, b, "the door led into the other room");
         assert_eq!(
             session.game.re2.vars[var],
@@ -49985,9 +50004,7 @@ off_0010:
         assert!(!mixer.bgm_channel_playing(4));
         assert_eq!(session.re2_music_closed, [true, false, true]);
         session.game.re2.sound_init = true;
-        // The main's level comes back with `Bgm_vol` in it already.
-        session.game.re2.volumes = Some([50, 100]);
-        session.game.re2.music.channels[0].volume = 100;
+        session.game.re2.music.channels[0].volume = 50;
         session.re2_sound_close_and_init(&pack);
         assert_eq!(session.game.re2.music.channels[0].volume, 50);
         let mixer = session.music.as_ref().unwrap();
@@ -50004,8 +50021,8 @@ off_0010:
         assert!(mixer.bgm_channel_playing(4));
         assert_eq!(session.re2_music_closed, [false; 3]);
         assert_eq!(
-            session.game.re2.music.channels[4].volume, 254,
-            "the sub's new buffer is at full level whatever `Bgm_vol`"
+            session.game.re2.music.channels[4].volume, 127,
+            "the sub's new buffer is at full volume"
         );
     }
 

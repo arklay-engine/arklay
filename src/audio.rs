@@ -128,6 +128,13 @@ pub fn set_volumes(volumes: Volumes) {
     }
 }
 
+/// The music's and the ambience's settings, in percent, as every mixer scales
+/// RE 2's music by them ([`Mixer::set_bgm_channel_level`]).
+pub fn music_percents() -> [u8; 2] {
+    let volumes = volumes();
+    [volumes.music, volumes.ambient].map(|gain| gain_percent(gain).clamp(0, 100) as u8)
+}
+
 /// Whether every mixer renders for one speaker (the original's MONO), off
 /// until [`set_mono`].
 static MONO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -149,7 +156,8 @@ static COARSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::ne
 /// RE 2's sound quality: high (`Config_set_squal`, `0x50B9E0`) makes its
 /// buffers at 44100 Hz, which gives the device each frame twice (`held`).
 /// The lower two make them at the files' own rate. What is loaded keeps its
-/// own, so a mixer takes a change with its next music or in silence.
+/// own, so a mixer takes a change with its next music, a film's end or in
+/// silence.
 pub fn set_high_quality(high: bool) {
     COARSE.store(!high, Ordering::Relaxed);
 }
@@ -692,9 +700,9 @@ pub(crate) struct BgmChannel {
     /// ([`crate::bgm2::main_cut`]).
     cut: bool,
     gain: f32,
-    /// RE 2's level for `SsSetVol`, 0-127, on top of `gain`: the player's
-    /// volume scales it ahead of the curve, not after.
-    level: Option<u8>,
+    /// RE 2's level for `SsSetVol`, on top of `gain`: the player's volume
+    /// scales it ahead of the curve, not after, and 127 is then full volume.
+    level: Option<u16>,
     pan: f32,
     looping: bool,
     playing: bool,
@@ -1037,7 +1045,7 @@ impl MixState {
 
     /// Set BGM channel `index` to RE 2's `level` (0-127), which the player's
     /// volume scales ahead of `SsSetVol`'s curve, with `fade` on top.
-    pub(crate) fn set_bgm_channel_level(&mut self, index: usize, level: u8, fade: f32) {
+    pub(crate) fn set_bgm_channel_level(&mut self, index: usize, level: u16, fade: f32) {
         if let Some(channel) = self.bgm_channels.get_mut(index).and_then(Option::as_mut) {
             channel.gain = fade.max(0.0);
             channel.level = Some(level);
@@ -1639,7 +1647,7 @@ impl Mixer {
     /// which RE 2's music uses; any other track loads as
     /// [`Mixer::play_bgm_channel`] loads it.
     pub fn load_bgm_channel(&mut self, index: usize, wav: Wav, looping: bool) {
-        self.state.coarse = COARSE.load(Ordering::Relaxed);
+        self.take_quality();
         if wav.channels == 2 {
             let Some(stereo) = stereo_or_warn(&wav) else {
                 return;
@@ -1706,7 +1714,7 @@ impl Mixer {
 
     /// Set BGM channel `index` to RE 2's `level`
     /// (`MixState::set_bgm_channel_level`).
-    pub fn set_bgm_channel_level(&mut self, index: usize, level: u8, fade: f32) {
+    pub fn set_bgm_channel_level(&mut self, index: usize, level: u16, fade: f32) {
         self.state.set_bgm_channel_level(index, level, fade);
     }
 
@@ -2004,6 +2012,12 @@ impl Mixer {
         unsafe { CStr::from_ptr(driver) }.to_bytes() == b"dummy"
     }
 
+    /// The buffers are made again, by RE 2's sound quality of now
+    /// ([`set_high_quality`]): a load's, a film's end's, or in silence.
+    pub fn take_quality(&mut self) {
+        self.state.coarse = COARSE.load(Ordering::Relaxed);
+    }
+
     /// The bytes the stream holds for each frame of the mix.
     fn device_frame_bytes(&self) -> usize {
         BYTES_PER_FRAME * if self.held { HOLD } else { 1 }
@@ -2036,7 +2050,7 @@ impl Mixer {
             return;
         }
         if self.state.is_silent() {
-            self.state.coarse = COARSE.load(Ordering::Relaxed);
+            self.take_quality();
             return;
         }
         self.set_held(self.state.is_held());

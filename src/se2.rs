@@ -419,8 +419,8 @@ pub fn volume_gain(volume: u8) -> f32 {
 
 /// [`volume_gain`] under a volume setting of `percent`: `SsSetVol` scales the
 /// level by `Bgm_vol` or `Sfx_vol` ahead of its curve.
-pub fn scaled_gain(volume: u8, percent: i32) -> f32 {
-    crate::sfx::volume_gain(volume_millibels(i32::from(volume) * percent / 100))
+pub fn scaled_gain(volume: impl Into<i32>, percent: i32) -> f32 {
+    crate::sfx::volume_gain(volume_millibels(volume.into() * percent / 100))
 }
 
 /// A `Snd_se_on` sound id: the bank kind in the high byte, the slot in the
