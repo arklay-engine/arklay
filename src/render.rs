@@ -3703,6 +3703,7 @@ impl DoorScene {
             hidden_joints,
             light_pos: None,
             per_joint_light: false,
+            own_light: None,
             complex_object: None,
             view_z_shift: 0,
             light_rotation,
@@ -3798,6 +3799,8 @@ pub struct EntityMesh<'a> {
     /// Yawn (ids `0x0D`/`0x12`): `render_entity` re-latches the lights at
     /// every joint's world translation before drawing it.
     pub per_joint_light: bool,
+    /// The parts of an RE 2 body the room lights from their own place.
+    pub own_light: Option<OwnLight>,
     /// The mesh object the reference draws through its complex pool
     /// (`ComplexTmdObjectSetup` / `FUN_00486df0`) instead of the TMD path:
     /// Plant 42's root ball. See `collect_complex_pool`.
@@ -3825,6 +3828,16 @@ pub struct EntityMesh<'a> {
     /// parts, which `Marni_door_disp1` submits as sprites (type `0x1004D`)
     /// through `SetFiltering(0)`.
     pub nearest: bool,
+}
+
+/// The parts with `Be_flg`'s `0x1000`, by bit, and the room's lights.
+/// `ko_joint_trans2` calls `Set_light` on such a part's `Workm` before it
+/// draws it, but not `SetColorMatrix`: the lights reach the part from where it
+/// is, with the colours they have at the body's first part.
+#[derive(Debug, Clone, Copy)]
+pub struct OwnLight {
+    pub joints: u32,
+    pub lighting: Lighting,
 }
 
 /// The joint carries no `JointSetColorTint` colour.
@@ -3898,6 +3911,24 @@ impl EntityMesh<'_> {
         self.fixed_light.get_or_insert_with(|| {
             lighting.latched(self.light_pos.unwrap_or(root_position(self.joints)))
         });
+        if let Some(own) = &mut self.own_light {
+            own.lighting = *lighting;
+        }
+    }
+
+    /// `light`, the mesh's own, as it reaches joint `index`: see [`OwnLight`].
+    pub(crate) fn joint_light(&self, index: usize, mut light: EntityLight) -> EntityLight {
+        if let Some(own) = &self.own_light
+            && index < 32
+            && own.joints & 1 << index != 0
+            && let Some(joint) = self.joints.get(index)
+        {
+            let there = own.lighting.latched(joint.t);
+            for (source, own) in light.sources.iter_mut().zip(there.sources) {
+                source.dir = own.dir;
+            }
+        }
+        light
     }
 
     /// The light the primary pass draws this mesh under, from the room's
@@ -4192,7 +4223,7 @@ fn draw_gameplay_scene_with_ribbon<'a>(
             } else {
                 light
             };
-            let light = mesh.primary_light(light);
+            let light = mesh.joint_light(index, mesh.primary_light(light));
             let first = triangles.len();
             collect_triangles(
                 object,
@@ -4237,7 +4268,7 @@ fn draw_gameplay_scene_with_ribbon<'a>(
                 } else {
                     light
                 };
-                let light = mesh.fixed_light.unwrap_or(light);
+                let light = mesh.joint_light(index, mesh.fixed_light.unwrap_or(light));
                 let first = triangles.len();
                 collect_triangles(
                     object,
@@ -7960,6 +7991,75 @@ mod tests {
         assert!(door_camera(&frame(false)).stored.is_none());
     }
 
+    /// `ko_joint_trans2` calls `Set_light` on a part with `Be_flg`'s 0x1000:
+    /// the lights reach it from where it is, in the colours they have at the
+    /// body (`SetColorMatrix` was called for that alone). A shot's light takes
+    /// the room's place for it too, and both renderers draw it so.
+    #[test]
+    fn a_part_lit_from_its_own_place_keeps_the_bodys_colours() {
+        let mut lighting = Lighting {
+            ambient: [0x800; 3],
+            lights: [crate::state::Light::default(); 3],
+        };
+        lighting.lights[0] = crate::state::Light {
+            pos: [0, -2000, 0],
+            color: [100; 3],
+            radius: 6000,
+            re2_gain: Some(1),
+            ..Default::default()
+        };
+        let at = |x| anim::Mat4x3 {
+            t: [x, 0, 0],
+            ..identity()
+        };
+        let joints = [at(-1000), at(3000)];
+        let texture = solid_texture([255; 4]);
+        let mut tmd = mesh_at(1024, false);
+        tmd.objects.push(tmd.objects[0].clone());
+        let mut mesh = EntityMesh {
+            mesh: &tmd,
+            texture: &texture,
+            joints: &joints,
+            tint: [255; 3],
+            blend_weight: None,
+            joint_blend: false,
+            hidden_joints: 0,
+            light_pos: Some(joints[0].t),
+            per_joint_light: false,
+            own_light: None,
+            complex_object: None,
+            view_z_shift: 0,
+            light_rotation: None,
+            fixed_light: None,
+            joint_colours: NO_JOINT_COLOURS,
+            hd_name: None,
+            marni: None,
+            nearest: false,
+        };
+        let body = lighting.latched(joints[0].t);
+        let there = lighting.latched(joints[1].t);
+        assert_ne!(body.sources[0].dir, there.sources[0].dir);
+        assert_ne!(body.sources[0].color, there.sources[0].color);
+        assert_eq!(mesh.joint_light(1, body), body, "with the body's");
+
+        mesh.own_light = Some(OwnLight {
+            joints: 1 << 1,
+            lighting,
+        });
+        assert_eq!(mesh.joint_light(0, body), body, "another part");
+        let own = mesh.joint_light(1, body);
+        assert_eq!(own.sources[0].dir, there.sources[0].dir);
+        assert_eq!(own.sources[0].color, body.sources[0].color);
+        assert_eq!(own.ambient, body.ambient);
+
+        let mut shot = lighting;
+        shot.lights[0].pos = [3000, -100, 900];
+        mesh.light_by(&shot);
+        let own = mesh.joint_light(1, body);
+        let there = shot.latched(joints[1].t);
+        assert_eq!(own.sources[0].dir, there.sources[0].dir);
+    }
+
     /// A shot's light is latched where the room's would be, and not on a
     /// mesh with a light of its own.
     #[test]
@@ -7990,6 +8090,7 @@ mod tests {
             hidden_joints: 0,
             light_pos,
             per_joint_light: false,
+            own_light: None,
             complex_object: None,
             view_z_shift: 0,
             light_rotation: None,
@@ -8606,6 +8707,7 @@ mod tests {
             hidden_joints: 0,
             light_pos: None,
             per_joint_light: false,
+            own_light: None,
             complex_object: None,
             view_z_shift: 0,
             light_rotation: None,
@@ -8722,6 +8824,7 @@ mod tests {
                 hidden_joints: 0,
                 light_pos: None,
                 per_joint_light: false,
+                own_light: None,
                 complex_object: None,
                 view_z_shift: 0,
                 light_rotation: None,
@@ -8741,6 +8844,7 @@ mod tests {
                 hidden_joints: 0,
                 light_pos: None,
                 per_joint_light: false,
+                own_light: None,
                 complex_object: None,
                 view_z_shift: 0,
                 light_rotation: None,
@@ -8823,6 +8927,7 @@ mod tests {
                 hidden_joints: 0,
                 light_pos: None,
                 per_joint_light: false,
+                own_light: None,
                 complex_object: None,
                 view_z_shift: 0,
                 light_rotation: None,
@@ -9077,6 +9182,7 @@ mod tests {
             hidden_joints: 0,
             light_pos: None,
             per_joint_light: false,
+            own_light: None,
             complex_object: None,
             view_z_shift: 0,
             light_rotation: None,
@@ -11327,6 +11433,7 @@ mod tests {
             hidden_joints: 0,
             light_pos: None,
             per_joint_light: false,
+            own_light: None,
             complex_object: None,
             view_z_shift: 0,
             light_rotation: None,
@@ -11769,6 +11876,7 @@ mod tests {
             hidden_joints: 0,
             light_pos: None,
             per_joint_light: false,
+            own_light: None,
             complex_object: None,
             view_z_shift: 0,
             light_rotation: None,
@@ -11961,6 +12069,7 @@ mod tests {
             hidden_joints: 0b1,
             light_pos: None,
             per_joint_light: false,
+            own_light: None,
             complex_object: None,
             view_z_shift: 0,
             light_rotation: None,
@@ -12001,6 +12110,7 @@ mod tests {
             hidden_joints: 0,
             light_pos: None,
             per_joint_light: false,
+            own_light: None,
             complex_object: None,
             view_z_shift: 0,
             light_rotation: None,
@@ -12071,6 +12181,7 @@ mod tests {
             hidden_joints: 0,
             light_pos: None,
             per_joint_light: false,
+            own_light: None,
             complex_object: None,
             view_z_shift: 0,
             light_rotation: None,
@@ -12127,6 +12238,7 @@ mod tests {
             hidden_joints: 0,
             light_pos: None,
             per_joint_light: false,
+            own_light: None,
             complex_object: None,
             view_z_shift: 0,
             light_rotation: None,
@@ -12174,6 +12286,7 @@ mod tests {
             hidden_joints: 0,
             light_pos: None,
             per_joint_light: false,
+            own_light: None,
             complex_object: None,
             view_z_shift: 0,
             light_rotation: None,
@@ -12530,6 +12643,7 @@ mod tests {
             hidden_joints: 0,
             light_pos: None,
             per_joint_light: false,
+            own_light: None,
             complex_object: None,
             view_z_shift: 0,
             light_rotation: None,

@@ -872,6 +872,11 @@ function Re2EnemyApi:set_added_parts(parts) end
 ---@param parts integer A 32-bit mask, bit `n` for part `n`.
 function Re2EnemyApi:view_parts_alone(parts) end
 
+---Have the room's lights reach parts from their own place (their `Be_flg`'s
+---`0x1000`), not from the body's first part's.
+---@param parts integer A 32-bit mask, bit `n` for part `n`.
+function Re2EnemyApi:light_parts_alone(parts) end
+
 ---Have parts drawn while the body is in the camera cut's view again, after
 ---`e:view_parts_alone`.
 ---@param parts integer A 32-bit mask, bit `n` for part `n`.

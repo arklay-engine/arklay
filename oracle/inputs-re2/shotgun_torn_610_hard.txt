@@ -1,0 +1,30 @@
+# room 610 on HARD, Leon: aim the shotgun level and fire every 60 ticks (#343)
+380 aim
+400 aim fire
+405 aim
+460 aim fire
+465 aim
+520 aim fire
+525 aim
+580 aim fire
+585 aim
+640 aim fire
+645 aim
+700 aim fire
+705 aim
+760 aim fire
+765 aim
+820 aim fire
+825 aim
+880 aim fire
+885 aim
+940 aim fire
+945 aim
+1000 aim fire
+1005 aim
+1060 aim fire
+1065 aim
+1120 aim fire
+1125 aim
+1180 aim fire
+1185 aim
