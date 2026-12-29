@@ -31,6 +31,7 @@ input_shift = 344
 input_drop_early = true
 ticks = 700
 frames = [360, 699]
+keep_sound_3 = true
 fields = "room,cam,rng,rseed,p.hp,snd,es,spl,die,dieview"
 frame_stride = 8
 requires = ["es[5] == 3", "es[5] == 7", "snd has 3:13"]

@@ -11,6 +11,7 @@ ticks = 2720
 setup = { pos = [8430, 0, -10000], angle = 2048, health = 200, rnd = 6114, camera = 2, flags = [[4, 99]] }
 input = "g2_kill_509.txt"
 input_shift = 344
+keep_sound_3 = true
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgroom,snd,esp,spe"
 expect = "match"
 requires = ["zm0.r1 == 4", "p.beh == 6"]

@@ -55,6 +55,7 @@ setup_script = "mrx_604_leon.lua"
 input = "mrx_scene_step.txt"
 input_shift = 344
 voice_from_ref = true
+keep_sound_3 = true
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,snd,inv,zm*,fgstat,esp"
 expect = "match"
 requires = ["zm0.r1 == 13", "zm0.r2 == 18"]
@@ -76,6 +77,7 @@ setup_script = "mrx_604_claire.lua"
 input = "mrx_scene_step.txt"
 input_shift = 344
 voice_from_ref = true
+keep_sound_3 = true
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,snd,inv,zm*,fgstat,esp"
 expect = "match"
 requires = ["zm0.r1 == 14", "zm0.r2 == 12"]

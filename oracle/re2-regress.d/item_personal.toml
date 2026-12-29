@@ -25,6 +25,7 @@ ticks = 800
 input = "item_vaccine_615.txt"
 input_shift = 344
 setup = { pos = [300, 0, -24208], angle = 1024, health = 200, rnd = 6114, camera = 0, flags = [[4, 157], [4, 158]] }
+keep_sound_3 = true
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,snd,fgstat,ib"
 frames = [360, 799]
 expect = "match"

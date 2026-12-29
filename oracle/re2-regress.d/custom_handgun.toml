@@ -8,6 +8,7 @@ ticks = 1600
 setup_script = "custom_equip_118.lua"
 input = "custom_equip_118.txt"
 input_shift = 344
+keep_sound_3 = true
 fields = "room,cam,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,rng,inv,snd,zm0,zm1,zm2,zm3,zm4,zm5,fgstat,esp"
 frames = [360, 1599]
 # 0.03 measured
@@ -23,6 +24,7 @@ ticks = 1600
 setup_script = "custom_manual_118.lua"
 input = "custom_equip_118.txt"
 input_shift = 344
+keep_sound_3 = true
 fields = "room,cam,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,rng,inv,snd,zm0,zm1,zm2,zm3,zm4,zm5,fgstat,esp"
 frames = [360, 1599]
 # 0.03 measured

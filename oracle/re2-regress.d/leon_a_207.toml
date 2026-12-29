@@ -8,6 +8,7 @@ setup_script = "leon_a_207.lua"
 input = "leon_a_207.txt"
 input_shift = 344
 ticks = 2100
+keep_sound_3 = true
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,zm0,zm1,zm2,zm3,zd,fgstat"
 # from the room's return after the status screen; the window judged ends at the door's press. 0.95 measured: the
 # zombies close to cut 1's camera, their shading and their blood's place (oracle/re2-deviations.md, "Zombies")

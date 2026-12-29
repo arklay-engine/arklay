@@ -9,6 +9,7 @@ input_drop_early = true
 # Marvin's scene has a voice line, which ends by the recording's clock: the run takes its length from the reference
 voice_from_ref = true
 ticks = 1200
+keep_sound_3 = true
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,snd,bgm,xavol,msg,fgstat,fgitem,fgcom,zm0,zm1,zp,zd,rc"
 frames = [360, 1199]
 # 0.08 measured

@@ -239,6 +239,7 @@ ticks = 1900
 setup_script = "tyrant_rocket_702.lua"
 input = "tyrant_rocket_702.txt"
 input_shift = 344
+keep_sound_3 = true
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,snd,esp,spe"
 expect = "match"
 requires = ["zm0.r0 == 3", "snd"]

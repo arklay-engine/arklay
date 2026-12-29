@@ -286,6 +286,7 @@ ticks = 2900
 setup_script = "g4_second_617.lua"
 input = "g4_second_617.txt"
 input_shift = 344
+keep_sound_3 = true
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom,snd,esp,spe"
 expect = "match"
 requires = ["zm0.type == 1", "zm0.r1 == 15", "p.beh == 5", "snd has 2:1c", "snd has 4:2"]
@@ -345,6 +346,7 @@ ticks = 1720
 setup_script = "g4_kill_b04.lua"
 input = "g4_kill_b04.txt"
 input_shift = 344
+keep_sound_3 = true
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,zm0,fgstat,fgroom,snd,esp,spe"
 expect = "match"
 requires = ["zm0.type == 3", "zm0.r1 == 12", "zm0.life < 0", "zm0.r0 == 3", "zm0.r2 == 3"]

@@ -25,6 +25,7 @@ setup_script = "leon_a_204_entry.lua"
 input = "leon_a_204.txt"
 input_shift = 344
 ticks = 2600
+keep_sound_3 = true
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,zm0,zm1,zp"
 frames = [1700, 2599]
 # 0.14 measured, 0.6 at worst. The door's lit animation (from 2332)
