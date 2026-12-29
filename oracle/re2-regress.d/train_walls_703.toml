@@ -1,0 +1,36 @@
+# Room 703 with the train moving, from the platform between its cars in cut 8 (4:169 swaps camera 4 for it): the tunnel's
+# walls (objects 3 to 9, which `main_15` moves 1000 a tick along x) pass behind the cars. Every texel of theirs is half
+# blended. G5 isn't beaten (4:191 is down), so the last area's event doesn't end the game and the player stands there.
+# With the walls' texels opaque where they have no STP bit, as RE 1 has them, the mean is 0.19.
+[[run]]
+name = "train_walls_703_leon"
+room = "703"
+character = 0
+sound = false
+ticks = 584
+setup_script = "train_walls_703_leon.lua"
+input = "none.txt"
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgcom,fgkey,scene,om*,esp,clk"
+requires = ["fgcom bit 137", "cam == 8"]
+frames = [344, 583]
+frame_stride = 8
+frame_max_mean = 0.1
+expect = "match"
+record = "--warp 703:-26380:0:-23095:0:4 --warp-from 704 --flag 1:1 --flag 4:138 --flag 4:141 --flag 4:136 --flag 4:144 --flag 4:151 --flag 4:183 --flag 1:4 --flag 34:79 --flag 34:34 --flag 34:39 --flag 4:140 --flag 4:137 --flag 4:184 --flag 4:169 --var 35:100 --life 200"
+
+[[run]]
+name = "train_walls_703_claire"
+room = "703"
+character = 1
+player = 1
+sound = false
+ticks = 584
+setup_script = "train_walls_703_claire.lua"
+input = "none.txt"
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgcom,fgkey,scene,om*,esp,clk"
+requires = ["fgcom bit 137", "cam == 8"]
+frames = [344, 583]
+frame_stride = 8
+frame_max_mean = 0.1
+expect = "match"
+record = "--start claire --warp 703:-26380:0:-23095:0:4 --warp-from 704 --flag 1:1 --flag 4:138 --flag 4:141 --flag 4:136 --flag 4:144 --flag 4:151 --flag 4:183 --flag 1:4 --flag 34:79 --flag 34:34 --flag 34:39 --flag 4:140 --flag 4:137 --flag 4:184 --flag 4:169 --var 35:100 --life 200"

@@ -4329,7 +4329,8 @@ impl GameHost<'_> {
         // (0x43D5D0), which blends one with attribute 2 as `0x100000`, but
         // as `0x700000` in rooms 302 and 30A and, by the mode
         // `ObjTexture_set_tmd` (0x43D190) gives every object of room 60D, as
-        // `0x300000` there, which adds a quarter. The attribute's bits 2 and
+        // `0x300000` there, which adds a quarter. Objects 0 and 1 of 40B and
+        // 216 are drawn again without their STP texels. The attribute's bits 2 and
         // 3, the PlayStation's blend rate, aren't read.
         let water = at(1) == i64::from(crate::objects::WATER_OBJECT);
         if water || attr & 2 != 0 {
@@ -4337,6 +4338,8 @@ impl GameHost<'_> {
                 crate::model::PacketMix::SourceColour
             } else if stage_room == (6, 0x0D) {
                 crate::model::PacketMix::AddQuarter
+            } else if slot < 2 && matches!(stage_room, (4, 0x0B) | (2, 0x16)) {
+                crate::model::PacketMix::KnockOut
             } else {
                 crate::model::PacketMix::Weighted
             };
@@ -8469,6 +8472,51 @@ mod tests {
                 vec![CutEdit::BlendObject { slot: 4, mix }],
                 "{stage:X}{room:02X} {attr:X}"
             );
+        }
+    }
+
+    /// `Om_disp` draws the first two objects of rooms 40B and 216 again
+    /// without their STP texels, and no other room's: 703's tunnel walls
+    /// (objects 3 to 9) blend whole.
+    #[test]
+    fn two_objects_of_40b_and_216_keep_their_plain_texels_opaque() {
+        use crate::model::PacketMix;
+        for (stage, room, slot, mix) in [
+            (4, 0x0B, 0, PacketMix::KnockOut),
+            (4, 0x0B, 1, PacketMix::KnockOut),
+            (4, 0x0B, 2, PacketMix::Weighted),
+            (2, 0x16, 1, PacketMix::KnockOut),
+            (2, 0x0B, 0, PacketMix::Weighted),
+            // Extreme Battle's copies.
+            (13, 0x0B, 1, PacketMix::KnockOut),
+            (11, 0x16, 0, PacketMix::KnockOut),
+            (7, 0x03, 0, PacketMix::Weighted),
+            (7, 0x03, 3, PacketMix::Weighted),
+        ] {
+            let mut game = GameState::default();
+            game.id.stage = stage;
+            game.id.room = room;
+            game.objects = crate::objects::ObjectTable::new(5);
+            let call = [slot, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0];
+            exec(&mut game, "obj_model_set", &call);
+            let slot = slot as u8;
+            assert_eq!(
+                game.re2.pending_cuts,
+                vec![CutEdit::BlendObject { slot, mix }],
+                "{stage:X}{room:02X} {slot}"
+            );
+        }
+        // Water has no second draw, and an object without attribute 2 no blend.
+        for (id, attr, mix) in [(1, 2, Some(PacketMix::SourceColour)), (0, 0, None)] {
+            let mut game = GameState::default();
+            (game.id.stage, game.id.room) = (4, 0x0B);
+            game.objects = crate::objects::ObjectTable::new(5);
+            let call = [0, id, 0, 0, 0, 0, 0, 0, attr, 0, 0, 0, 0, 0, 0];
+            exec(&mut game, "obj_model_set", &call);
+            let edits: Vec<_> = (mix.into_iter())
+                .map(|mix| CutEdit::BlendObject { slot: 0, mix })
+                .collect();
+            assert_eq!(game.re2.pending_cuts, edits, "{id} {attr}");
         }
     }
 

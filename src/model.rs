@@ -55,6 +55,13 @@ pub enum PacketMix {
     /// By the record's blend weight, a half blend without one (`0x100000`).
     #[default]
     Weighted,
+    /// [`PacketMix::Weighted`], then the texels without the STP bit again,
+    /// opaque: `Om_disp` (`0x43D5D0`) draws objects 0 and 1 of RE2's rooms
+    /// 40B and 216 a second time with a texture whose STP texels are clear,
+    /// which `ObjTexture_convert` (`0x43CB10`) makes in those rooms alone. In
+    /// RE1 the texture's own texels decide it for every record
+    /// ([`Texture8::has_knockout_twin`]).
+    KnockOut,
     /// `source + destination`, saturating (`0x200000`): an RE2 door part
     /// with attribute `0x4000`.
     Add,
