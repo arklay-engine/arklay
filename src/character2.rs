@@ -2577,6 +2577,24 @@ const IRONS: u8 = 0x40;
 /// Irons's other id, whose `Spl_chenge04` cuts him in two.
 const IRONS_CUT: u8 = 0x42;
 
+/// The words of whoever has `splayer_work` hold its `Timer0` and `Timer1`
+/// (`+0x158`, `+0x15A`), which a scene's states and `Spl_Sp_Move`'s count in
+/// too: into the work before one of them runs.
+fn timers_from_partner(character: &mut Character) {
+    if let Some(words) = character.partner.as_deref() {
+        character
+            .work
+            .set_scene_timers([words.timer0, words.timer1]);
+    }
+}
+
+/// And back from the work after it ([`timers_from_partner`]).
+fn timers_to_partner(character: &mut Character) {
+    if let Some(words) = character.partner.as_deref_mut() {
+        [words.timer0, words.timer1] = character.work.scene_timers();
+    }
+}
+
 /// `Spl_Sp_Move` (`0x4f6e50`, `_Spl`'s `Routine_0` 8): a character's own
 /// scene, from the table at `0x53d6e8` by `Id` and `Routine_1`. Only `Routine_1`
 /// 0 has entries: 0x40's (Irons's death, `Spl_sp40_00`) and Ben's, 0x44's and
@@ -2586,6 +2604,7 @@ fn spl_sp_move(game: &mut GameState, character: &mut Character, tick: &Tick<'_>,
         return;
     }
     let irons = character.id == IRONS;
+    timers_from_partner(character);
     let effects = player2::spl_special(&mut character.work, &mut character.body, tick, |mover| {
         if irons {
             spl_sp40_00(mover)
@@ -2593,6 +2612,7 @@ fn spl_sp_move(game: &mut GameState, character: &mut Character, tick: &Tick<'_>,
             spl_sp44_00(mover)
         }
     });
+    timers_to_partner(character);
     if effects.shown
         && let Some(twin) = twin(character.id)
     {
@@ -2876,13 +2896,7 @@ fn spl(game: &mut GameState, character: &mut Character, tick: &Tick<'_>) -> Opti
         }
         None
     } else if player2::in_scenario(&character.work) {
-        // The words of whoever has `splayer_work` hold its `Timer0` and
-        // `Timer1`, which the scene's states count in too.
-        if let Some(words) = character.partner.as_deref() {
-            character
-                .work
-                .set_scene_timers([words.timer0, words.timer1]);
-        }
+        timers_from_partner(character);
         // A scene's Sherry or Ada climbs and jumps down on her own words,
         // which only `splayer_work` has, so the original's test for the
         // scene's routines (the partner bit clear or another work) is the
@@ -2942,9 +2956,7 @@ fn spl(game: &mut GameState, character: &mut Character, tick: &Tick<'_>) -> Opti
                 &mut game.re2.rnd,
             ),
         };
-        if let Some(words) = character.partner.as_deref_mut() {
-            [words.timer0, words.timer1] = character.work.scene_timers();
-        }
+        timers_to_partner(character);
         arrived
     } else if player2::in_auto(&character.work)
         && (sherry || ada)
@@ -9734,7 +9746,36 @@ pub(crate) mod tests {
             spl(&mut game, &mut character, &tick);
             let words = character.partner.as_deref().unwrap();
             assert_eq!((words.timer0, words.timer1), (0x800, -3), "{id:#x}");
+            // A step of the stairs ends (`Aida_mv07`, with no clip at once).
+            character.work.routine = [4, 0x1A, 4, 0];
+            spl(&mut game, &mut character, &tick);
+            let words = character.partner.as_deref().unwrap();
+            assert_eq!((words.timer0, words.timer1), (0x800, -4), "{id:#x}");
         }
+    }
+
+    /// A death in `Spl_Sp_Move` counts in the same `Timer0`: what its step 2
+    /// writes is the heading a scene's stairs then turn to, and `Timer1` stays
+    /// the partner's. No shipped room is known to have a partner die so.
+    #[test]
+    fn a_partners_own_scene_counts_in_its_one_timer0() {
+        let tick = spl_tick(&RoomState::default(), &Default::default());
+        let mut game = GameState::default();
+        let mut ben = Character {
+            partner: sherry(0).partner,
+            ..ben_dying(2, 0)
+        };
+        let words = ben.partner.as_deref_mut().unwrap();
+        (words.timer0, words.timer1) = (0x700, 3);
+        ben.work.set_scene_timers([0x10, 9]);
+        spl_sp_move(&mut game, &mut ben, &tick, SPLAYER_SLOT);
+        let words = ben.partner.as_deref().unwrap();
+        assert_eq!((words.timer0, words.timer1), (0x96, 3));
+        ben.work.routine = [4, 0x1A, 1, 0];
+        spl(&mut game, &mut ben, &tick);
+        assert_eq!(ben.body.angle, 0x400 - 0x50, "down to 0x96");
+        let words = ben.partner.as_deref().unwrap();
+        assert_eq!((words.timer0, words.timer1), (0x96, 3));
     }
 
     /// `Spl_Init` drops the partner's 0x1000 and sends anyone with 0x4000 to

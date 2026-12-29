@@ -345,11 +345,9 @@ pub struct Partner {
     /// The original has one `+0x158` and `+0x15A`; the port has three copies
     /// of them. `Character::start` is `sce_em_set`'s words, read only at the
     /// room's load (`Em_init_move`) before anything writes them. The work's
-    /// own are `Player_move`'s: `Spl_Scenario`'s states start from these and
-    /// leave theirs here (`Work::set_scene_timers`). `Spl_Sp_Move`'s deaths
-    /// count in the work's alone, and write them before they read them, as
-    /// every `Spl_Auto` state does with these: only the trace (`spl`) shows
-    /// these behind meanwhile.
+    /// own are `Player_move`'s: `Spl_Scenario`'s states and `Spl_Sp_Move`'s
+    /// deaths start from these and leave theirs here
+    /// (`Work::set_scene_timers`).
     pub timer0: i16,
     pub timer1: i16,
     pub timer2: i8,
