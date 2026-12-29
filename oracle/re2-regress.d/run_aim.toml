@@ -1,0 +1,86 @@
+# The weapon raised out of a run (`pl_br_02`, `0x4DA2E0`): with run and forward still held it tries the stairs, then a climb, and then the
+# aim. `p.as` is the player's `Routine_1`: 2 the run, 5 the aim, 7 the stairs, 8 the climb.
+
+# The handgun at room 11B's zombies, out of a straight run and a turning one
+[[run]]
+name = "run_aim_11b"
+room = "11B"
+sound = false
+ticks = 560
+input = "run_aim_11b.txt"
+input_shift = 344
+setup = { pos = [8000, 0, -19500], angle = 2048, health = 200, rnd = 6114, camera = 0, items = [[0, 2, 18], [1, 1, 1]], equip = 2, enemy_dest = [[2, 4096, 0], [3, 4096, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm*,zd,esp,fgstat"
+frames = [350, 559]
+frame_stride = 8
+requires = ["p.as == 2", "p.as == 5", "inv has 2:16"]
+expect = "match"
+record = "--rush 344 --warp 11B:8000:0:-19500:2048 --life 200 --no-enemies --keep-enemy 1 --keep-enemy 2 --keep-enemy 3"
+
+# Claire's at room 118's stairs, which win over the aim (`Sca_hit_stairs` first)
+[[run]]
+name = "run_aim_stairs_118"
+room = "118"
+character = 1
+player = 1
+sound = false
+ticks = 660
+input = "run_aim_stairs_118.txt"
+input_shift = 344
+setup = { pos = [-9900, 0, -5935], angle = 1024, health = 200, rnd = 6114, camera = 0, items = [[0, 3, 13], [1, 1, 1]], equip = 3 }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,esp,fgstat"
+frames = [360, 659]
+frame_stride = 8
+requires = ["p.as == 5", "p.as == 7", "p.y == -7200", "inv has 3:12"]
+expect = "match"
+record = "--start claire --rush 344 --warp 118:-9900:0:-5935:1024 --life 200 --no-enemies"
+
+# Leon's at room 306's boxes, whose climb (`Oma_pl_updown_ck`) wins over it too
+[[run]]
+name = "run_aim_climb_306"
+room = "306"
+sound = false
+ticks = 600
+input = "run_aim_climb_306.txt"
+input_shift = 344
+setup = { pos = [-21200, 0, -22850], angle = 1024, health = 200, rnd = 6114, camera = 0, items = [[0, 2, 18], [1, 1, 1]], equip = 2 }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,pon,esp,fgstat"
+frames = [360, 599]
+frame_stride = 8
+requires = ["p.as == 5", "p.as == 8", "p.y == -1800", "inv has 2:17"]
+expect = "match"
+record = "--no-enemies --rush 344 --warp 306:-21200:0:-22850:1024 --life 200"
+
+# The knife, Leon's
+[[run]]
+name = "run_aim_knife_leon_118"
+room = "118"
+sound = false
+ticks = 680
+input = "run_aim_knife_118.txt"
+input_shift = 344
+setup = { pos = [-24617, 0, -24996], angle = 1024, health = 200, rnd = 6114, camera = 0, items = [[0, 2, 18], [1, 1, 1]], equip = 2 }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,esp,fgstat"
+frames = [480, 679]
+frame_stride = 8
+requires = ["p.as == 2", "p.as == 5", "mot[0] == 2"]
+expect = "match"
+record = "--rush 480 --warp 118:-24617:0:-24996:1024 --life 200 --no-enemies"
+
+# The knife, Claire's
+[[run]]
+name = "run_aim_knife_claire_118"
+room = "118"
+character = 1
+player = 1
+sound = false
+ticks = 680
+input = "run_aim_knife_118.txt"
+input_shift = 344
+setup = { pos = [-24617, 0, -24996], angle = 1024, health = 200, rnd = 6114, camera = 0, items = [[0, 3, 13], [1, 1, 1]], equip = 3 }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,esp,fgstat"
+frames = [480, 679]
+frame_stride = 8
+requires = ["p.as == 2", "p.as == 5", "mot[0] == 2"]
+expect = "match"
+record = "--start claire --rush 480 --warp 118:-24617:0:-24996:1024 --life 200 --no-enemies"

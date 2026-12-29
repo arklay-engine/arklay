@@ -4113,7 +4113,7 @@ impl Mover<'_, '_> {
         if self.work.spd[0] > RUN_TURN_MIN_SPEED {
             self.turn(key, &RUN_TURN);
         }
-        self.stairs_branch(key);
+        self.end_branch(key);
     }
 
     fn pl_br_backward(&mut self, key: u16) {
@@ -17632,6 +17632,31 @@ mod tests {
         slow.tick(input(true, false, true), 200);
         slow.tick(input(true, true, true), 200);
         assert_eq!(slow.player.angle, 0);
+    }
+
+    /// `pl_br_02`'s end: the aim button raises the weapon out of a run that
+    /// goes on, turning or not, unless there is none in hand.
+    #[test]
+    fn the_weapon_is_raised_out_of_a_run() {
+        for right in [false, true] {
+            for (id, routine) in [(2, MOVE_AIM), (1, MOVE_AIM), (0, MOVE_RUN)] {
+                let mut setup = armed(true, false);
+                setup.weapon.id = id;
+                setup.tick(input(true, right, true), 200);
+                setup.tick(input(true, right, true), 200);
+                assert_eq!(setup.work.routine[..2], [MODE_MOVE, MOVE_RUN]);
+                let aim = Input {
+                    aim: true,
+                    ..input(true, right, true)
+                };
+                setup.tick(aim, 200);
+                assert_eq!(
+                    setup.work.routine[..2],
+                    [MODE_MOVE, routine],
+                    "weapon {id}, turning {right}"
+                );
+            }
+        }
     }
 
     /// TOFU's run (`pl_mv_02`) drops kind 1's row 0x26 on part 0 on every

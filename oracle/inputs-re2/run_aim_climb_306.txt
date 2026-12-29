@@ -1,0 +1,12 @@
+# room 306's boxes from the drained pit (oracle/re2-regress.d/run_aim.toml): back off, run at the first and aim out of the run, run into it
+# and press action and aim at once, which climbs it, then run across the top and aim out of the run
+360 down
+385 up run
+390 up run aim
+410 up run
+440 up run aim action
+444 up run
+500 up run aim
+520 aim fire
+524 aim
+550

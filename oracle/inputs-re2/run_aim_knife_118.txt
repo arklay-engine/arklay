@@ -1,0 +1,22 @@
+# room 118, no enemies (oracle/re2-regress.d/run_aim.toml): EQUIP the knife from slot 1, run and raise it out of the run, slash, run on, and raise
+# it out of a run that turns
+360 start
+364
+396 right
+400
+416 confirm
+420
+436 confirm
+440
+476 start
+480
+490 up run
+500 up run aim
+520 aim fire
+525 aim
+560 up left run
+572 up left run aim
+590 aim fire
+595 aim
+620 up run
+630
