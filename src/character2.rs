@@ -547,6 +547,9 @@ pub fn pl_bow(game: &mut GameState, sca: Option<&crate::state::Sca>) {
     let calls = std::mem::take(&mut game.re2.player.effects);
     esp_calls(game, calls, crate::esp2::Body::Player);
     let water = water_areas(game);
+    let origin = game.origin();
+    // `scd_var_stage` (from 0) and `scd_var_room` 4 and 9.
+    let shaft = (origin.re2_stage(), origin.room) == (5, 9);
     let re2 = &mut game.re2;
     let mut bodies = bow_bodies(re2);
     let quiver = re2.player.quiver.get_or_insert_with(Default::default);
@@ -556,6 +559,7 @@ pub fn pl_bow(game: &mut GameState, sca: Option<&crate::state::Sca>) {
         objects: &game.objects.records,
         water: &water,
         rnd: &mut re2.rnd,
+        shaft,
         calls: Vec::new(),
     };
     crate::bow2::pl_bow(quiver, &mut world);

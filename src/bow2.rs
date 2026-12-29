@@ -36,6 +36,11 @@ const TAIL: [i32; 3] = [0, 0x1BB, 0];
 const REACH: [i16; 4] = [-500, 0, 375, 25];
 const IDENTITY: [[i16; 3]; 3] = [[0x1000, 0, 0], [0, 0x1000, 0], [0, 0, 0x1000]];
 
+/// Room 509's arena (`0x53A5F8`), `Hani_ck`'s `x`, `z`, width and depth, and how
+/// far a bolt stopped off it goes up each tick.
+const SHAFT_AREA: [i16; 4] = [-8800, -29000, 26600, 25800];
+const SHAFT_RISE: i32 = 0xB4;
+
 /// What a bolt hangs from: the hand (part 11), or an enemy's part it struck.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Parent {
@@ -315,8 +320,9 @@ pub struct World<'a> {
     pub objects: &'a [crate::objects::ObjectRecord],
     pub water: &'a [crate::zombie2::WaterArea],
     pub rnd: &'a mut crate::zombie2::Rnd,
-    /// `scd_var_stage` 4, room 9: a bolt's wobble there drops it 0xB4 off the
-    /// `Hani_ck` area, which isn't ported.
+    /// The room is `scd_var_stage` 4's 9, 509: a bolt stopped off its arena
+    /// ([`SHAFT_AREA`]) rides up.
+    pub shaft: bool,
     pub calls: Vec<Call>,
 }
 
@@ -515,7 +521,7 @@ fn tick_bolt(
             if bolt.state == 2 {
                 stop(bolt, world);
             }
-            wobble(bolt);
+            wobble(bolt, world.shaft);
         }
         4 => {
             let side = bolt.local.t[2];
@@ -647,8 +653,10 @@ fn stop(bolt: &mut Bolt, world: &mut World<'_>) {
     }
 }
 
-/// State 3: it quivers, less each tick, for 20 ticks.
-fn wobble(bolt: &mut Bolt) {
+/// State 3: it quivers, less each tick, for 20 ticks. One stopped off room
+/// 509's arena goes up all the while, as the lift's shaft does past it
+/// (`0x4D78D3`).
+fn wobble(bolt: &mut Bolt, shaft: bool) {
     let swing = i16::from(bolt.swing)
         .wrapping_mul(bolt.count)
         .wrapping_mul(8);
@@ -659,6 +667,16 @@ fn wobble(bolt: &mut Bolt) {
     if count == 0 {
         bolt.state = 4;
     }
+    let t = &mut bolt.world.t;
+    if shaft && !hani_ck(*t, SHAFT_AREA) {
+        t[1] = t[1].wrapping_sub(SHAFT_RISE);
+    }
+}
+
+/// `Hani_ck` (`0x4B2190`): `at` is in the area of `x`, `z`, width and depth.
+fn hani_ck(at: [i32; 3], [x, z, width, depth]: [i16; 4]) -> bool {
+    at[0].wrapping_sub(i32::from(x)) as u32 <= i32::from(width) as u32
+        && at[2].wrapping_sub(i32::from(z)) as u32 <= i32::from(depth) as u32
 }
 
 /// The body a bolt is in and that part's matrix.
@@ -792,6 +810,7 @@ mod tests {
                     objects,
                     water: &[],
                     rnd: &mut rnd,
+                    shaft: false,
                     calls: Vec::new(),
                 };
                 pl_bow(&mut quiver, &mut world);
@@ -801,6 +820,42 @@ mod tests {
         assert_eq!(fly(-1000, &objects), 3, "stopped, and wobbling");
         assert_eq!(fly(-1000, &[]), 1, "nothing there");
         assert_eq!(fly(-2300, &objects), 1, "over the box");
+    }
+
+    /// `pl_bow`'s state 3 in room 509 (`0x4D78D3`): a bolt stopped off the
+    /// arena goes up 0xB4 on each of its 21 ticks, one stopped in it or in
+    /// another room stays.
+    #[test]
+    fn a_bolt_stopped_off_room_509s_arena_rides_up() {
+        let end = |shaft: bool, x: i32| {
+            let mut quiver = Quiver::default();
+            quiver.bolts[0].state = 2;
+            quiver.bolts[0].world.t = [x, -3000, -15000];
+            let mut rnd = crate::zombie2::Rnd::default();
+            let mut ticks = 0;
+            while quiver.bolts[0].state != 4 {
+                let mut world = World {
+                    bodies: &mut [],
+                    sca: None,
+                    objects: &[],
+                    water: &[],
+                    rnd: &mut rnd,
+                    shaft,
+                    calls: Vec::new(),
+                };
+                pl_bow(&mut quiver, &mut world);
+                ticks += 1;
+            }
+            // `stop` goes 400 on along the bolt's `y`.
+            (ticks, quiver.bolts[0].world.t[1] + 3000 - 400)
+        };
+        assert_eq!(end(true, -9400), (21, -21 * 0xB4));
+        assert_eq!(end(true, 0), (21, 0));
+        assert_eq!(end(false, -9400), (21, 0));
+        assert!(hani_ck([-8800, 0, -29000], SHAFT_AREA));
+        assert!(hani_ck([17800, 0, -3200], SHAFT_AREA));
+        assert!(!hani_ck([17801, 0, -3200], SHAFT_AREA));
+        assert!(!hani_ck([0, 0, -29001], SHAFT_AREA));
     }
 
     /// `pl_bow` hands `Esp_call` the stuck part's `Workm` (`0x4D7BC1`,

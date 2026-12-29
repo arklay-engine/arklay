@@ -392,6 +392,9 @@ pub struct Re2State {
     /// Ada 0xE, Sherry 0xF. [`crate::state::RoomId::player_flag`] stays the
     /// scenario's, which picks the RDT and the room's sound folder.
     pub pl_id: u8,
+    /// The handgun's first frame (`0x53A30B`) as the process's loads of it
+    /// have left it: the session's screen statics', put here each tick.
+    pub handgun: crate::player2::HandgunFrame,
     /// What `St_chenge_pl` and `Set_room` keep of the scenario's character
     /// while Ada or Sherry plays ([`crate::game::pl_change2`]).
     pub pl_stash: PlStash,
@@ -1430,6 +1433,7 @@ impl Default for Re2State {
             partner_life: PARTNER_LIFE,
             partner_poisoned: false,
             pl_id: 0,
+            handgun: crate::player2::HandgunFrame::default(),
             pl_stash: PlStash::default(),
             ex_times: [0; 3],
             ex_door_words: Default::default(),

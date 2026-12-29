@@ -5600,6 +5600,7 @@ impl GameSession {
         }
         let message_before = self.game.message.menu_choice_id() & 0x80 != 0;
         self.game.buffer_half = self.buffer_half;
+        self.game.re2.handgun = self.screen_statics.re2_handgun_frame();
         // `Game` is 1 from a script's request of the status screen, and the
         // fade back from a screen or the get-item window is fade 0's.
         self.game.re2.clock.counts =
