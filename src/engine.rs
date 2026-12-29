@@ -24918,6 +24918,11 @@ pub(crate) fn settle_re2_start(
     // The pass's draw keeps the boxes as `Old_x2`, `Old_y2` and `Old_z2` for
     // the first live tick's `Om_move`.
     crate::character2::keep_old_boxes(game, walled);
+    // `Scr_effect` ends the pass, so a quake the load's scripts began takes a
+    // step. The move is this pass's frame's alone.
+    let shake = game.screen_shake;
+    game.tick_re2_quake();
+    game.screen_shake = shake;
     if pending.pos.is_some() {
         (player.pos, player.angle) = (stood, faced);
         let pending = &mut game.re2.pending_player;
@@ -36280,6 +36285,23 @@ mod tests {
             session.game.re2.set_flag(STATUS_BANK, STATUS_QUAKE_2, 0);
             session.re2_stopped_enemy_pass(&pack);
             assert_eq!(session.game.screen_offset(), [0, 0]);
+        }
+    }
+
+    /// A start's last stopped pass ends in `Scr_effect` as any pass does, so
+    /// a quake its scripts began is a step on by the first live tick, whose
+    /// own frame doesn't have the pass's move.
+    #[test]
+    fn re2_a_start_takes_the_quakes_first_step() {
+        use crate::scd2::host::{STATUS_BANK, STATUS_QUAKE};
+        for (quakes, step) in [(1, 1), (0, 0)] {
+            let mut game = game::GameState::default();
+            let room = RoomState::default();
+            let mut player = player::spawn(RoomId::parse("1000").unwrap(), &room);
+            game.re2.set_flag(STATUS_BANK, STATUS_QUAKE, quakes);
+            settle_re2_start(&room, &mut game, &mut player, None);
+            assert_eq!(game.re2.quake, step);
+            assert_eq!(game.screen_offset(), [0, 0]);
         }
     }
 

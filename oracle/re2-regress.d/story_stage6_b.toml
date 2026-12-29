@@ -300,8 +300,7 @@ expect = "match"
 record = "--warp 611:3801:0:-21601:2703:11 --warp-from 60C --flag 3:36 --flag 3:161 --flag 34:14 --flag 4:106 --flag 4:130 --life 200"
 
 # Leon B takes the Master Key (item 98) in 604 after Mr. X's scene (4:92).
-# The room quakes (1:28), and the original's quake is a step ahead: it has counted since before the warp's tick 344. So
-# its picture is a pixel off on some ticks (frame mean 1.21)
+# The room quakes (1:28) from the load on: 0.02 measured, and 1.21 with `Scr_quake`'s step one behind.
 [[run]]
 name = "story_b_604_key_leon"
 room = "604"
@@ -316,7 +315,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["inv has 62:2"]
 frames = [344, 843]
 frame_stride = 8
-frame_max_mean = 1.5
+frame_max_mean = 0.05
 expect = "match"
 record = "--warp 604:-25346:-18000:-14052:0:0 --warp-from 603 --flag 1:1 --flag 4:92 --life 200"
 
