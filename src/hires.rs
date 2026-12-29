@@ -141,21 +141,32 @@ impl HdTable {
             files.entry(hash).or_insert(path);
         }
         let is_mask = |hash: &u32| files.get(hash).is_some_and(|path| in_mask_dir(path));
-        let mut paired = HashMap::new();
-        for path in &lists {
-            let Ok(data) = pack.read(path) else {
-                continue;
-            };
-            let hashes: Vec<u32> = data
-                .as_chunks::<4>()
-                .0
+        let lists: Vec<Vec<u32>> = lists
+            .iter()
+            .filter_map(|path| {
+                let data = pack.read(path).ok()?;
+                let words = data.as_chunks::<4>().0.iter();
+                Some(words.map(|&bytes| u32::from_le_bytes(bytes)).collect())
+            })
+            .collect();
+        // Only a loader that names the background first can end a list with
+        // a mask, and only one that names the mask first can begin with one.
+        let masks_at = |end: fn(&[u32]) -> Option<&u32>| {
+            lists
                 .iter()
-                .map(|&bytes| u32::from_le_bytes(bytes))
-                .collect();
-            for pair in hashes.windows(2) {
-                if is_mask(&pair[0]) && !is_mask(&pair[1]) {
-                    paired.entry(pair[1]).or_insert(pair[0]);
-                }
+                .filter(|list| end(list).is_some_and(is_mask))
+                .count()
+        };
+        let background_first = masks_at(<[u32]>::last) > masks_at(<[u32]>::first);
+        let mut paired = HashMap::new();
+        for pair in lists.iter().flat_map(|list| list.windows(2)) {
+            let (mask, background) = if background_first {
+                (pair[1], pair[0])
+            } else {
+                (pair[0], pair[1])
+            };
+            if is_mask(&mask) && !is_mask(&background) {
+                paired.entry(background).or_insert(mask);
             }
         }
         if shapes {
@@ -210,9 +221,11 @@ impl HdTable {
     /// Many masks' hashes depend on what the loader's surface held before
     /// the mask was written, so their names can't be worked out from the
     /// mask alone. The loader lists each room's hashes in load order
-    /// (`cache/ROOM0000.dat`, little-endian words), and a camera's mask is
-    /// loaded just before its background: an entry under a `mask/` directory
-    /// followed by one that isn't pairs the two.
+    /// (`cache/ROOM0000.dat`, little-endian words), and a camera's mask and
+    /// background are loaded one after the other, so an entry under a `mask/`
+    /// directory and a neighbour that isn't are a pair. RE1's loader takes
+    /// the mask first, RE2's the background; the ends of the lists tell which
+    /// ([`HdTable::scan`]).
     pub fn paired_masks(&self, background: &[Candidate]) -> Vec<Candidate> {
         background
             .iter()
@@ -251,12 +264,19 @@ const SHAPE_MIN_IOU: f32 = 0.9;
 /// How far the best camera's IoU must lead the runner-up's.
 const SHAPE_MIN_MARGIN: f32 = 0.05;
 
+/// The smallest likeness ([`MaskShape::likeness`]) of a replacement mask to a
+/// page it covers the same texels of. A page that is nearly full overlaps
+/// every other such page, whatever is drawn on it.
+const SHAPE_MIN_LIKENESS: f32 = 0.5;
+
 /// The coverage of a room mask in its 256 x 256 hash window: which texels
-/// are drawn, within the extent the original page fills.
+/// are drawn, within the extent the original page fills, and how bright.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct MaskShape {
     extent: [usize; 2],
     covered: Vec<bool>,
+    /// Red, green and blue added up; zero where nothing is drawn.
+    brightness: Vec<u16>,
 }
 
 impl MaskShape {
@@ -269,16 +289,24 @@ impl MaskShape {
             (page.height as usize).min(Self::SIZE),
         ];
         let mut covered = vec![false; Self::SIZE * Self::SIZE];
-        if page.rgba.len() < page.width as usize * page.height as usize * 4 {
-            return MaskShape { extent, covered };
-        }
-        for y in 0..extent[1] {
-            for x in 0..extent[0] {
-                let alpha = page.rgba[(y * page.width as usize + x) * 4 + 3];
-                covered[y * Self::SIZE + x] = alpha != 0;
+        let mut brightness = vec![0; Self::SIZE * Self::SIZE];
+        let texels = page.rgba.as_chunks::<4>().0;
+        if texels.len() >= page.width as usize * page.height as usize {
+            for y in 0..extent[1] {
+                for x in 0..extent[0] {
+                    let [r, g, b, a] = texels[y * page.width as usize + x];
+                    if a != 0 {
+                        covered[y * Self::SIZE + x] = true;
+                        brightness[y * Self::SIZE + x] = [r, g, b].map(u16::from).iter().sum();
+                    }
+                }
             }
         }
-        MaskShape { extent, covered }
+        MaskShape {
+            extent,
+            covered,
+            brightness,
+        }
     }
 
     /// The coverage of an HD mask spanning the whole window, brought down
@@ -287,25 +315,33 @@ impl MaskShape {
     fn of_replacement(hd: &Image) -> Self {
         let (width, height) = (hd.width as usize, hd.height as usize);
         let mut covered = vec![false; Self::SIZE * Self::SIZE];
-        if width >= Self::SIZE && height >= Self::SIZE && hd.rgba.len() >= width * height * 4 {
+        let mut brightness = vec![0; Self::SIZE * Self::SIZE];
+        let texels = hd.rgba.as_chunks::<4>().0;
+        if width >= Self::SIZE && height >= Self::SIZE && texels.len() >= width * height {
             for y in 0..Self::SIZE {
                 let rows = y * height / Self::SIZE..(y + 1) * height / Self::SIZE;
                 for x in 0..Self::SIZE {
                     let columns = x * width / Self::SIZE..(x + 1) * width / Self::SIZE;
-                    let mut drawn = 0;
+                    let (mut drawn, mut sum) = (0, 0);
                     for row in rows.clone() {
-                        drawn += columns
-                            .clone()
-                            .filter(|&column| hd.rgba[(row * width + column) * 4 + 3] >= 128)
-                            .count();
+                        for &[r, g, b, a] in &texels[row * width..][columns.clone()] {
+                            if a >= 128 {
+                                drawn += 1;
+                                sum += [r, g, b].map(usize::from).iter().sum::<usize>();
+                            }
+                        }
                     }
-                    covered[y * Self::SIZE + x] = drawn * 2 > rows.len() * columns.len();
+                    if drawn * 2 > rows.len() * columns.len() {
+                        covered[y * Self::SIZE + x] = true;
+                        brightness[y * Self::SIZE + x] = (sum / drawn) as u16;
+                    }
                 }
             }
         }
         MaskShape {
             extent: [Self::SIZE; 2],
             covered,
+            brightness,
         }
     }
 
@@ -325,6 +361,38 @@ impl MaskShape {
             0.0
         } else {
             both as f32 / either as f32
+        }
+    }
+
+    /// How alike the art of two masks is where both are drawn: the
+    /// correlation of their brightness, 1 for the same picture in any light
+    /// and about 0 for two unrelated ones. Art of a single brightness tells
+    /// nothing and counts as alike.
+    fn likeness(&self, other: &MaskShape) -> f32 {
+        let pairs = || {
+            (0..self.covered.len())
+                .filter(|&i| self.covered[i] && other.covered[i])
+                .map(|i| {
+                    (
+                        f64::from(self.brightness[i]),
+                        f64::from(other.brightness[i]),
+                    )
+                })
+        };
+        let count = pairs().count().max(1) as f64;
+        let (a, b) = pairs().fold((0.0, 0.0), |sum, (a, b)| (sum.0 + a, sum.1 + b));
+        let (a_mean, b_mean) = (a / count, b / count);
+        let (mut a_spread, mut b_spread, mut shared) = (0.0, 0.0, 0.0);
+        for (a, b) in pairs() {
+            let (a, b) = (a - a_mean, b - b_mean);
+            a_spread += a * a;
+            b_spread += b * b;
+            shared += a * b;
+        }
+        if a_spread == 0.0 || b_spread == 0.0 {
+            1.0
+        } else {
+            (shared / (a_spread * b_spread).sqrt()) as f32
         }
     }
 }
@@ -388,8 +456,9 @@ fn room_cameras(pack: &Pack) -> Vec<RoomCamera> {
 /// uses is brought down to one texel per original texel and compared with
 /// the mask page of every camera still missing one. A replacement whose
 /// coverage overlaps one camera's page with an IoU of at least
-/// [`SHAPE_MIN_IOU`], [`SHAPE_MIN_MARGIN`] ahead of any other camera, is
-/// paired with that camera's background as a room list would pair it.
+/// [`SHAPE_MIN_IOU`], [`SHAPE_MIN_MARGIN`] ahead of any other camera, and
+/// whose art is like the page's ([`SHAPE_MIN_LIKENESS`]), is paired with that
+/// camera's background as a room list would pair it.
 /// Cameras whose pages are identical are one candidate and share the match,
 /// and one whose page is identical to a camera that has its mask takes
 /// that camera's.
@@ -477,7 +546,7 @@ fn match_mask_shapes(pack: &Pack, files: &HashMap<u32, String>, paired: &mut Has
     let matches = parallel_map(&unused, |&(hash, path)| {
         let shape = MaskShape::of_replacement(&load(pack, path).ok()?);
         let (group, score) = clear_winner(missing.iter().map(|(_, page, _)| page.iou(&shape)))?;
-        Some((group, score, hash))
+        (missing[group].1.likeness(&shape) >= SHAPE_MIN_LIKENESS).then_some((group, score, hash))
     });
     // The best replacement for each group, by IoU.
     let mut best: BTreeMap<usize, (f32, u32)> = BTreeMap::new();
@@ -1349,9 +1418,6 @@ mod tests {
 
     #[test]
     fn a_room_list_pairs_each_mask_with_the_background_after_it() {
-        let words = |hashes: &[u32]| -> Vec<u8> {
-            hashes.iter().flat_map(|hash| hash.to_le_bytes()).collect()
-        };
         let mut writer = crate::pack::PackWriter::new();
         for path in [
             "hires/hires/mask/BE528391.webp",
@@ -1398,6 +1464,53 @@ mod tests {
         assert!(paired(0x3c52_c827).is_empty());
         assert!(paired(0xd1d1_44a8).is_empty());
         assert!(paired(0x1234_5678).is_empty());
+    }
+
+    /// A room list of `hashes`.
+    fn words(hashes: &[u32]) -> Vec<u8> {
+        hashes.iter().flat_map(|hash| hash.to_le_bytes()).collect()
+    }
+
+    #[test]
+    fn a_list_that_ends_with_a_mask_names_each_background_first() {
+        let mut writer = crate::pack::PackWriter::new();
+        for path in [
+            "hires/mask/BE528391.webp",
+            "hires/mask/C5157461.webp",
+            "hires/bgd/F9E129D5.webp",
+        ] {
+            writer.add(path, Vec::new()).unwrap();
+        }
+        // A background without a mask, then two with one. The other room's
+        // list ends with a camera that has none.
+        for (room, list) in [
+            (
+                "0000",
+                &[
+                    0x3c52_c827,
+                    0xf9e1_29d5,
+                    0xbe52_8391,
+                    0xdd17_f52f,
+                    0xc515_7461,
+                ][..],
+            ),
+            ("0010", &[0xd1d1_44a8, 0xbe52_8391, 0x1234_5678]),
+        ] {
+            writer
+                .add(&format!("hires/cache/room{room}.dat"), words(list))
+                .unwrap();
+        }
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let mut paired: Vec<(u32, u32)> = HdTable::scan(&pack).paired.into_iter().collect();
+        paired.sort_unstable();
+        assert_eq!(
+            paired,
+            [
+                (0xd1d1_44a8, 0xbe52_8391),
+                (0xdd17_f52f, 0xc515_7461),
+                (0xf9e1_29d5, 0xbe52_8391),
+            ]
+        );
     }
 
     #[test]
@@ -2075,6 +2188,21 @@ mod tests {
         assert!(page.iou(&hd(254)) < 1.0);
     }
 
+    #[test]
+    fn masks_of_the_same_art_are_alike_in_any_light() {
+        let art = |x: u32, y: u32| ((x / 8 * 37 + y / 8 * 91) % 128) as u8;
+        let page = MaskShape::of_page(&image_of(256, 256, |x, y| {
+            [art(x, y), 0, 0, if x < 200 { 255 } else { 0 }]
+        }));
+        let hd = |texel: &dyn Fn(u32, u32) -> u8| {
+            MaskShape::of_replacement(&image_of(512, 512, |x, y| [texel(x / 2, y / 2), 0, 0, 255]))
+        };
+        assert!(page.likeness(&hd(&|x, y| art(x, y) / 2 + 60)) > 0.99);
+        assert!(page.likeness(&hd(&|x, y| art(y, x + 40))) < SHAPE_MIN_LIKENESS);
+        // One brightness all over: nothing to compare.
+        assert_eq!(page.likeness(&hd(&|_, _| 9)), 1.0);
+    }
+
     /// A PNG of `image`, alpha kept.
     #[cfg(feature = "hd")]
     fn png_of(image: &Image) -> Vec<u8> {
@@ -2202,6 +2330,40 @@ mod tests {
         assert_eq!(HdTable::scan_with(&pack, false).paired.len(), 1);
     }
 
+    #[test]
+    #[cfg(feature = "hd")]
+    fn a_mask_of_other_art_is_not_paired_by_its_shape() {
+        let art = |x: u32, y: u32| ((x / 8 * 37 + y / 8 * 91) % 128) as u8 + 64;
+        // A page that is full but for a corner, as a wide mask's is.
+        let mask = |size: u32, art: &dyn Fn(u32, u32) -> u8| {
+            image_of(size, size, |x, y| {
+                let (x, y) = (x * 256 / size, y * 256 / size);
+                if x < 240 || y < 240 {
+                    [art(x, y), 80, 80, 255]
+                } else {
+                    [0, 0, 0, 0]
+                }
+            })
+        };
+        let background = image_of(320, 240, |_, _| [8, 0, 0, 255]);
+        let paired = |hd: Image| {
+            let mut writer = crate::pack::PackWriter::new();
+            for (path, image) in [
+                ("room/1000/mask/00.bmp", &mask(256, &art)),
+                ("room/1000/cut/00.bmp", &background),
+            ] {
+                writer
+                    .add(path, crate::bmp::encode_to_vec(image).unwrap())
+                    .unwrap();
+            }
+            writer.add("hires/mask/11111111.png", png_of(&hd)).unwrap();
+            let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+            HdTable::scan(&pack).paired_masks(&image_candidates(&background))
+        };
+        assert!(!paired(mask(512, &art)).is_empty());
+        assert!(paired(mask(512, &|x, y| art(y, x + 40))).is_empty());
+    }
+
     /// Every camera's mask page, background and whether its mask resolves.
     fn real_cameras(pack: &Pack, table: &HdTable) -> Vec<(String, Image, Option<Found>)> {
         room_cameras(pack)
@@ -2225,6 +2387,41 @@ mod tests {
                 Some((camera.mask, page, found))
             })
             .collect()
+    }
+
+    #[test]
+    #[ignore = "requires ARKLAY_RE2_PACK and ARKLAY_RE2_HD"]
+    fn real_re2_masks_carry_their_cameras_art() {
+        let (Ok(base), Ok(hd)) = (
+            std::env::var("ARKLAY_RE2_PACK"),
+            std::env::var("ARKLAY_RE2_HD"),
+        ) else {
+            return;
+        };
+        let pack = Pack::open_layered(std::path::Path::new(&base), &[std::path::PathBuf::from(hd)])
+            .unwrap();
+        let table = HdTable::scan(&pack);
+        let cameras = real_cameras(&pack, &table);
+        let likeness = parallel_map(&cameras, |(_, page, found)| {
+            let hd = load(&pack, &found.as_ref()?.path).ok()?;
+            let (page, hd) = (MaskShape::of_page(page), MaskShape::of_replacement(&hd));
+            Some((page.likeness(&hd), page.iou(&hd)))
+        });
+        let mut unlike = 0;
+        for ((name, _, found), likeness) in cameras.iter().zip(&likeness) {
+            if let (Some(found), Some((likeness, iou))) = (found, likeness)
+                && *likeness < SHAPE_MIN_LIKENESS
+            {
+                eprintln!(
+                    "{name} {} likeness {likeness:.2} overlap {iou:.2}",
+                    found.path
+                );
+                unlike += 1;
+            }
+        }
+        let named = likeness.iter().flatten().count();
+        eprintln!("{named} of {} masks have an HD file", cameras.len());
+        assert_eq!(unlike, 0);
     }
 
     #[test]
