@@ -812,7 +812,7 @@ impl Font {
 
     /// The byte RE 2's self-destruct clock draws its seconds' mark with: the
     /// converted sheet's cell for the straight quote, or the Western sheet's
-    /// own quote in a font with nothing there.
+    /// own quote in a font with nothing there or, in Japanese, a kana.
     pub fn clock_quote(&self) -> u8 {
         const OWN: u8 = crate::convert_re2::STRAIGHT_QUOTE;
         let inked = |glyph: Glyph| {
