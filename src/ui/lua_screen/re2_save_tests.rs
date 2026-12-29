@@ -1016,8 +1016,6 @@ fn left_and_right_step_the_name_scroll_between_0_and_21() {
     assert_eq!((sv(&screen)[4], screen.value("sv_scroll")), (1, 0));
 }
 
-/// The leave row's footer says what leaving does: "Do not save" here, as
-/// the load screen's says "Do not load"; the new file's row has none.
 /// A save's row is blue for Leon and red for Claire, white for either on
 /// EASY (`0x4315D0`), and the footer's name blue or red on any difficulty.
 #[test]
@@ -1067,6 +1065,8 @@ fn a_saves_row_and_footer_have_its_players_colour() {
     }
 }
 
+/// The leave row's footer says what leaving does: "Do not save" here, as
+/// the load screen's says "Do not load"; the new file's row has none.
 #[test]
 fn the_leave_row_has_its_footer_in_save_mode() {
     let dir = folder("leave-footer");

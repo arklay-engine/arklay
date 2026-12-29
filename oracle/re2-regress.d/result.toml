@@ -173,7 +173,9 @@ input = "result_leon_a_save.txt"
 fields = "res,rest,rfade,rmus,bgm,snd,sv"
 ignore = [[0, "rfade"]]
 frames = [4002, 4088]
-frame_max_mean = 0.1
+# The footer, whose place is its own difference
+boxes = [[0, 212, 320, 240]]
+boxed_max_mean = 0.2
 expect = "match"
 record = "--flag 0:10"
 

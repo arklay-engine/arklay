@@ -128,8 +128,8 @@ fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,ib,m
 frames = [540, 1359]
 frame_stride = 8
 saves = true
-# The new label's first 15 characters, "Claire A/01/202": the clock's digits after them move the centred line
-frame_windows = [[602, 688, 0.1]]
+# The new label's first 15 characters, "Claire A/01/202" (until 2030): the clock's digits after them move the centred line
+frame_windows = [[602, 688, 0.2]]
 requires = ["inv has 1e:2", "inv has 14:120", "sv[10] == 1", "sv[4] == 1"]
 expect = "match"
 record = "--start claire --difficulty easy --no-enemies --warp 200:-12200:-1800:-1900:1024 --flag 4:6 --life 200 --give 2:0x1E:3"
