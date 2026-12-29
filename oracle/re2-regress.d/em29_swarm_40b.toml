@@ -10,6 +10,20 @@ fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,neck,zm*"
 expect = "match"
 record = "--warp 40B:-7824:0:-25140:2000:0 --life 200"
 
+# swarm_stand_40b with the game's sound: a roach's wings beat every 16th tick of its jump, from the second half of the
+# enemies' bank (`Be_flg`'s 0x2000), which has no such sound here. On tick 477 the beat falls on the tick the roach lands
+[[run]]
+name = "swarm_stand_40b_snd"
+room = "40B"
+ticks = 1400
+setup_script = "swarm_stand_40b.lua"
+input = "none.txt"
+keep_sound_3 = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm*,snd"
+requires = ["snd has 3:3", "zm*.r1 == 3"]
+expect = "match"
+record = "--warp 40B:-7824:0:-25140:2000:0 --life 200 --rush 1400 --voice-ticks route_leon_a_voice.txt"
+
 [[run]]
 name = "swarm_mash_40b"
 room = "40B"

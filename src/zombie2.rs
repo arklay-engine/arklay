@@ -1130,8 +1130,9 @@ pub struct Zombie {
     /// cache's `get_skinned` takes; 0 before any is chosen.
     pub skin: u8,
     /// `Em_Zombie`'s moans and the like this tick, as `Snd_se_enem` plays them:
-    /// each slot with the body's position at the call, since `Snd_se_3D` pans
-    /// it there and then, before `Oba_ck_em` and `Sca_ck_em` push the body.
+    /// each slot (`Em::snd_se_enem`) with the body's position at the call,
+    /// since `Snd_se_3D` pans it there and then, before `Oba_ck_em` and
+    /// `Sca_ck_em` push the body.
     pub sounds: Vec<(u8, [i32; 3])>,
     /// `Snd_se_on`'s words this tick, each with the body's position at the
     /// call: the alligator's blast plays the room bank's 0xF.
@@ -3196,6 +3197,15 @@ impl Em<'_, '_, '_> {
         self.mover.work
     }
 
+    /// `Snd_se_enem(slot, self)`: the second enemy type's half of the bank
+    /// while `Be_flg` has 0x2000, as it stands at the call.
+    fn snd_se_enem(&mut self, slot: u8) {
+        let second = if *self.be_flg & 0x2000 != 0 { 0x10 } else { 0 };
+        self.z
+            .sounds
+            .push((slot.wrapping_add(second), self.mover.player.pos));
+    }
+
     /// `Em_20`, which leaves the rest to its script.
     fn run_dog(&mut self) {
         if self.world.stopped {
@@ -4259,9 +4269,7 @@ impl Em<'_, '_, '_> {
         self.z.last_routine = self.work().routine;
         let seq = self.mover.now_seq();
         if seq & SEQ_SOUND != 0 {
-            self.z
-                .sounds
-                .push(((seq >> 28) as u8, self.mover.player.pos));
+            self.snd_se_enem((seq >> 28) as u8);
         }
         self.oba_ck_em();
         self.sca_ck_em();
@@ -4979,7 +4987,7 @@ impl Em<'_, '_, '_> {
             head.speed[1] = (head.speed[1] >> 2).wrapping_neg();
             head.matrix.t[1] = ground - ABOVE;
             self.head_blood(&head);
-            self.z.sounds.push((7, self.mover.player.pos));
+            self.snd_se_enem(7);
             let left = head.bounces;
             head.bounces = left.wrapping_sub(1);
             if left == 0 {
@@ -5079,7 +5087,7 @@ impl Em<'_, '_, '_> {
                 i32::from((hand.t[2] >> 1) as i16),
             );
             arm.hold = [x, i32::from((hand.t[1] as i16).wrapping_add(200)), z];
-            self.z.sounds.push((9, self.mover.player.pos));
+            self.snd_se_enem(9);
             // `Be_flg`'s 0x200 stops the clip writing the rest of the arm from
             // the next tick on, so it stays where this tick's `Joint_move` put it.
             let part = usize::from(arm.part);

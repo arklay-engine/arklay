@@ -392,8 +392,7 @@ impl UserData for Api {
             Ok(())
         });
         methods.add_method_mut("sound", |_, e, slot: i64| {
-            let em = e.em();
-            em.z.sounds.push((slot as u8, em.mover.player.pos));
+            e.em().snd_se_enem(slot as u8);
             Ok(())
         });
         // `Snd_se_on(word, &Pos_x)`: a sound of any bank, from the body's
@@ -2135,7 +2134,7 @@ impl UserData for Api {
             let em = e.em();
             let seq = em.mover.now_seq();
             if seq & super::SEQ_SOUND != 0 {
-                em.z.sounds.push(((seq >> 28) as u8, em.mover.player.pos));
+                em.snd_se_enem((seq >> 28) as u8);
             }
             Ok(())
         });
