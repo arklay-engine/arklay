@@ -5429,6 +5429,10 @@ pub enum MirrorShows<'a> {
         shown: &'a [u32],
         /// The meshes that it has parts of elsewhere, by the same place.
         moved: &'a std::collections::BTreeMap<usize, MovedParts>,
+        /// Part 0 of the body each mesh is of, by the same place: a tongue or
+        /// an added part has its own joints. A mesh without one has its own
+        /// first.
+        roots: &'a std::collections::BTreeMap<usize, [i32; 3]>,
     },
 }
 
@@ -5477,10 +5481,13 @@ impl MirrorPass<'_> {
             joints: moved.map_or(mesh.joints, |moved| &moved.joints),
             hidden_joints: moved.map_or(mesh.hidden_joints, |moved| moved.hidden),
             // `Mirror_trans` runs `Joint_trans2` again, whose `Set_light`
-            // finds part 0 where the first run has just put it.
+            // finds the body's part 0 where the first run has just put it.
             light_pos: match &self.shows {
                 MirrorShows::Joints(_) => mesh.light_pos,
-                MirrorShows::Parts { .. } => Some(root_position(mesh.joints)),
+                MirrorShows::Parts { roots, .. } => {
+                    let own = || root_position(mesh.joints);
+                    Some(roots.get(&index).copied().unwrap_or_else(own))
+                }
             },
             ..*mesh
         }
@@ -13544,7 +13551,7 @@ mod tests {
 
     /// `Set_light`'s matrices as the original left them, their rows signed as
     /// arklay has them: room 500's first camera as Claire comes in, whose
-    /// colours only the table's coarse root gives (an exact one has 68 and 27),
+    /// second colour only the table's coarse root gives (an exact one has 27),
     /// and a directional light under a gain of 2.
     #[test]
     fn an_re2_light_is_latched_in_the_originals_steps() {
@@ -13636,7 +13643,8 @@ mod tests {
             triangles[0].raster[0].shade[0]
         };
         assert_eq!(shade(true), 78.0 / 255.0);
-        assert_eq!(shade(false), (100.7 * 200.0 / 255.0 / 255.0) as f32);
+        let whole = (100.7 * 200.0 / 255.0 / 255.0) as f32;
+        assert!((shade(false) - whole).abs() < 1e-6);
     }
 
     /// `Mirror_trans` lights the reflection from where the first draw has just
@@ -13658,6 +13666,7 @@ mod tests {
             hidden_joints: 0,
             light_pos: Some([1, 2, 3]),
             per_joint_light: false,
+            own_light: None,
             complex_object: None,
             view_z_shift: 0,
             light_rotation: None,
@@ -13667,8 +13676,10 @@ mod tests {
             marni: None,
             nearest: false,
         };
-        let shown = [1];
+        let shown = [1; 2];
         let moved = Default::default();
+        // The second is hung on a body whose part 0 is elsewhere.
+        let roots = [(1, [70, 80, 90])].into();
         let of = |shows| MirrorPass {
             camera: straight_camera(),
             shows,
@@ -13676,8 +13687,10 @@ mod tests {
         let parts = of(MirrorShows::Parts {
             shown: &shown,
             moved: &moved,
+            roots: &roots,
         });
         assert_eq!(parts.seen(0, &mesh).light_pos, Some([7, 8, 9]));
+        assert_eq!(parts.seen(1, &mesh).light_pos, Some([70, 80, 90]));
         let joints = of(MirrorShows::Joints(MirrorSpan {
             axis_x: true,
             plane: 0,

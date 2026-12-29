@@ -21480,6 +21480,14 @@ fn re2_blown_up_mesh(
     mesh
 }
 
+/// Where `Joint_trans2`'s `Set_light` has a body for its lights: part 0 as the
+/// draw before left it, or for one never drawn as `joints` have it now.
+fn re2_light_pos(work: &crate::player2::Work, joints: &[anim::Mat4x3], pos: [i32; 3]) -> [i32; 3] {
+    work.lit_at
+        .or(joints.first().map(|root| root.t))
+        .unwrap_or(pos)
+}
+
 /// The player's shadow in an RE2 room: `Kage_work9_set`'s quad from `Pl_init`.
 /// A licker's tongue while it's out, `Sa_parts_allmv`'s shape of its part as
 /// its own mesh, and where that part hangs.
@@ -27852,6 +27860,8 @@ fn render_frame_on(
     let mut npc_lights: Vec<([i32; 3], bool)> = Vec::new();
     // The mesh objects of each that the room lights from where they are.
     let mut npc_own_light: Vec<u32> = Vec::new();
+    // Each RE 2 body's part 0 as this frame has it, by its place in `models`.
+    let mut npc_roots = std::collections::BTreeMap::new();
     for slot in 1..game::ENTITY_COUNT {
         let entity = &game.entities[slot];
         if !entity.active() {
@@ -28109,12 +28119,10 @@ fn render_frame_on(
         }
         // `Joint_trans2` lights from its first part, not its feet, and as
         // the draw before left it.
-        npc_lights.push((
-            (character.work.lit_at)
-                .or(joints.first().map(|root| root.t))
-                .unwrap_or(character.body.pos),
-            false,
-        ));
+        let light_pos = re2_light_pos(&character.work, &joints, character.body.pos);
+        npc_lights.push((light_pos, false));
+        let root = joints.first().map(|root| root.t);
+        npc_roots.extend(root.map(|root| (models.len(), root)));
         if let Some(tongue) = re2_tongue(character, &model, &joints).filter(|_| in_view) {
             npc_tongues.push((models.len(), tongue.0, tongue.1));
         }
@@ -28212,6 +28220,7 @@ fn render_frame_on(
             }
             if index > 0 {
                 npc_lights.push(light);
+                npc_roots.extend(root.map(|root| (models.len(), root)));
             }
             npc_own_light.push(own_light);
             let part = crate::player2::part_tint(rgb);
@@ -28457,6 +28466,10 @@ fn render_frame_on(
     let moved = npc_moved.into_iter();
     let moved = moved.map(|(index, joints)| (reflected.len() + index, joints));
     let moved = moved.collect();
+    let roots = npc_roots.iter();
+    let mut mirror_roots: std::collections::BTreeMap<usize, [i32; 3]> = roots
+        .map(|(index, root)| (reflected.len() + index, *root))
+        .collect();
     reflected.extend_from_slice(&npc_reflected);
 
     // The NPC joint gates pair with `models`/`npc_joints`/`npc_hidden`, all
@@ -28535,6 +28548,11 @@ fn render_frame_on(
     reflected.resize(meshes.len(), 0);
     let hung = npc_tongues.iter().map(|tongue| tongue.0);
     let hung = hung.chain(npc_added.iter().map(|added| added.0));
+    mirror_roots.extend(
+        (meshes.len()..)
+            .zip(hung.clone())
+            .filter_map(|(mesh, index)| Some((mesh, *npc_roots.get(&index)?))),
+    );
     reflected.extend(hung.map(|index| if npc_reflected[index] != 0 { !0 } else { 0 }));
     for (index, tongue, joints) in &npc_tongues {
         let (light_pos, per_joint_light) = npc_lights[*index];
@@ -28696,9 +28714,9 @@ fn render_frame_on(
     // as it does every character, where the draw before left it; RE1 latches
     // at the entity's position.
     let player_light_pos = match &player_joints {
-        Some(joints) if game.is_re2_room => (game.re2.player.lit_at)
-            .or(joints.first().map(|root| root.t))
-            .unwrap_or(game.entities[0].pos),
+        Some(joints) if game.is_re2_room => {
+            re2_light_pos(&game.re2.player, joints, game.entities[0].pos)
+        }
         _ => game.entities[0].pos,
     };
     let player_skin = match (assets, &player_joints) {
@@ -29114,6 +29132,7 @@ fn render_frame_on(
             shows: render::MirrorShows::Parts {
                 shown: &reflected,
                 moved: &moved,
+                roots: &mirror_roots,
             },
         }),
         None => game.mirror_enabled().then(|| render::MirrorPass {
@@ -37445,6 +37464,22 @@ proc main_00 { evt_end(0); }",
                 assert_eq!(session.game.re2.shown_cut, 2, "{name}, {locked}");
             }
         }
+    }
+
+    /// The light on a body is latched before its parts are composed, so it is
+    /// a draw behind the parts.
+    #[test]
+    fn an_re2_body_is_lit_from_where_the_draw_before_had_it() {
+        let root = anim::Mat4x3 {
+            r: anim::IDENTITY_MATRIX,
+            t: [150, 0, 0],
+        };
+        let mut work = crate::player2::Work::default();
+        work.lit_at = Some([0, -900, 0]);
+        assert_eq!(re2_light_pos(&work, &[root], [7; 3]), [0, -900, 0]);
+        work.lit_at = None;
+        assert_eq!(re2_light_pos(&work, &[root], [7; 3]), [150, 0, 0]);
+        assert_eq!(re2_light_pos(&work, &[], [7; 3]), [7; 3]);
     }
 
     /// `Snd_se_call` and `Cd_system_control` run on every frame, whichever

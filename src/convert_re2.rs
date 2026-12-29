@@ -900,7 +900,7 @@ fn copy_font(
 /// own code (the font's widths and colours, the message codes). A change to
 /// what [`packed_source_hash`] covers needs no bump. It carries on from the
 /// revision the two converters shared.
-pub const CONVERT_VERSION: u32 = 37;
+pub const CONVERT_VERSION: u32 = 38;
 
 /// The checked-in scripts the pack takes as they are: each entry and its
 /// source.
