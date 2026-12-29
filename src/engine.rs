@@ -11173,8 +11173,6 @@ impl GameSession {
         self.room_fade.tick();
     }
 
-    /// Blend the room-entry fade over the frame just rendered, at the alpha the
-    /// original draws (the pre-step accumulator value).
     /// RE2's game over hides the room (`Bg_set_mode`, `Die_vcut_set`) for the
     /// `Die_spr_*` text.
     fn draw_re2_die(&mut self) {
@@ -11225,9 +11223,22 @@ impl GameSession {
         }
     }
 
-    /// The self-destruct clock. RE 2 draws it, as all its text, at otag 4
-    /// (`moji_trans_14`, `0x4CA9E7`), under `System_trans`' fades at otag 1
-    /// and its `Curtain` at 0.
+    /// RE 2's text, over the room or a screen of the status task's and under
+    /// the fades: `moji_trans_14` (`0x4CA9E7`) adds it at otag 4,
+    /// `System_trans` fades 0 to 2 at otag 1 and its `Curtain` at 0. Whether
+    /// it was drawn: a torn frame's (`Can_draw`) is not yet, since
+    /// `Psx_main` leaves it to `WinMain`'s second draw, over the fades and
+    /// the bars.
+    fn draw_re2_text(&mut self) -> bool {
+        if !self.game.is_re2_room || self.game.re2.torn_line != 0 {
+            return false;
+        }
+        self.draw_clock();
+        self.draw_message_window();
+        true
+    }
+
+    /// The self-destruct clock.
     fn draw_clock(&mut self) {
         let clock = (self.game.countdown_hud.as_ref()).filter(|_| !self.re2_door_darkens());
         let (Some(hud), Some(font)) = (clock, &self.font) else {
@@ -11248,7 +11259,7 @@ impl GameSession {
         });
     }
 
-    /// The message window, on RE 2's otag as [`Self::draw_clock`] is.
+    /// The message window.
     fn draw_message_window(&mut self) {
         if !self.draws_message_window() {
             return;
@@ -11266,6 +11277,9 @@ impl GameSession {
         framebuffer.with_screen(|screen| game.message.draw(screen, font, text));
     }
 
+    /// Blend the room-entry fade over the frame just rendered, at the alpha the
+    /// original draws (the pre-step accumulator value), RE 2's script fades
+    /// under it.
     fn draw_room_fade(&mut self) {
         if self.game.is_re2_room {
             self.draw_re2_script_fades();
@@ -11305,11 +11319,21 @@ impl GameSession {
         })
     }
 
-    /// Fades 1 to 3, the last first and fade 0 after them:
+    /// Fades 1 and 2, the last first and fade 0 after them:
     /// `MarniOTag::AddPrimitiveAsZ` (`0x416500`) puts each tile `System_trans`
     /// adds at the head of its list, so the first it adds is drawn last.
     fn draw_re2_script_fades(&mut self) {
-        for overlay in self.game.re2.fades_drawn.into_iter().rev().flatten() {
+        let [one, two, _] = self.game.re2.fades_drawn;
+        for overlay in [two, one].into_iter().flatten() {
+            self.draw_fade(overlay);
+        }
+    }
+
+    /// Fade 3, which `System_trans` adds to Marni's back table
+    /// (`AddPrimitiveBack`), so only the background is under it. Here it
+    /// lies over the room's models too, under the text.
+    fn draw_re2_back_fade(&mut self) {
+        if let Some(overlay) = self.game.re2.fades_drawn[2] {
             self.draw_fade(overlay);
         }
     }
@@ -12266,8 +12290,7 @@ impl GameSession {
         // no room at all.
         let re2_item = self.re2_item_get_view();
         let re2_status = self.re2_status_view().or(re2_item);
-        // RE 2 draws its text with the room, and its fades go over it.
-        let mut room_has_text = false;
+        let mut text_drawn = false;
         let fade_hides_room = match re2_status {
             Some(view) => matches!(view, Re2StatusView::Black | Re2StatusView::File(_)),
             None => {
@@ -12340,7 +12363,8 @@ impl GameSession {
             // rect first (0x0042... at the fade block) and then the two
             // letterbox bars, so an overlapping fade and bar ramp composite
             // bars-over-fade. The death fade overlays the falling room last,
-            // and the menu/message overlays stay above all of it.
+            // and the menu/message overlays stay above all of it, but for
+            // RE 2's text ([`GameSession::draw_re2_text`]).
             // RE 2's computer console sits on the background, under the
             // fades (`AddTile` at otag 1) and the `Curtain` bars (otag 0),
             // which `System_trans` draws outside the suspended game task.
@@ -12348,10 +12372,9 @@ impl GameSession {
             self.draw_re2_die();
             self.draw_re2_pause();
             if self.game.is_re2_room {
-                self.draw_clock();
-                self.draw_message_window();
-                room_has_text = true;
+                self.draw_re2_back_fade();
             }
+            text_drawn = self.draw_re2_text();
             self.draw_room_fade();
             self.draw_re2_ex_door_fade();
             self.draw_screen_intensity_bars();
@@ -12664,10 +12687,13 @@ impl GameSession {
         if let Some(view) = re2_status {
             // RE2's status screen fades on its own ticks, not RE 1's.
             self.menu_fade_draw = None;
+            if !text_drawn {
+                text_drawn = self.draw_re2_text();
+            }
             self.draw_re2_status_fades(view);
         }
         self.draw_menu_fade();
-        if !room_has_text {
+        if !text_drawn {
             self.draw_clock();
         }
         // An interactive screen's `PrintText8x14` strings (the guardhouse
@@ -12683,7 +12709,7 @@ impl GameSession {
                 }
             });
         }
-        if !room_has_text {
+        if !text_drawn {
             self.draw_message_window();
         }
         // The cutscene skip's fade covers the scene and its message window.
@@ -37175,7 +37201,9 @@ mod tests {
 
     /// `Moji_trans_main` adds its text at otag 4 and `System_trans` its fades
     /// at 1, so a flash lights the self-destruct clock with the room under it
-    /// (`g5_spark_704`'s frame at 2468, the spark shot's strike).
+    /// (`g5_spark_704`'s frame at 2468, the spark shot's strike). A torn
+    /// frame's text comes in `WinMain`'s second draw, over the flash, and
+    /// fade 3 is behind any.
     #[test]
     fn re2_a_flash_goes_over_the_clock() {
         let dir = TempDir::new();
@@ -37183,29 +37211,39 @@ mod tests {
         let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
         session.game.is_re2_room = true;
         session.font = Some(font::western());
-        let mut drawn = |clock: bool, white: u8| {
+        let white = |alpha: u8| {
+            (alpha > 0).then_some(transition::Overlay {
+                alpha,
+                color: transition::FadeColor::Tile(transition::FadeTile { kind: 1, mask: 7 }),
+            })
+        };
+        let mut drawn = |clock: bool, zero: u8, three: u8, torn: u8| {
             session.game.countdown_hud = clock.then(|| game::CountdownHud {
                 text: " 4:25:78".into(),
                 red: false,
             });
-            session.room_fade_draw = (white > 0).then_some(transition::Overlay {
-                alpha: white,
-                color: transition::FadeColor::Tile(transition::FadeTile { kind: 1, mask: 7 }),
-            });
+            session.room_fade_draw = white(zero);
+            session.game.re2.fades_drawn = [None, None, white(three)];
+            session.game.re2.torn_line = torn;
             session.render(&pack);
             session.framebuffer.rgba.clone()
         };
-        let (bare, clock) = (drawn(false, 0), drawn(true, 0));
-        let lit = drawn(true, 0x40);
-        let digits: Vec<_> = (0..bare.len())
+        let (bare, clock) = (drawn(false, 0, 0, 0), drawn(true, 0, 0, 0));
+        let lit = drawn(true, 0x40, 0, 0);
+        let (torn, behind) = (drawn(true, 0x40, 0, 74), drawn(true, 0, 0x40, 0));
+        // The digits' own pixels, solid in the sheet's brightest green.
+        let green = (0..clock.len())
             .step_by(4)
-            .filter(|&at| bare[at..at + 3] != clock[at..at + 3])
-            .collect();
+            .filter(|&at| bare[at..at + 3] != clock[at..at + 3]);
+        let brightest = green.clone().map(|at| clock[at + 1]).max().unwrap();
+        let digits: Vec<_> = green.filter(|&at| clock[at + 1] == brightest).collect();
         assert!(!digits.is_empty(), "the clock is on the screen");
         for at in digits {
             for level in at..at + 3 {
                 assert!(lit[level] > clock[level] || clock[level] == 255);
             }
+            assert_eq!(torn[at..at + 3], clock[at..at + 3]);
+            assert_eq!(behind[at..at + 3], clock[at..at + 3]);
         }
     }
 
