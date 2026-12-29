@@ -16,3 +16,20 @@ setup = { pos = [-15240, 0, -240], angle = 267, health = 25, rnd = 64291, camera
 requires = ["room == 2:16"]
 record = "--start claire --rush 328 --warp 20A:-15240:0:-240:267:2 --life 25 --rnd 64291 --equip-load 3 --give 0:3:13 --give 1:10:2 --give 2:25:14 --give 3:20:38 --give 4:38:1 --give 5:38:1 --give 6:38:1 --give 7:0:0"
 expect = "match"
+
+[[run]]
+name = "sweep_202_claire_a_play_1001"
+room = "202"
+entry = "1402 from the event at -23720, -22850, hard, weapon 0x0C, life 120"
+character = 1
+player = 1
+difficulty = "hard"
+input = "sweep_202_claire_a_play_1001.txt"
+input_shift = 344
+ticks = 3211
+frames = [344, 3210]
+frame_stride = 32
+setup = { pos = [-22320, 0, -22920], angle = 3336, health = 120, rnd = 50288, camera = 5, items = [[0, 3, 3], [1, 12, 255], [2, 29, 42], [3, 20, 16], [4, 38, 1], [5, 39, 1], [6, 35, 1], [7, 35, 1]], equip = 3 }
+requires = ["room == 2:2"]
+record = "--start claire --rush 328 --warp 202:-22320:0:-22920:3336:5 --life 120 --rnd 50288 --equip-load 3 --give 0:3:3 --give 1:12:255 --give 2:29:42 --give 3:20:16 --give 4:38:1 --give 5:39:1 --give 6:35:1 --give 7:35:1"
+expect = "match"

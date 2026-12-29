@@ -30,3 +30,20 @@ setup = { pos = [5280, -1800, -22560], angle = 258, health = 200, rnd = 41783, c
 requires = ["room == 4:16"]
 record = "--rush 328 --warp 40A:5280:-1800:-22560:258:10 --life 200 --rnd 41783 --equip-load 2 --give 0:2:18 --give 1:20:23 --give 2:38:1 --give 3:35:1 --give 4:35:1 --give 5:0:0 --give 6:0:0 --give 7:0:0 --flag 1:3"
 expect = "match"
+
+[[run]]
+name = "sweep_405_claire_a_play_1001"
+room = "405"
+entry = "8443 from the object at -16218, -21834, easy, weapon 0x09, life 200"
+character = 1
+player = 1
+difficulty = "easy"
+input = "sweep_405_claire_a_play_1001.txt"
+input_shift = 344
+ticks = 3139
+frames = [344, 3138]
+frame_stride = 32
+setup = { pos = [-12000, -1800, -14520], angle = 903, health = 200, rnd = 44476, camera = 5, items = [[0, 3, 255], [1, 9, 6], [2, 24, 50], [3, 20, 60], [4, 35, 1], [5, 39, 1], [6, 0, 0], [7, 0, 0]], equip = 3, enemy_dest = [[0, -18688, 28592], [1, 284, 128]], enemy_speed = [[0, 3, 12288, -292], [1, 4384, 128, -5095]] }
+requires = ["room == 4:5"]
+record = "--start claire --rush 328 --warp 405:-12000:-1800:-14520:903:5 --life 200 --rnd 44476 --equip-load 3 --give 0:3:255 --give 1:9:6 --give 2:24:50 --give 3:20:60 --give 4:35:1 --give 5:39:1 --give 6:0:0 --give 7:0:0"
+expect = "match"

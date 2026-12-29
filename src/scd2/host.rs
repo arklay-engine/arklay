@@ -2317,6 +2317,12 @@ impl Re2State {
         self.key_was_stopped = stopped;
     }
 
+    /// Before this tick's [`Self::set_key`]: whether it will raise no
+    /// `Key_trg`, being the first after a stop (`0x689B3C`).
+    pub fn presses_lost(&self) -> bool {
+        self.key_was_stopped && !self.input_stopped()
+    }
+
     /// `Key = 0xFFFF`, as the press that turns a message's page, answers it or
     /// closes it leaves it (`Mess_disp`, `0x4C8DCE`; `Branch_disp`,
     /// `0x4C9593`): the next `Pad_set` finds no key newly down, and what is
@@ -3048,9 +3054,13 @@ impl Re2State {
         self.set_flag(STATUS_BANK, PUSH_BIT, u8::from(on));
     }
 
-    /// `fg_stop`'s `0x8000000`, which stops `Om_move`.
+    /// `fg_stop`'s `0x8000000`, which stops `Om_move`. A door the scripts
+    /// opened this tick has raised it before the objects' pass
+    /// ([`Self::script_door`]).
     pub fn objects_stopped(&self) -> bool {
-        self.objects_key_stop || self.flag(STOP_BANK, OBJECTS_STOP_BIT)
+        self.objects_key_stop
+            || self.script_door_stops(OBJECTS_STOP_BIT)
+            || self.flag(STOP_BANK, OBJECTS_STOP_BIT)
     }
 
     pub fn flag(&self, bank: u8, index: u8) -> bool {
@@ -10014,8 +10024,9 @@ mod tests {
     }
 
     #[test]
-    fn a_door_the_scripts_open_stops_every_character_for_the_tick() {
+    fn a_door_the_scripts_open_stops_every_character_and_object_for_the_tick() {
         let mut state = Re2State::default();
+        assert!(!state.objects_stopped());
         assert!(!state.character_stopped(0));
         assert!(!state.character_stopped(SPLAYER_SLOT));
         // `Sce_Door` has raised `fg_stop` before the original's characters
@@ -10024,6 +10035,7 @@ mod tests {
         assert!(state.character_stopped(0));
         assert!(state.character_stopped(5));
         assert!(state.character_stopped(SPLAYER_SLOT));
+        assert!(state.objects_stopped());
         // Room 401's scene lowers the partner's bit after the door opens.
         state.set_flag(STOP_BANK, 1, 0);
         assert!(!state.character_stopped(SPLAYER_SLOT));

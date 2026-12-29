@@ -10781,8 +10781,9 @@ impl GameState {
     /// two-slot weapon takes the first two slots instead: `0x502720` moves
     /// every slot down two, the last two falling off, and the equipped slot
     /// with its item, or to none when that was in the last two. With no
-    /// empty slot a one-slot item is dropped (the original writes outside
-    /// its slots).
+    /// empty slot a one-slot item is lost: `Search_item` gives -1, and the
+    /// id, the count and a clear third byte go into the slot before the
+    /// first, which is `fg_key`'s second word (`0x98ED30`), the doors' locks.
     pub(crate) fn set_re2_item(&mut self, item: u8, quantity: u8) {
         let stack = InventoryItem { id: item, quantity };
         let capacity = self.inventory_capacity();
@@ -10800,6 +10801,9 @@ impl GameState {
             self.inventory[hole] = stack;
         } else if self.inventory.len() < capacity {
             self.inventory.push(stack);
+        } else {
+            let word = &mut self.re2.door_locks[1];
+            *word = *word & 0xFF00_0000 | u32::from(quantity) << 8 | u32::from(item);
         }
         self.sync_slot_bytes();
     }
@@ -13108,14 +13112,17 @@ mod tests {
             game.inventory,
             [stack(2, 18), stack(1, 1), stack(0x26, 1), stack(0x14, 120)]
         );
-        // No gap: the next slot, and nothing once every slot is held.
+        // No gap: the next slot, and no slot once every one is held.
         game.set_re2_item(0x27, 1);
         assert_eq!(game.inventory[4], stack(0x27, 1));
         let capacity = game.inventory_capacity();
         game.inventory.resize(capacity, stack(0x23, 1));
+        game.re2.door_locks = [0x1234_5678, 0x8765_4321];
         game.set_re2_item(0x28, 1);
         assert_eq!(game.inventory.len(), capacity);
         assert_eq!(game.item_count(0x28), 0);
+        // It goes into the slot before the first: the doors' second word.
+        assert_eq!(game.re2.door_locks, [0x1234_5678, 0x8700_0128]);
 
         // A two-slot weapon: the gap moves down with the rest.
         game.inventory = easy;

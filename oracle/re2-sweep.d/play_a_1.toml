@@ -16,3 +16,18 @@ setup = { pos = [-25840, 0, -480], angle = 0, health = 200, rnd = 59822, camera 
 requires = ["room == 1:6"]
 record = "--start claire --rush 328 --warp 106:-25840:0:-480:0:0 --life 200 --rnd 59822 --equip-load 3 --give 0:3:255 --give 1:20:38 --give 2:39:1 --give 3:0:0 --give 4:0:0 --give 5:0:0 --give 6:0:0 --give 7:0:0"
 expect = "match"
+
+[[run]]
+name = "sweep_10f_leon_a_play_1001"
+room = "10F"
+entry = "2430 from the object at -26070, -17383, hard, weapon 0x07, life 60, poisoned"
+difficulty = "hard"
+input = "sweep_10f_leon_a_play_1001.txt"
+input_shift = 344
+ticks = 2640
+frames = [344, 2639]
+frame_stride = 32
+setup = { pos = [-23640, 0, -17400], angle = 2053, health = 59, rnd = 50940, camera = 1, items = [[0, 2, 18], [1, 7, 5], [2, 21, 48], [3, 20, 23], [4, 35, 1], [5, 38, 1], [6, 39, 1], [7, 38, 1]], equip = 2, poison = 30 }
+requires = ["room == 1:21"]
+record = "--rush 328 --warp 10F:-23640:0:-17400:2053:1 --life 60 --rnd 50940 --equip-load 2 --give 0:2:18 --give 1:7:5 --give 2:21:48 --give 3:20:23 --give 4:35:1 --give 5:38:1 --give 6:39:1 --give 7:38:1 --var=-9454:5400"
+expect = "match"
