@@ -1050,6 +1050,11 @@ local function normal_07(e)
         if e:move_cnt() == 0x62 then
             e:set_var(BLEED, 0x12)
         end
+        -- The bite marks four of the player's parts, and on the head's the
+        -- mark's first word is its turn.
+        if e:move_cnt() == 0x66 then
+            e:pl_set_neck_turn(0x60, 0)
+        end
     end
     local timer = e:timer(2)
     local partner_id = e:player_id() & 1 ~= 0

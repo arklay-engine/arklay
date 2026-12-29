@@ -1508,6 +1508,10 @@ impl UserData for Api {
             e.em().world.pl.neck.flags |= bits as u8;
             Ok(())
         });
+        methods.add_method_mut("pl_set_neck_turn", |_, e, (yaw, pitch): (i16, i16)| {
+            e.em().world.pl.neck.turn = [yaw, pitch];
+            Ok(())
+        });
         methods.add_method_mut("pl_or_be_flg", |_, e, bits: i64| {
             e.em().world.pl.be_flg |= bits as u32;
             Ok(())
@@ -8929,6 +8933,26 @@ mod tests {
             .exec()
             .unwrap();
             lua
+        }
+
+        /// `em_dog_normal_07` (0x45D520) marks four of the player's parts on
+        /// its clip's frame 0x66, and the head's mark is its turn.
+        #[test]
+        fn a_dogs_kill_leaves_the_players_head_turned_by_its_mark() {
+            for (frame, turned) in [(0x65, None), (0x66, Some((0x60, 0))), (0x67, None)] {
+                let setup = format!(
+                    "w.r[3] = 1
+                     function e:move_cnt() return {frame} end
+                     function e:pl_set_neck_turn(yaw, pitch) YAW, PITCH = yaw, pitch end"
+                );
+                let lua = dog_tick(1, 7, 0, 0, &setup);
+                let globals = lua.globals();
+                let turn = Option::zip(
+                    globals.get::<Option<i32>>("YAW").unwrap(),
+                    globals.get::<Option<i32>>("PITCH").unwrap(),
+                );
+                assert_eq!(turn, turned, "frame {frame:#x}");
+            }
         }
 
         /// `Em20_Hurt`'s table (`0x52766c`) sends 0xF to the blasts' case

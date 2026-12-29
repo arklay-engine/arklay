@@ -1272,7 +1272,7 @@ ticks = 2720
 setup = { pos = [8430, 0, -10000], angle = 2048, health = 200, rnd = 6114, camera = 2, flags = [[4, 99]] }
 input = "g2_kill_509.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,neck,zm0,fgroom"
 expect = "match"
 record = "--warp 509:8430:0:-10000:2048:2 --flag 4:99 --life 200"
 

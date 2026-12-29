@@ -41,7 +41,7 @@ sound = false
 ticks = 1412
 input = "none.txt"
 setup = { pos = [-11250, 0, -25692], angle = 3024, health = 40, rnd = 6114, camera = 0, flags = [[4, 83]], enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,neck,inv,zm*,zp,zd,esp,fgstat"
 frames = [344, 1411]
 frame_stride = 8
 requires = ["p.hp < 0", "zm*.r1 == 7"]
