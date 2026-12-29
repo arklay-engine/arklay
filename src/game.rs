@@ -3679,11 +3679,15 @@ pub struct CountdownHud {
 impl CountdownHud {
     /// The text in the bytes a message is drawn from, whose cells start two
     /// rows (36 cells) into the font's grid where `Prim14` counts from its
-    /// top: RE 2's clock is drawn at the messages' own widths.
+    /// top: RE 2's clock is drawn at the messages' own widths. Its `=`, the
+    /// straight quote, has a cell of its own in the converted font.
     pub fn message_text(&self) -> Vec<u8> {
         self.text
             .bytes()
-            .map(|byte| byte.saturating_sub(36))
+            .map(|byte| match byte {
+                b'=' => crate::convert_re2::STRAIGHT_QUOTE,
+                byte => byte.saturating_sub(36),
+            })
             .collect()
     }
 
@@ -13018,7 +13022,8 @@ mod tests {
             text: " 1^09=8".to_string(),
             red: false,
         };
-        assert_eq!(hud.message_text(), [0, 13, 58, 12, 21, 25, 20]);
+        let quote = crate::convert_re2::STRAIGHT_QUOTE;
+        assert_eq!(hud.message_text(), [0, 13, 58, 12, 21, quote, 20]);
     }
 
     #[test]
