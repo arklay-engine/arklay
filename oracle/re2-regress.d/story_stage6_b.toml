@@ -300,7 +300,8 @@ expect = "match"
 record = "--warp 611:3801:0:-21601:2703:11 --warp-from 60C --flag 3:36 --flag 3:161 --flag 34:14 --flag 4:106 --flag 4:130 --life 200"
 
 # Leon B takes the Master Key (item 98) in 604 after Mr. X's scene (4:92).
-# The room quakes (1:28) from the load on: 0.02 measured, and 1.21 with `Scr_quake`'s step one behind.
+# The room quakes (1:28) in bursts, the first from the load's pass: 0.02 measured, and 1.21 with `Scr_quake`'s step one
+# behind.
 [[run]]
 name = "story_b_604_key_leon"
 room = "604"

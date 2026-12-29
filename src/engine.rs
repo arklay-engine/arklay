@@ -36294,14 +36294,17 @@ mod tests {
     #[test]
     fn re2_a_start_takes_the_quakes_first_step() {
         use crate::scd2::host::{STATUS_BANK, STATUS_QUAKE};
-        for (quakes, step) in [(1, 1), (0, 0)] {
+        for (quakes, step) in [(1, 4), (0, 3)] {
             let mut game = game::GameState::default();
             let room = RoomState::default();
             let mut player = player::spawn(RoomId::parse("1000").unwrap(), &room);
             game.re2.set_flag(STATUS_BANK, STATUS_QUAKE, quakes);
+            // Step 4 is a move, and the frame has one already.
+            game.re2.quake = 3;
+            game.screen_shake = [7, -7];
             settle_re2_start(&room, &mut game, &mut player, None);
             assert_eq!(game.re2.quake, step);
-            assert_eq!(game.screen_offset(), [0, 0]);
+            assert_eq!(game.screen_shake, [7, -7]);
         }
     }
 
