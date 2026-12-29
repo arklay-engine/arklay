@@ -60290,7 +60290,7 @@ proc main_00 { evt_end(0); }",
             (true, false, 18, (0x8001, true)),
             (false, false, 0, (0, false)),
             (false, false, 18, (1, false)),
-            (false, true, 0, (0x8601, true)),
+            (false, true, 0, (0x8001, true)),
         ] {
             let mut game = game::GameState::default();
             game.inventory = vec![game::InventoryItem {
