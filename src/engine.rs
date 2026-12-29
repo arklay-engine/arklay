@@ -11185,6 +11185,7 @@ impl GameSession {
         let left = (width - 320) / 2;
         // `Die_blood_move_main`'s strips go in at depth 1, the text's at 0,
         // so they are drawn under it.
+        let mut drawn = Vec::new();
         if let Some((layers, blend)) = text.blood(sheet) {
             let blend = match blend {
                 crate::die2::BloodBlend::Opaque => render::SpriteBlend::Opaque,
@@ -11192,25 +11193,19 @@ impl GameSession {
                     render::SpriteBlend::Alpha(crate::die2::QUEUED_ALPHA)
                 }
             };
-            for layer in &layers {
-                self.framebuffer.draw_rgba_sprite_blended(
-                    layer,
-                    [0, 0, 320, 240],
-                    [left, 0, 320, 240],
-                    0,
-                    blend,
-                );
+            drawn.extend(layers.into_iter().map(|layer| (layer, blend)));
+        }
+        let half = render::SpriteBlend::Alpha(crate::die2::QUEUED_ALPHA);
+        drawn.extend(text.draw(sheet).into_iter().map(|layer| (layer, half)));
+        // Each is blended on the 640 x 480 display, which then halves.
+        let [across, down] = crate::die2::SCREEN.map(|side| side as i32);
+        self.framebuffer.with_display(|display| {
+            let scale = display.scale as i32;
+            let to = [left, 0, 320, 240].map(|side| side * scale);
+            for (layer, blend) in &drawn {
+                display.draw_rgba_sprite_blended(layer, [0, 0, across, down], to, 0, *blend);
             }
-        }
-        for layer in &text.draw(sheet) {
-            self.framebuffer.draw_rgba_sprite_blended(
-                layer,
-                [0, 0, 320, 240],
-                [left, 0, 320, 240],
-                0,
-                render::SpriteBlend::Alpha(crate::die2::QUEUED_ALPHA),
-            );
-        }
+        });
     }
 
     /// RE 2's text, over the room or a screen of the status task's and under
@@ -36323,16 +36318,23 @@ mod tests {
         let whole = [0, 0, 320, 240];
         session.framebuffer.fill_rect(whole, [255; 4]);
         session.draw_re2_die();
-        // Green, which the text hasn't: halved once for each layer.
-        let mut seen = 0;
-        for pixel in 0..320 * 240 {
-            let count = (layers.iter()).filter(|image| image.rgba[pixel * 4 + 3] != 0);
-            let count = count.count() as i32;
-            let green = i32::from(session.framebuffer.rgba[pixel * 4 + 1]);
-            assert!((green - (255 >> count)).abs() <= 1, "{count}: {green}");
-            seen += u32::from(count > 0);
+        // Green, which the text hasn't: halved once for each layer on the 640
+        // x 480 display, whose four pixels the frame's is the mean of.
+        let (mut seen, mut edges) = (0, 0);
+        for (x, y) in (0..240).flat_map(|y| (0..320).map(move |x| (x, y))) {
+            let counts = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(right, down)| {
+                let at = ((y * 2 + down) * 640 + x * 2 + right) * 4;
+                let over = (layers.iter()).filter(|image| image.rgba[at + 3] != 0);
+                over.count() as i32
+            });
+            let want = counts.iter().map(|count| 255 >> count).sum::<i32>() / 4;
+            let green = i32::from(session.framebuffer.rgba[(y * 320 + x) * 4 + 1]);
+            assert!((green - want).abs() <= 2, "{counts:?}: {green}");
+            seen += u32::from(counts != [0; 4]);
+            edges += u32::from(counts.iter().any(|&count| count != counts[0]));
         }
         assert!(seen > 1000, "{seen}");
+        assert!(edges > 0, "no pixel of the frame is half covered");
     }
 
     /// A tick with the map key down in the pad (`Key`'s `0x4000`), pressed

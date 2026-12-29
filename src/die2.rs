@@ -1127,11 +1127,13 @@ impl DieText {
     }
 }
 
-/// `Die_spr_move`'s projection of a mesh point `(x, y, z)`, `y` its depth.
+/// `Die_spr_move`'s projection of a mesh point `(x, y, z)`, `y` its depth:
+/// a whole pixel of the PlayStation's screen, which Marni doubles onto its
+/// display ([`SCREEN`]).
 fn project([x, y, z]: [i32; 3]) -> [i32; 2] {
     let depth = EYE[1] - y;
     let scale = |at: i32| at * FOCAL / depth.max(1);
-    [160 + scale(x - EYE[0]), 120 + scale(z - EYE[2])]
+    [160 + scale(x - EYE[0]), 120 + scale(z - EYE[2])].map(|at| at * 2)
 }
 
 /// `Die_blood_move_main`'s count past which it draws nothing more.
@@ -1182,8 +1184,10 @@ pub enum BloodBlend {
     Half,
 }
 
-/// The size the text and the blood are drawn at.
-const SCREEN: [u32; 2] = [320, 240];
+/// The size the text and the blood are drawn at: Marni's 640 x 480 display,
+/// where a texel of the sheet covers less than a pixel of the PlayStation's
+/// screen.
+pub const SCREEN: [u32; 2] = [640, 480];
 
 fn clear_screen() -> Image {
     let [width, height] = SCREEN;
@@ -1406,9 +1410,10 @@ mod tests {
     fn the_view_is_straight_down_on_the_meshs_middle() {
         let (text, _) = text_at(0);
         // 0xD0 over the 478 from the eye to the mesh.
-        assert_eq!(text.screen(8, 8), [160, 120 + 8 * 208 / 478]);
-        assert_eq!(text.screen(0, 8)[0], 160 - 240 * 208 / 478);
-        assert_eq!(text.screen(8, 0)[1], 120 - 80 * 208 / 478);
+        // Whole pixels of the PlayStation's screen, doubled.
+        assert_eq!(text.screen(8, 8), [320, 2 * (120 + 8 * 208 / 478)]);
+        assert_eq!(text.screen(0, 8)[0], 2 * (160 - 240 * 208 / 478));
+        assert_eq!(text.screen(8, 0)[1], 2 * (120 - 80 * 208 / 478));
     }
 
     #[test]
@@ -1446,7 +1451,7 @@ mod tests {
             text_triangle(&mut images, &sheet, corners);
         }
         assert_eq!(images.len(), 1);
-        let at = |x: usize, y: usize| (y * 320 + x) * 4;
+        let at = |x: usize, y: usize| (y * SCREEN[0] as usize + x) * 4;
         for y in 1..5 {
             for x in 1..5 {
                 assert_eq!(images[0].rgba[at(x, y)], 0x80, "{x},{y}");
@@ -1865,7 +1870,7 @@ mod tests {
         assert!(text.drawn);
         text.colours[text.front] = [[[0x80; 4]; CELLS]; CELLS];
         let red = |image: &Image, [x, y]: [i32; 2]| {
-            let at = ((y * 320 + x) * 4) as usize;
+            let at = ((y * SCREEN[0] as i32 + x) * 4) as usize;
             image.rgba[at]
         };
         // Rows 4 and 5 of the cells over each other: the vertices of row 5
@@ -1912,11 +1917,12 @@ mod tests {
             texels.iter().filter(|texel| texel[3] != 0).count()
         };
         assert!(count(&images[0]) > 1000);
-        for (x, y) in (0..320).flat_map(|x| (0..240).map(move |y| (x, y))) {
-            let at = (y * 320 + x) * 4;
+        let [across, down] = SCREEN.map(|side| side as usize);
+        for (x, y) in (0..across).flat_map(|x| (0..down).map(move |y| (x, y))) {
+            let at = (y * across + x) * 4;
             let pixel = &images[0].rgba[at..at + 4];
             // The mesh's middle column is at the screen's middle.
-            assert!(pixel[3] == 0 || x >= 160, "{x},{y}");
+            assert!(pixel[3] == 0 || x >= across / 2, "{x},{y}");
             assert!(pixel[0] <= 159);
         }
         // Full red shows the texel itself: the half is the blend's.
@@ -2017,7 +2023,7 @@ mod tests {
             let left = strip * 60 + 0x5A;
             for (across, u) in [(15, 8), (45, 24)] {
                 let at = project([left + across, 600, (16 + 278) / 2]);
-                if at[0] >= 320 {
+                if at[0] >= SCREEN[0] as i32 {
                     continue;
                 }
                 let u = strip * 32 + u;
@@ -2033,7 +2039,7 @@ mod tests {
         let wave = (rcos(0) + 0x1000 + rcos(0)) / 0x140;
         let bottom = |image: &Image| {
             let x = project([0x5A + 2, 600, 0])[0];
-            (0..240).rev().find(|&y| level(image, [x, y]) != 0).unwrap()
+            (0..SCREEN[1] as i32).rev().find(|&y| level(image, [x, y]) != 0).unwrap()
         };
         let before = bottom(&first_splash(20, &sheet));
         let after = bottom(&first_splash(40, &sheet));
