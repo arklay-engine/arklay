@@ -274,7 +274,7 @@ expect = "match"
 requires = ["zm*.r0 == 3"]
 frame_stride = 8
 frames = [352, 1299]
-frame_max_mean = 0.2
+frame_max_mean = 0.1 # measured 0.03
 record = "--start claire --warp 60A:-9505:0:-17209:2728 --life 200 --equip 12 --give 0:12:60"
 
 # Room 610 in scenario B (flag 1:1) from room 60C's door: two 0x2E ivies of kind 16 (state 0, three vines each). The
