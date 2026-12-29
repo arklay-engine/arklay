@@ -727,6 +727,27 @@ fn the_option_screens_sheets_are_copied() {
     assert!(!pack.contains("ui/option/color2.bmp"));
 }
 
+/// The font takes the `S.T.A.R.S.` cells from the second page's file: each a
+/// full 14 columns, where the Western glyphs are narrower.
+#[test]
+fn the_font_takes_its_second_page_from_the_install() {
+    let root = TempDir::new("second-page");
+    make_install(&root.path);
+    let data = root.path.join("data/Common/Data");
+    let out = root.path.join("out.akpak");
+    let stars = || {
+        convert_game(&root.path, &out).unwrap();
+        let xml = read(&Pack::open(&out).unwrap(), "font/00.xml");
+        let xml = String::from_utf8(xml).unwrap();
+        xml.contains("<glyph cell=\"0x74\" advance=\"14\" indent=\"0\"/>")
+    };
+    let page = super::font::tests::font0(|_| Some((0, 5)));
+    write(&data.join("Font0.TIM"), &page);
+    assert!(!stars());
+    write(&data.join("font1.tim"), &page);
+    assert!(stars());
+}
+
 /// The boot's warning (`Load_disclaimer`): `gw2.adt`'s picture, Classic
 /// REbirth's copy in `ddraw.dll`'s archive before the install's own.
 #[test]
@@ -768,6 +789,29 @@ fn the_boots_warning_is_converted() {
     write(&root.path.join("DDRAW.DLL"), &dll);
     convert_game(&root.path, &out).unwrap();
     assert_eq!(colour(&Pack::open(&out).unwrap()), installs);
+}
+
+/// Extreme Battle's result sheet has the names in Japanese in the install, and
+/// in English in `ddraw.dll`'s archive, whose copy wins.
+#[test]
+fn extreme_battles_result_sheet_is_the_english_one() {
+    let root = TempDir::new("result-sheet");
+    make_install(&root.path);
+    let out = root.path.join("out.akpak");
+    let sheet = || {
+        convert_game(&root.path, &out).unwrap();
+        read(&Pack::open(&out).unwrap(), "ui/exbattle/res_moji.tim")
+    };
+    let (own, english) = (tiny_tim(2, 1), tiny_tim(3, 2));
+    write(&root.path.join("data/Common/Data/RES_MOJI.TIM"), &own);
+    assert_eq!(sheet(), own);
+    let mut dll = ddraw(&[]);
+    dll.extend(crate::sevenz::tests::stored(&[(
+        "common/data/RES_MOJI.TIM",
+        &english,
+    )]));
+    write(&root.path.join("DDRAW.DLL"), &dll);
+    assert_eq!(sheet(), english);
 }
 
 /// Extreme Battle's rooms take their messages from `ddraw.dll`'s archive.

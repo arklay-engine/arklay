@@ -5,7 +5,8 @@
 //! with the letters at the bytes of RE2's message table. Arklay's Latin
 //! script addresses Classic REbirth's Western sheet, which lays the same
 //! cells out by another byte assignment, so the conversion moves each of
-//! RE2's glyphs onto the Western cell of the same character. Cells RE2's
+//! RE2's glyphs onto the Western cell of the same character. The four cells
+//! of `S.T.A.R.S.` are on the second page, `font1.tim` in stage 1. Cells RE2's
 //! sheet has no letter for (the accented Latin) keep the Western glyph.
 //!
 //! The metrics are the executable's `width_tbl` ([`WIDTHS`]), which
@@ -42,11 +43,25 @@ const TOP: usize = 28;
 const CELLS: usize = 16 * COLUMNS;
 
 /// RE2's message bytes as characters, the order of `font0.tim`'s cells
-/// ([`super::text`]'s table); `_` is a cell with no letter.
+/// ([`super::text`]'s table); `_` is a cell with no letter, and the straight
+/// quote's (0x19), whose Western cell is the closing quote's as well: no
+/// message uses it, and the signs end in the closing one.
 const RE2_CELLS: &str =
-    " .___()__“”_0123456789:_,\"!?_ABCDEFGHIJKLMNOPQRSTUVWXYZ[/]'-_abcdefghijklmnopqrstuvwxyz";
+    " .___()__“”_0123456789:_,_!?_ABCDEFGHIJKLMNOPQRSTUVWXYZ[/]'-·abcdefghijklmnopqrstuvwxyz";
 /// `0xEE 0x12`'s cell, the ampersand.
 const AMPERSAND: usize = 0xEA + 0x12;
+/// `0xEE 0x13`'s cell, three dots.
+const ELLIPSIS: usize = 0xEA + 0x13;
+/// The top-left texels of the `S.`, `T.`, `A.` and `R.` cells on stage 1's
+/// second page, `Common/Data/font1.tim`: `0xEF 0xE6` on the grid from y 0,
+/// and `0xF0 0x09` to `0xF0 0x0B` on the one from y 196. Stage 2's sheet has
+/// the same four glyphs in other cells ([`super::text`]).
+const STARS: [(char, (usize, usize)); 4] = [
+    ('Ｓ', ((0xE6 % COLUMNS) * CELL, (0xE6 / COLUMNS) * CELL)),
+    ('Ｔ', (0x09 * CELL, 196)),
+    ('Ａ', (0x0A * CELL, 196)),
+    ('Ｒ', (0x0B * CELL, 196)),
+];
 /// The symbol cells both sheets keep at the same byte: the choice cursor and
 /// the page wait's arrow.
 const SYMBOLS: [usize; 2] = [0x02, 0x0B];
@@ -99,7 +114,9 @@ const HEADER: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 
 /// The pack's font `00`: the converted sheet as an indexed BMP and its
 /// description.
-pub(super) fn sheet(font0: &[u8]) -> Result<(Vec<u8>, String)> {
+/// `font1`, stage 1's second page, has the `S.T.A.R.S.` cells; without it
+/// they keep the Western glyphs.
+pub(super) fn sheet(font0: &[u8], font1: Option<&[u8]>) -> Result<(Vec<u8>, String)> {
     let re2 = crate::tim::decode_4bpp(font0).context("font0.tim")?;
     ensure!(
         re2.width as usize >= COLUMNS * CELL && re2.height as usize >= TOP + CELLS / COLUMNS * CELL,
@@ -107,11 +124,22 @@ pub(super) fn sheet(font0: &[u8]) -> Result<(Vec<u8>, String)> {
         re2.width,
         re2.height
     );
+    let second = font1
+        .map(|font1| {
+            let page = crate::tim::decode_4bpp(font1).context("font1.tim")?;
+            ensure!(
+                page.width as usize >= COLUMNS * CELL && page.height as usize >= 196 + CELL,
+                "font1.tim is {}x{}, too small for the message grid",
+                page.width,
+                page.height
+            );
+            Ok(page)
+        })
+        .transpose()?;
     let mut sheet =
         crate::bmp::decode_indexed_page(crate::font::WESTERN_SHEET).context("the Western sheet")?;
     // The RE2 cell each Western cell takes its glyph, and so its place,
-    // from. Two of RE2's characters can share a Western cell (the closing
-    // and the straight quote); the later one has it.
+    // from.
     let mut sources: BTreeMap<usize, usize> = SYMBOLS.iter().map(|&cell| (cell, cell)).collect();
     for (cell, ch) in RE2_CELLS.chars().enumerate() {
         if ch != '_' && ch != ' ' {
@@ -119,8 +147,18 @@ pub(super) fn sheet(font0: &[u8]) -> Result<(Vec<u8>, String)> {
         }
     }
     sources.extend(western_cell('&').map(|target| (target, AMPERSAND)));
+    sources.extend(western_cell('…').map(|target| (target, ELLIPSIS)));
     for (&to, &from) in &sources {
-        copy_cell(&re2, from, &mut sheet, to);
+        copy_cell(&re2, origin(from), &mut sheet, to);
+    }
+    let mut stars = Vec::new();
+    if let Some(second) = &second {
+        for (letter, from) in STARS {
+            if let Some(to) = western_cell(letter) {
+                copy_cell(second, from, &mut sheet, to);
+                stars.push(to);
+            }
+        }
     }
     // RE2's own grey ramp, which the text's tint colours.
     sheet.palettes = (0..PALETTE_ROW_LEN)
@@ -147,6 +185,8 @@ pub(super) fn sheet(font0: &[u8]) -> Result<(Vec<u8>, String)> {
             continue;
         }
         let (indent, advance) = match sources.get(&cell) {
+            // The second page's cells are full ones too.
+            _ if stars.contains(&cell) => (0, CELL as i32),
             // The original's place for the glyph, inked or not; a cell past
             // the table is a full one at the cursor.
             Some(&from) => match WIDTHS.get(from) {
@@ -190,9 +230,8 @@ fn origin(cell: usize) -> (usize, usize) {
     ((cell % COLUMNS) * CELL, TOP + (cell / COLUMNS) * CELL)
 }
 
-/// Copy cell `from` of `source` over cell `to` of `sheet`.
-fn copy_cell(source: &Texture8, from: usize, sheet: &mut Texture8, to: usize) {
-    let (su, sv) = origin(from);
+/// Copy the cell at `source`'s texel (`su`, `sv`) over cell `to` of `sheet`.
+fn copy_cell(source: &Texture8, (su, sv): (usize, usize), sheet: &mut Texture8, to: usize) {
     let (du, dv) = origin(to);
     for y in 0..GLYPH_HEIGHT as usize {
         for x in 0..CELL {
@@ -216,7 +255,7 @@ fn ink(sheet: &Texture8, cell: usize) -> Option<(i32, i32)> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
     #[test]
@@ -233,7 +272,7 @@ mod tests {
 
     /// A 256 x 256 4bpp `font0.tim` whose cell `c` has ink (index 1, a white
     /// of levels 25, 25 and 23) in the columns `ink(c)` says, first and last.
-    fn font0(ink: impl Fn(usize) -> Option<(usize, usize)>) -> Vec<u8> {
+    pub(in crate::convert_re2) fn font0(ink: impl Fn(usize) -> Option<(usize, usize)>) -> Vec<u8> {
         let mut data = Vec::new();
         let put32 = |data: &mut Vec<u8>, value: u32| data.extend_from_slice(&value.to_le_bytes());
         let put16 = |data: &mut Vec<u8>, value: u16| data.extend_from_slice(&value.to_le_bytes());
@@ -278,14 +317,14 @@ mod tests {
         let re2: Vec<char> = RE2_CELLS.chars().collect();
         let cell = |ch: char| re2.iter().position(|&c| c == ch).unwrap();
         // Every cell inked in columns 3 to 9, but the closing quote's (5 to
-        // 6, where the straight one's is 2 to 3) and `z`'s, which is blank.
+        // 6), the straight one's (2 to 3) and `z`'s, which is blank.
         let ink = |c: usize| match c {
             c if c == cell('\u{201d}') => Some((5, 6)),
-            c if c == cell('"') => Some((2, 3)),
+            0x19 => Some((2, 3)),
             c if c == cell('z') => None,
             _ => Some((3, 9)),
         };
-        let (bmp, xml) = sheet(&font0(ink)).unwrap();
+        let (bmp, xml) = sheet(&font0(ink), None).unwrap();
         // The table's place, whatever the ink: `f` moves on by 9 where its
         // ink's end and one would be 8, the digits are 12 wide from a pixel
         // in, and a blank cell has its place too.
@@ -299,16 +338,16 @@ mod tests {
         }
         // The `0xEE` page's cell is past the table: a full cell at the cursor.
         assert_eq!(metric(&xml, '&'), Some((0, 14)));
-        // The two quotes share a Western cell, which has the straight one's
-        // glyph and place, not the closing one's.
+        // The two quotes share a Western cell, which has the closing one's
+        // glyph and place, not the straight one's.
         assert_eq!(western_cell('\u{201d}'), western_cell('"'));
-        assert_eq!(metric(&xml, '"'), Some((2, 11)));
+        assert_eq!(metric(&xml, '"'), Some((1, 8)));
         let page = crate::bmp::decode_indexed_page(&bmp).unwrap();
         let inked = |ch: char, column: usize| {
             let (u, v) = origin(western_cell(ch).unwrap());
             page.indices[v * page.width as usize + u + column] != 0
         };
-        assert!(inked('"', 2) && !inked('"', 5));
+        assert!(inked('"', 5) && !inked('"', 2));
         assert!(inked('f', 3) && !inked('f', 2));
         // A Western glyph RE2 has none for goes by its own ink.
         let (left, right) = super::ink(&page, western_cell('\u{e9}').unwrap()).unwrap();
@@ -333,6 +372,37 @@ mod tests {
         assert_eq!(pc_level(164), 165);
     }
 
+    /// `S.T.A.R.S.` is four full cells of the second page, and the dots two of
+    /// the first's.
+    #[test]
+    fn the_stars_and_the_dots_come_from_re2s_sheets() {
+        // On the second sheet, seen on `font0`'s grid, a cell from y 196 is
+        // the one 12 rows down; the `S.` at y 168 is 10 down.
+        let on_grid = |row: usize, column: usize| row * COLUMNS + column;
+        let stars = [
+            on_grid(10, 0xE6 % COLUMNS),
+            on_grid(12, 0x09),
+            on_grid(12, 0x0A),
+            on_grid(12, 0x0B),
+        ];
+        let first = font0(|c| (c == 0x3C || c == ELLIPSIS).then_some((5, 8)));
+        let second = font0(|c| stars.contains(&c).then_some((0, 11)));
+        let (bmp, xml) = sheet(&first, Some(&second)).unwrap();
+        let page = crate::bmp::decode_indexed_page(&bmp).unwrap();
+        let ink = |ch: char| super::ink(&page, western_cell(ch).unwrap());
+        for (letter, _) in STARS {
+            assert_eq!(ink(letter), Some((0, 11)), "{letter}");
+            assert_eq!(metric(&xml, letter), Some((0, 14)), "{letter}");
+        }
+        for dots in ['·', '…'] {
+            assert_eq!(ink(dots), Some((5, 8)), "{dots}");
+            assert_eq!(metric(&xml, dots), Some((0, 14)), "{dots}");
+        }
+        // Without the second sheet they keep the Western glyphs.
+        let (_, plain) = sheet(&first, None).unwrap();
+        assert_ne!(metric(&plain, 'Ａ'), Some((0, 14)));
+    }
+
     #[test]
     fn the_installed_font_and_table_are_the_ones_converted() {
         let Some(root) = std::env::var_os("ARKLAY_RE2_ROOT").map(std::path::PathBuf::from) else {
@@ -347,7 +417,8 @@ mod tests {
         let adt = crate::adt::decode(&adt).unwrap();
         assert_eq!(adt[0x2_0014..], *FONT_RGB.as_flattened());
         let font0 = std::fs::read(root.join("data/Common/Data/font0.tim")).unwrap();
-        let (bmp, xml) = sheet(&font0).unwrap();
+        let font1 = std::fs::read(root.join("data/Common/Data/font1.tim")).unwrap();
+        let (bmp, xml) = sheet(&font0, Some(&font1)).unwrap();
         let def = crate::font::xml::FontDef::parse(&xml).unwrap();
         assert_eq!(def.metrics.left_margin, 16);
         // `W` fills its cell and `t` starts three columns in.

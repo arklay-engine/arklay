@@ -1,0 +1,3 @@
+# rooms 114, 207 and 615: one press at a sign or a door, whose message is left up (oracle/re2-regress.d/signs.toml)
+364 action
+368

@@ -1,0 +1,53 @@
+# Messages with glyphs that aren't on the text's first page or aren't letters: `S.T.A.R.S.`, whose cells are on the second
+# page and at other bytes in each stage, and the centred dots.
+
+# Room 114: stage 1's `S.T.A.R.S.`.
+[[run]]
+name = "sign_text_114"
+room = "114"
+sound = false
+ticks = 600
+input = "sign_text.txt"
+input_shift = 344
+setup = { pos = [-23900, 0, -16200], angle = 2048, health = 200, rnd = 6114, camera = 0 }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,fgstat"
+frames = [360, 599]
+frame_stride = 8
+# 1.00 without the glyphs
+frame_max_mean = 0.10
+expect = "match"
+record = "--no-enemies --life 200 --warp 114:-23900:0:-16200:2048:0"
+
+# Room 207: stage 2's, on the RPD's floor sign.
+[[run]]
+name = "sign_text_207"
+room = "207"
+sound = false
+ticks = 600
+input = "sign_text.txt"
+input_shift = 344
+setup = { pos = [-25770, 0, -10700], angle = 2048, health = 200, rnd = 6114, camera = 0 }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,fgstat"
+frames = [360, 599]
+frame_stride = 8
+# 1.09 without the glyphs
+frame_max_mean = 0.10
+expect = "match"
+record = "--no-enemies --life 200 --warp 207:-25770:0:-10700:2048:0"
+
+# Room 615: "It's tightly locked" and the one cell of three dots.
+[[run]]
+name = "sign_text_615"
+room = "615"
+sound = false
+ticks = 600
+input = "sign_text.txt"
+input_shift = 344
+setup = { pos = [-23975, 0, -9841], angle = 2048, health = 200, rnd = 6114, camera = 0 }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,fgstat"
+frames = [360, 599]
+frame_stride = 8
+# 0.04 without the glyphs
+frame_max_mean = 0.02
+expect = "match"
+record = "--no-enemies --life 200 --warp 615:-23975:0:-9841:2048:0"

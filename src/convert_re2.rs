@@ -33,7 +33,7 @@
 //! | `Common/Data/Clear1.adt`, `Clear2.adt`, `Stg.tim` | `ui/exbattle/clear1.bmp`, `ui/exbattle/clear2.bmp`, `ui/exbattle/stg.tim` |
 //! | `Gallery/TITLE<n>.dat`, `Moji.dat` (each a TIM) | `ui/gallery/title<n>.tim`, `ui/gallery/moji.tim` |
 //! | `Gallery/ROUGH<nn>.dat`, `ILLUST<nn>.dat`, `LEFT01.dat`, `LEFT02.dat`, `GNUM2.dat`, `movie64.dat` (each a TIM) | `ui/gallery/<stem>.tim` |
-//! | `Common/Data/font0.tim` | `font/00.bmp`, `font/00.xml` (moved onto the Western cells, `convert_re2/font.rs`) |
+//! | `Common/Data/font0.tim`, `font1.tim` | `font/00.bmp`, `font/00.xml` (moved onto the Western cells, `convert_re2/font.rs`) |
 //! | `bio2 1.10.exe`'s English tables, rooms' RDT text, CR's `exe/sys.tex` | `language/en-US.txt` (`convert_re2/exe.rs`, `text.rs`) |
 //! | `bio2 1.10.exe`'s computer strings (0x533AD0 and on) | `ui/computer/rc200.txt` |
 //! | `Pl0/Rdt/ROOM2000.RDT` object slot 0's TIM (else `Pl1`'s `ROOM2001.RDT`) | `ui/computer/rc200.tim` |
@@ -852,15 +852,19 @@ fn copy_font(
     tally: &mut Tally,
     warnings: &mut Vec<String>,
 ) -> Result<()> {
-    let converted = match files_in(layout.common(&["Data"]))?
-        .iter()
-        .find(|path| upper_parts(path).is_some_and(|(name, ext)| name == "FONT0" && ext == "TIM"))
-    {
-        Some(path) => match font::sheet(&read(path)?) {
+    let files = files_in(layout.common(&["Data"]))?;
+    let page = |page: &str| {
+        files
+            .iter()
+            .find(|path| upper_parts(path).is_some_and(|(name, ext)| name == page && ext == "TIM"))
+    };
+    let second = page("FONT1").map(|path| read(path)).transpose()?;
+    let converted = match page("FONT0") {
+        Some(path) => match font::sheet(&read(path)?, second.as_deref()) {
             Ok(sheet) => Some(sheet),
             Err(error) => {
                 warnings.push(format!(
-                    "Common/Data/font0.tim: {error:#}; the text uses CR's font"
+                    "Common/Data/font0.tim, font1.tim: {error:#}; the text uses CR's font"
                 ));
                 None
             }
@@ -900,7 +904,7 @@ fn copy_font(
 /// own code (the font's widths and colours, the message codes). A change to
 /// what [`packed_source_hash`] covers needs no bump. It carries on from the
 /// revision the two converters shared.
-pub const CONVERT_VERSION: u32 = 38;
+pub const CONVERT_VERSION: u32 = 39;
 
 /// The checked-in scripts the pack takes as they are: each entry and its
 /// source.
@@ -2307,6 +2311,9 @@ fn copy_option_art(
 /// The title's menu sheets in the 7z archive of `ddraw.dll`.
 const TITLE_MOJI_7Z: &str = "common/data/tmoji.bin";
 
+/// Extreme Battle's result sheet in the 7z archive of `ddraw.dll`.
+const RESULT_MOJI_7Z: &str = "common/data/res_moji.tim";
+
 /// The boot's warning in the 7z archive of `ddraw.dll`.
 const WARNING_7Z: &str = "common/data/gw2.adt";
 
@@ -2455,7 +2462,8 @@ fn copy_title_art(
             .push("no Common/Data/SELECT_B.adt; Extreme Battle's choice has no background".into());
     }
     // RESULT's records (`Load_ex_result`): their background and their
-    // sheet (texture 0x17).
+    // sheet (texture 0x17), whose copy in the archive has the characters'
+    // names in English.
     if let Some(path) = find("RESULT") {
         let decoded = adt::decode(&read(path)?).with_context(|| format!("{}", path.display()))?;
         let image = adt::frame_image(&decoded).with_context(|| format!("{}", path.display()))?;
@@ -2468,8 +2476,12 @@ fn copy_title_art(
     } else if layout.common.is_some() {
         warnings.push("no Common/Data/RESULT.adt; RESULT's records have no background".into());
     }
-    if let Some(path) = find("RES_MOJI") {
-        tally.add(writer, "ui", "ui/exbattle/res_moji.tim", read(path)?)?;
+    let sheet = match archived(RESULT_MOJI_7Z, warnings) {
+        Some(bytes) => Some(bytes),
+        None => find("RES_MOJI").map(|path| read(path)).transpose()?,
+    };
+    if let Some(sheet) = sheet {
+        tally.add(writer, "ui", "ui/exbattle/res_moji.tim", sheet)?;
     } else if layout.common.is_some() {
         warnings.push("no Common/Data/RES_MOJI.TIM; RESULT's records have no sheet".into());
     }
