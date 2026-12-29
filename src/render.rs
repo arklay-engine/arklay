@@ -3742,9 +3742,21 @@ pub struct DoorScene {
 /// `mesh` with direct UVs and CLUT row: the door TIM is one 128x256 page
 /// with one CLUT row (see [`collect_triangles`]), so the page bits and the
 /// VRAM CLUT row the primitives carry (page 5, row 31) select nothing.
-fn door_object(mesh: &TmdObject) -> TmdObject {
+///
+/// `MarniPolygonObject::Open` (`0x430A60`), which makes `re2`'s, counts a
+/// primitive's columns from the even page below its object's first, so one on
+/// an odd page has 128 added to its `u`. The door's texture is only that wide
+/// and wraps, but a coordinate is over one less than the width, so the texel
+/// is the next one. The lift's (door `0x28`) are the only ones the files have
+/// on another page than 0.
+fn door_object(mesh: &TmdObject, re2: bool) -> TmdObject {
     let mut object = mesh.clone();
     for prim in &mut object.prims {
+        if re2 && prim.textured && prim.tsb & 1 != 0 {
+            for uv in &mut prim.uv {
+                uv[0] = uv[0].wrapping_add(1);
+            }
+        }
         prim.tsb &= !0x1F;
         prim.clut = (prim.clut & !(0x01FF << 6)) | (480 << 6);
     }
@@ -3762,7 +3774,7 @@ impl DoorScene {
             let draws = order.flags & 0x8000 != 0 && matches!(order.flags & 0xF, 1..=3);
             match order.mesh {
                 Some(mesh) if draws => {
-                    let mut object = door_object(mesh);
+                    let mut object = door_object(mesh, frame.camera.near_clip);
                     if order.shading == crate::door::vm::DoorShading::LitAdditive {
                         for prim in &mut object.prims {
                             prim.blend = true;
@@ -13192,13 +13204,54 @@ mod tests {
             prims: vec![prim(0x7FC0, 0x95), prim(ABE_BIT | 0x7FC0 | 0x3F, 0x75)],
             size: DrawSize::Whole,
         };
-        let object = door_object(&mesh);
+        let object = door_object(&mesh, false);
         let rows: Vec<_> = object
             .prims
             .iter()
             .map(|prim| (prim.clut, prim.tsb))
             .collect();
         assert_eq!(rows, [(480 << 6, 0x80), (ABE_BIT | 480 << 6 | 0x3F, 0x60)]);
+        assert_eq!(object.prims[0].uv, mesh.prims[0].uv);
+    }
+
+    /// The lift's page 5 puts RE 2's texels one column on, as its loader's
+    /// 128 more wrap over 127; a door on page 0 has its own.
+    #[test]
+    fn an_re2_door_on_an_odd_page_samples_the_next_column() {
+        let prim = |tsb: u16| TmdPrim {
+            uv: [[83, 157], [14, 157], [83, 233]],
+            tsb,
+            textured: true,
+            ..triangle_object([[0; 3]; 3]).prims[0].clone()
+        };
+        let mesh = TmdObject {
+            prims: vec![prim(0x95), prim(0x80)],
+            ..TmdObject::default()
+        };
+        let object = door_object(&mesh, true);
+        assert_eq!(object.prims[0].uv, [[84, 157], [15, 157], [84, 233]]);
+        assert_eq!(object.prims[1].uv, mesh.prims[1].uv);
+        // What `(u + 128) / 127` wraps to.
+        let texture = Texture8 {
+            width: 128,
+            height: 256,
+            ..solid_texture([200, 150, 100, 255])
+        };
+        let surface = MarniSurface {
+            base: 0,
+            width: 128,
+            origin: 0,
+        };
+        let corner = |u: f32| RasterVertex {
+            position: [0.0; 2],
+            w: 1.0,
+            u,
+            v: 0.0,
+            shade: [1.0; 3],
+        };
+        let [next, _] = surface.uv(&corner(84.0), &texture);
+        let [loader, _] = surface.uv(&corner(83.0 + 128.0), &texture);
+        assert!((loader - 1.0 - next).abs() < 1e-6, "{loader} {next}");
     }
 
     #[test]
