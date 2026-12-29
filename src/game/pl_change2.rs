@@ -19,6 +19,8 @@ pub const SHERRY: u8 = 0xF;
 /// `fg_common`'s `0x7F` (flag 4:127): the scenario's character is stashed.
 const FG_COMMON: u8 = 4;
 const FG_COMMON_STASHED: u8 = 0x7F;
+/// Annette has shot Leon (room 404).
+const FG_COMMON_SHOT: u8 = 0x3E;
 /// `fg_zapping` (`0x98ED24`) is `Flg_addr[29]`; its bits 5, 6 and 0xF pick
 /// the costumes.
 const FG_ZAPPING: u8 = 29;
@@ -354,6 +356,24 @@ pub fn st_chenge_pl(game: &mut GameState, next: u8) {
     game.re2.set_flag(FG_COMMON, FG_COMMON_STASHED, 0);
 }
 
+/// `Player_set` (`0x4D96C0`), for a start, a load and a change of player:
+/// Leon in his uniform (ids 0 and 2) has blood on his shirt once Annette has
+/// shot him in room 404 (`fg_common`'s 0x3E). A flag that goes up later waits
+/// for the next one.
+pub fn dress(game: &mut GameState) {
+    game.re2.bloodied = matches!(game.re2.pl_id, 0 | 2) && game.re2.flag(FG_COMMON, FG_COMMON_SHOT);
+}
+
+/// `Player_set`'s `Texture_Move` of [`dress`]: part 0 of Leon's `emd` on the
+/// third page of the texture. A pack's Leon without one keeps the shirt he has.
+pub fn bloody(emd: &mut crate::model::Emd) {
+    if let Some(body) = emd.mesh.objects.first_mut()
+        && let Err(err) = body.texture_move(2, &emd.texture)
+    {
+        crate::warning!("warning: Leon's bloodied shirt: {err}");
+    }
+}
+
 /// `Set_room`'s case 10: the player becomes `scd_var_next_pld` when it isn't
 /// `pPl.Id`, through the costume remap, `St_chenge_pl`, `Player_set`'s
 /// `Max_life` and the life and poison stash. Returns whether the player
@@ -384,6 +404,7 @@ pub fn set_room_change(game: &mut GameState) -> bool {
     // `scd_var_next_pld = Id`.
     game.re2.rnd = crate::zombie2::Rnd::default();
     game.max_health = max_life(next);
+    dress(game);
     game.re2.vars[VAR_NEXT_PLD] = u16::from(next);
     // The new body's parts start zeroed, its hair's too: the neck joint's world position
     // (what a partner's `Root_ck` aims at) reads 0 until the player's
@@ -660,6 +681,24 @@ mod tests {
         assert!(set_room_change(&mut game));
         assert_eq!(game.re2.pl_id, 9);
         assert_eq!(game.re2.player.hair, Default::default());
+    }
+
+    /// Leon has the bloodied shirt from the first `Player_set` after room 404
+    /// raises the flag, in his uniform alone.
+    #[test]
+    fn leon_comes_back_in_the_shirt_he_was_shot_in() {
+        let mut game = leon();
+        game.re2.set_flag(FG_COMMON, FG_COMMON_SHOT, 1);
+        assert!(!game.re2.bloodied, "not as the flag goes up");
+        assert!(change_player(&mut game, ADA));
+        assert!(!game.re2.bloodied, "nor on Ada");
+        for (id, bloodied) in [(0, true), (4, false), (2, true), (10, false), (1, false)] {
+            assert!(change_player(&mut game, id));
+            assert_eq!(game.re2.bloodied, bloodied, "{id}");
+        }
+        game.re2.set_flag(FG_COMMON, FG_COMMON_SHOT, 0);
+        assert!(change_player(&mut game, 0));
+        assert!(!game.re2.bloodied);
     }
 
     #[test]

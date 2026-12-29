@@ -829,6 +829,7 @@ mod imp {
                 let changed = crate::game::pl_change2::change_player(game, id);
                 if changed {
                     crate::player2::pl_init(&mut game.re2.player);
+                    crate::player2::wear_pendant(&mut game.re2);
                 }
                 Ok(changed)
             });
