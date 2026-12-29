@@ -240,7 +240,7 @@ pub enum Picture {
 }
 
 /// The packet `Om_disp` (`0x43D5D0`) draws a screen's object as: a sprite, not
-/// a model. Its corners are whole pixels ([`crate::render::Camera::rot_trans_pers`])
+/// a model. Its corners are whole pixels (`Camera::rot_trans_pers`)
 /// at one depth, so its texels lie evenly across it, however it is turned, and
 /// they are taken nearest and unlit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
