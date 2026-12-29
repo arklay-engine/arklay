@@ -721,6 +721,29 @@ impl Music {
         self.sequences[sequence].fade = ticks;
     }
 
+    /// A step of a running fade.
+    fn step_fade(&mut self, sequence: usize) {
+        self.sequences[sequence].fade -= 1;
+        for index in sequence_channels(sequence) {
+            let volume = self.read_volume(index);
+            self.set_channel_volume(index, volume.saturating_sub(1));
+        }
+        // The main's flag goes up with every step; a sub's when its
+        // `SsSetVol` finds a buffer.
+        let channel = sequence_channels(sequence).start;
+        if sequence == 0 || self.channels[channel].track.is_some() {
+            self.sequences[sequence].faded = true;
+        }
+    }
+
+    /// `Snd_bgm_set`'s fade of music the room's word stops, with its first
+    /// step: `Snd_se_call` counts it on the frame `Set_room` starts it on,
+    /// after the task, where the door's frame here has counted before it.
+    fn room_fade(&mut self, sequence: usize) {
+        self.fade(sequence, FADE_TICKS);
+        self.step_fade(sequence);
+    }
+
     /// `Snd_bgm_ck`'s first test of a door's next room (`0x4ECC49`): `word`,
     /// the table's word for it, names another main than the one `Bgm` holds.
     /// Then `Snd_bgm_ck` starts the fade and returns without its sleep.
@@ -910,15 +933,15 @@ impl Music {
                 self.sequences[0].hold = 0;
             }
         } else if !matches!(self.sequences[0].state, 0 | 0xff) {
-            self.fade(0, FADE_TICKS);
-            self.sequences[0].state = STATE_ROOM_FADE;
+            self.room_fade(0);
+            self.sequences[0].state = STATE_ROOM_FADE - 1;
         }
         if (word.sub ^ self.current.sub) & 0x3f == 0 && !main_changed {
             if word.sub & 0x40 != 0 && self.sequences[1].state != 0 {
-                self.fade(1, FADE_TICKS);
+                self.room_fade(1);
             }
             if word.sub & 0x80 != 0 && self.sequences[2].state != 0 {
-                self.fade(2, FADE_TICKS);
+                self.room_fade(2);
             }
         } else if self.load_sub(word.sub, place) {
             self.sequences[1].hold = (word.sub >> 6) & 1;
@@ -1093,17 +1116,7 @@ impl Music {
                 *since = since.saturating_add(u32::from(steps));
             }
             if self.sequences[sequence].fade > 0 {
-                self.sequences[sequence].fade -= 1;
-                for index in sequence_channels(sequence) {
-                    let volume = self.read_volume(index);
-                    self.set_channel_volume(index, volume.saturating_sub(1));
-                }
-                // The main's flag goes up with every step; a sub's when its
-                // `SsSetVol` finds a buffer.
-                let channel = sequence_channels(sequence).start;
-                if sequence == 0 || self.channels[channel].track.is_some() {
-                    self.sequences[sequence].faded = true;
-                }
+                self.step_fade(sequence);
             }
         }
         if std::mem::take(&mut self.door_free) {
@@ -1608,6 +1621,25 @@ mod tests {
         assert!(!music.channels[0].stop);
         music.tick();
         assert!(music.channels[0].stop);
+    }
+
+    /// A room's word with 0x40 stops the main it shares with the last room:
+    /// `Seq_ctr[0]` goes from 15 to 5 and to 0, one a frame, the first of
+    /// them the frame of `Snd_bgm_set` itself.
+    #[test]
+    fn a_rooms_word_that_stops_the_main_counts_from_its_own_frame() {
+        let mut music = Music::default();
+        music.enter_room(word(0, 0xff), street());
+        music.control([0, 0, 0, 101, 0], street());
+        music.set_room(word(0x40, 0xff), street());
+        assert_eq!(music.channels[0].volume, 99);
+        for left in (6..=0xe).rev() {
+            assert_eq!(music.sequences[0].state, left);
+            music.tick();
+        }
+        assert_eq!(music.sequences[0].state, 0);
+        assert!(music.channels[0].stop);
+        assert_eq!(music.channels[0].volume, 90);
     }
 
     /// `Snd_se_call`'s state 2: the frame after the fade's stop frees the

@@ -588,6 +588,20 @@ pub fn apply_live(
         scale_re2_volumes(game);
         game.re2.music.tick_frame(game.re2.frame_steps());
         game.re2.music_stepped = true;
+    }
+    apply_loaded(mixer, game, cache, pack);
+}
+
+/// [`apply_live`] without RE2's `Snd_se_call`, which runs once a frame: what a door's load and its end ask of the music
+/// reaches the mixer in a frame whose door tick has counted it already.
+pub fn apply_loaded(
+    mixer: &mut Option<Mixer>,
+    game: &mut GameState,
+    cache: &mut BgmCache,
+    pack: &Pack,
+) {
+    if game.is_re2_room {
+        scale_re2_volumes(game);
         measure_re2_tracks(game, cache, pack);
     }
 
