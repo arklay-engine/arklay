@@ -79,6 +79,8 @@ pub struct RoomSource {
     pub footstep_zones: Vec<FootstepZone>,
     /// RE2's guide areas.
     pub guides: Vec<crate::state::Guide>,
+    /// The rows past them that a route search reads, by row.
+    pub guides_past: Vec<(u8, crate::state::Guide)>,
     /// The object-model table's slot count when it is longer than its last
     /// slot with a model (`object/<slot>.tmd`, or RE2's `object/<slot>.md1`):
     /// trailing null slots the SCD still sees. `None` when the files give the
@@ -512,6 +514,7 @@ impl RoomSource {
             footstep_count: footstep_count(data, pointers[FOOTSTEP_SLOT]),
             footstep_zones: state.footstep_zones,
             guides: state.guides,
+            guides_past: state.guides_past,
             object_slots,
             item_slots,
             slots: Slots::default(),
@@ -691,6 +694,7 @@ impl RoomSource {
             walk_zones: self.walk_zones.clone(),
             footstep_zones: self.footstep_zones.clone(),
             guides: self.guides.clone(),
+            guides_past: self.guides_past.clone(),
             messages: None,
             effects: build_effects(&kind("effect"), self.slots.effect.as_deref(), pack)?,
             object_models,

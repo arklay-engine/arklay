@@ -2675,6 +2675,8 @@ pub struct World<'a> {
     /// Every other body in play, `player_work`'s order.
     pub bodies: &'a [Oba],
     pub guides: &'a [Guide],
+    /// The rows past them that a route search reads.
+    pub guides_past: &'a [(u8, Guide)],
     /// What `kara_rootck2`'s frame holds before it runs.
     pub root_stack: RootStack,
     pub sca: &'a [ScaRect],
@@ -4092,6 +4094,7 @@ impl Em<'_, '_, '_> {
         let kind = self.kind();
         let world = RootWorld {
             guides: self.world.guides,
+            past: self.world.guides_past,
             sca: self.world.sca,
             player_neck: self.world.player_neck,
             stack: self.world.root_stack,
@@ -5227,6 +5230,8 @@ impl Default for RootStack {
 /// What `Root_ck` reads of the room and the player.
 pub(crate) struct RootWorld<'a> {
     pub guides: &'a [Guide],
+    /// The rows past them (`guides_past`).
+    pub past: &'a [(u8, Guide)],
     pub sca: &'a [ScaRect],
     pub player_neck: Option<[i32; 3]>,
     /// What `kara_rootck2`'s frame holds before it runs.
@@ -5269,6 +5274,10 @@ pub(crate) fn root_ck(
     if kind & TYPE_HELD != 0 || state.cnt & 0x80 != 0 {
         return 2;
     }
+    if area.is_some() && world.guides.is_empty() {
+        // A room with no table (six of the game's): the body keeps its way.
+        return if state.cnt == 0 { 1 } else { 2 };
+    }
     let here = guide_check(world.guides, body[0] as i16, body[2] as i16);
     let middle = area
         .and_then(|area| world.guides.get(usize::from(area)))
@@ -5280,14 +5289,11 @@ pub(crate) fn root_ck(
         Some(area) => (Some(area), middle.unwrap_or(point)),
         None => (guide_check(world.guides, point[0], point[1]), point),
     };
+    // A body off every area that heads for one: `kara_rootck2` searches from
+    // row 0xFF, which is whatever the room's file holds 3 KB past the table.
+    let here = here.or(area.map(|_| OFF_GUIDES));
     let (Some(here), Some(there)) = (here, there) else {
-        if area.is_none() {
-            return 0;
-        }
-        // Off every area, heading for one: `kara_rootck2` searches from
-        // row 255, which is whatever the room's file holds 3 KB past the
-        // table. The dog keeps its way here instead.
-        return if state.cnt == 0 { 1 } else { 2 };
+        return 0;
     };
     if here == there {
         state.dest = target;
@@ -5295,7 +5301,11 @@ pub(crate) fn root_ck(
     }
     if state.cnt == 0 {
         let from = [body[0], body[2]];
-        if let Some(dest) = kara_rootck2(world.guides, here, there, from, target, &world.stack) {
+        let rows = GuideRows {
+            areas: world.guides,
+            past: world.past,
+        };
+        if let Some(dest) = kara_rootck2(&rows, here, there, from, target, &world.stack) {
             state.dest = dest;
         }
         return 1;
@@ -5316,6 +5326,26 @@ pub(crate) fn turn_within(angle: u16, target: u16, rate: i32) -> i32 {
         -rate
     } else {
         rate
+    }
+}
+
+/// `Guide_check`'s answer for a point in no area.
+const OFF_GUIDES: u8 = 0xFF;
+
+/// The guide table as `kara_rootck2` reads it, on past its last area.
+pub struct GuideRows<'a> {
+    pub areas: &'a [Guide],
+    pub past: &'a [(u8, Guide)],
+}
+
+impl GuideRows<'_> {
+    /// A row: past the table, one the room kept. Row 0xFF not kept has no
+    /// links.
+    fn get(&self, row: u8) -> Option<Guide> {
+        let area = self.areas.get(usize::from(row)).copied();
+        let past = || self.past.iter().find(|(at, _)| *at == row);
+        area.or_else(|| past().map(|(_, guide)| *guide))
+            .or_else(|| (row == OFF_GUIDES).then(Guide::default))
     }
 }
 
@@ -5352,9 +5382,9 @@ fn shared_edge(a: &Guide, b: &Guide) -> ([i16; 2], [i16; 2], [i16; 2], bool) {
 /// route without crossing an area twice and heads for the best's first edge,
 /// or straight for its second point if the first edge's corners allow. With
 /// no route it heads where `stack`, what its frame held, says. `None` is a
-/// link to an area past the table, which isn't followed.
+/// link to a row the room didn't keep, which isn't followed.
 pub fn kara_rootck2(
-    guides: &[Guide],
+    guides: &GuideRows<'_>,
     from: u8,
     to: u8,
     body: [i32; 2],
@@ -5362,7 +5392,7 @@ pub fn kara_rootck2(
     stack: &RootStack,
 ) -> Option<[i16; 2]> {
     const DEPTH: usize = 16;
-    let to_bit = 1u16 << (to & 31);
+    let to_bit = (1u32 << (to & 31)) as u16;
     let mut links = [0u16; DEPTH + 2];
     let mut visited = [0u16; DEPTH + 2];
     let mut cost = [0u16; DEPTH + 2];
@@ -5374,8 +5404,8 @@ pub fn kara_rootck2(
     let mut route = None;
     let mut level = 0usize;
     let mut current = from;
-    links[0] = guides.get(usize::from(from))?.links;
-    visited[0] = 1 << (from & 31);
+    links[0] = guides.get(from)?.links;
+    visited[0] = (1u32 << (from & 31)) as u16;
     nodes[0] = from;
     points[0] = [body[0] as i16, body[1] as i16];
     while links[0] != 0 || level != 0 {
@@ -5390,11 +5420,8 @@ pub fn kara_rootck2(
             if level >= DEPTH {
                 continue;
             }
-            let (a, b) = (
-                guides.get(usize::from(current))?,
-                guides.get(usize::from(next))?,
-            );
-            let (first, second, point, z) = shared_edge(a, b);
+            let (a, b) = (guides.get(current)?, guides.get(next)?);
+            let (first, second, point, z) = shared_edge(&a, &b);
             corners[level + 1] = (first, second);
             along_z[level + 1] = z;
             points[level + 1] = point;
@@ -5408,11 +5435,8 @@ pub fn kara_rootck2(
             current = next;
         } else {
             links[level] = remaining & !to_bit;
-            let (a, b) = (
-                guides.get(usize::from(current))?,
-                guides.get(usize::from(to))?,
-            );
-            let (first, second, point, z) = shared_edge(a, b);
+            let (a, b) = (guides.get(current)?, guides.get(to)?);
+            let (first, second, point, z) = shared_edge(&a, &b);
             corners[level + 1] = (first, second);
             along_z[level + 1] = z;
             points[level + 1] = point;
@@ -8057,6 +8081,85 @@ mod tests {
         }
     }
 
+    fn rows(areas: &[Guide]) -> GuideRows<'_> {
+        GuideRows { areas, past: &[] }
+    }
+
+    /// A dog off every area that heads for one searches from row 0xFF: by its
+    /// links, or with none as any search with no route does.
+    #[test]
+    fn a_body_off_every_area_searches_from_the_row_past_the_table() {
+        let guides = [
+            guide(0, 0, 2000, 2000, 0b010),
+            guide(2000, 0, 4000, 2000, 0b001),
+        ];
+        let stack = RootStack::RECORDED;
+        // Room 216's row as Leon.
+        let past = [(0xFF, guide(38, 4097, 26, 3637, 0b010))];
+        let look = |past: &[(u8, Guide)], area| {
+            let world = RootWorld {
+                guides: &guides,
+                past,
+                sca: &[],
+                player_neck: None,
+                stack,
+            };
+            let mut state = RootCk {
+                cnt: 1,
+                status: 0,
+                dest: [7, 7],
+            };
+            let found = root_ck(
+                &mut state,
+                0,
+                &world,
+                [9000, 0, 9000],
+                None,
+                [500, 500],
+                area,
+            );
+            (found, state.dest)
+        };
+        let linked = GuideRows {
+            areas: &guides,
+            past: &past,
+        };
+        let dest = kara_rootck2(&linked, 0xFF, 1, [9000, 9000], [3000, 1000], &stack);
+        assert_eq!(look(&past, Some(1)), (1, dest.unwrap()));
+        assert_ne!(dest, Some(stack.dest([9000, 9000])));
+        assert_eq!(look(&[], Some(1)), (1, stack.dest([9000, 9000])));
+        // With a point for its target it finds no way.
+        assert_eq!(look(&past, None), (0, [7, 7]));
+        // Row 20's bit is off the end of a row's 16, and not row 4's.
+        let past = [
+            (0xFF, guide(38, 4097, 26, 3637, 0b1_0000)),
+            (4, Guide::default()),
+        ];
+        let linked = GuideRows {
+            areas: &guides,
+            past: &past,
+        };
+        let dest = kara_rootck2(&linked, 0xFF, 20, [9000, 9000], [3000, 1000], &stack);
+        assert_eq!(dest, Some(stack.dest([9000, 9000])));
+        // A room with no table: the body keeps the way it had.
+        let world = RootWorld {
+            guides: &[],
+            past: &[],
+            sca: &[],
+            player_neck: None,
+            stack,
+        };
+        for area in [0, 0xFF] {
+            let mut state = RootCk {
+                cnt: 1,
+                status: 0,
+                dest: [7, 7],
+            };
+            let found = root_ck(&mut state, 0, &world, [9; 3], None, [5; 2], Some(area));
+            assert_eq!((found, state.dest), (1, [7, 7]));
+        }
+    }
+
     #[test]
     fn the_last_guide_holding_a_point_wins() {
         let guides = [guide(0, 0, 100, 100, 0), guide(50, 50, 100, 100, 0)];
@@ -8073,7 +8176,7 @@ mod tests {
             guide(4000, 0, 6000, 2000, 0b010),
         ];
         let stack = RootStack::RECORDED;
-        let dest = kara_rootck2(&guides, 0, 2, [1000, 1000], [5000, 1000], &stack).unwrap();
+        let dest = kara_rootck2(&rows(&guides), 0, 2, [1000, 1000], [5000, 1000], &stack).unwrap();
         assert_eq!(dest, [4000, 1000]);
     }
 
@@ -8085,7 +8188,7 @@ mod tests {
             guide(2000, 6000, 4000, 8000, 0b010),
         ];
         let stack = RootStack::RECORDED;
-        let dest = kara_rootck2(&guides, 0, 2, [1000, 200], [3000, 7000], &stack).unwrap();
+        let dest = kara_rootck2(&rows(&guides), 0, 2, [1000, 200], [3000, 7000], &stack).unwrap();
         assert_eq!(dest, [2000, 1000]);
     }
 
@@ -8111,12 +8214,19 @@ mod tests {
             ([-6938, -9399], [1, 480]),
         ] {
             assert_eq!(
-                kara_rootck2(&guides, 3, 0, body, target, &stack),
+                kara_rootck2(&rows(&guides), 3, 0, body, target, &stack),
                 Some(dest)
             );
         }
         // An area the links don't lead to is no route either.
-        let dest = kara_rootck2(&guides, 0, 3, [-11250, -25692], [-3250, -10850], &stack);
+        let dest = kara_rootck2(
+            &rows(&guides),
+            0,
+            3,
+            [-11250, -25692],
+            [-3250, -10850],
+            &stack,
+        );
         assert_eq!(dest, Some(stack.dest([-11250, -25692])));
     }
 

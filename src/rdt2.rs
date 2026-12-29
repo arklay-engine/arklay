@@ -342,7 +342,9 @@ pub fn read(data: &[u8]) -> Result<RoomSource> {
     let sca = parse_sca(data, offset(data, SCA_SLOT)?)?;
     let footstep_zones =
         parse_footsteps(data, offset(data, FLR_SLOT)?).context("footstep zones")?;
-    let guides = parse_guides(data, offset(data, GUIDE_SLOT)?).context("guide areas")?;
+    let guide_table = offset(data, GUIDE_SLOT)?;
+    let guides = parse_guides(data, guide_table).context("guide areas")?;
+    let guides_past = guides_past(data, guide_table, &guides);
     // `rdt[2]` counts the trailing slots with no model too, which the
     // object folder's files cannot show.
     let object_count = usize::from(data.get(2).copied().unwrap_or(0));
@@ -355,6 +357,7 @@ pub fn read(data: &[u8]) -> Result<RoomSource> {
         footstep_count: footstep_zones.len() as u16,
         footstep_zones,
         guides,
+        guides_past,
         object_slots: (object_count > modelled).then_some(object_count),
         dialect: Dialect::Re2,
         ..RoomSource::default()
@@ -442,17 +445,57 @@ fn parse_guides(data: &[u8], offset: u32) -> Result<Vec<crate::state::Guide>> {
     }
     let base = offset as usize;
     (0..usize::from(u16_at(data, base)?))
-        .map(|index| {
-            let at = base + 4 + index * GUIDE_SIZE;
-            Ok(crate::state::Guide {
-                x0: i16_at(data, at)?,
-                z0: i16_at(data, at + 2)?,
-                x1: i16_at(data, at + 4)?,
-                z1: i16_at(data, at + 6)?,
-                links: u16_at(data, at + 10)?,
-            })
-        })
+        .map(|index| guide_row(data, base, index))
         .collect()
+}
+
+fn guide_row(data: &[u8], base: usize, index: usize) -> Result<crate::state::Guide> {
+    let at = base + 4 + index * GUIDE_SIZE;
+    Ok(crate::state::Guide {
+        x0: i16_at(data, at)?,
+        z0: i16_at(data, at + 2)?,
+        x1: i16_at(data, at + 4)?,
+        z1: i16_at(data, at + 6)?,
+        links: u16_at(data, at + 10)?,
+    })
+}
+
+/// The rows past the table that `kara_rootck2` reads: 0xFF, where the search
+/// of a body off every area starts, and those a link leads to from there or
+/// from an area. A row 0xFF with no links isn't kept: it leads nowhere.
+fn guides_past(
+    data: &[u8],
+    offset: u32,
+    guides: &[crate::state::Guide],
+) -> Vec<(u8, crate::state::Guide)> {
+    if guides.is_empty() {
+        return Vec::new();
+    }
+    let read = |row: u8| guide_row(data, offset as usize, usize::from(row)).ok();
+    let mut past = Vec::new();
+    let mut links: u16 = guides.iter().fold(0, |links, guide| links | guide.links);
+    if let Some(start) = read(0xFF).filter(|row| row.links != 0) {
+        links |= start.links;
+        past.push((0xFF, start));
+    }
+    let count = guides.len().min(16) as u8;
+    let mut row = count;
+    while row < 16 {
+        let known = past.iter().any(|(at, _)| *at == row);
+        if links >> row & 1 != 0
+            && !known
+            && let Some(guide) = read(row)
+        {
+            past.push((row, guide));
+            links |= guide.links;
+            // Its links may lead back to a row already passed over.
+            row = count;
+        } else {
+            row += 1;
+        }
+    }
+    past.sort_by_key(|(row, _)| *row);
+    past
 }
 
 /// The footstep zones at `offset` (none when it is 0). The table is read by

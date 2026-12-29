@@ -124,6 +124,7 @@ every variant at once:
 | `<collision>` | the walls and obstacles, in four quadrants around a centre |
 | `<walkZones>` | the zones characters find their way through, with the zones each connects to |
 | `<footsteps>` | the floor areas and the footstep sound each plays |
+| `<guides>` | RE 2's areas enemies find their way through; a `<guide>` with a `row` is one past the table that a route search reads |
 | `<slots>` | which model, effect and animation files each variant uses (see [Slots](#slots)) |
 | `<strings>` | the room's name and messages, per language (see [Text](#text)) |
 

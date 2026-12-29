@@ -245,17 +245,21 @@ pub fn write(room: &RoomSource) -> Result<String> {
     // RE2's guide areas; RE1 rooms have none.
     if !room.guides.is_empty() {
         w.open("guides", &[]);
-        for guide in &room.guides {
-            w.empty(
-                "guide",
-                &[
-                    ("x0", dec(guide.x0)),
-                    ("z0", dec(guide.z0)),
-                    ("x1", dec(guide.x1)),
-                    ("z1", dec(guide.z1)),
-                    ("links", hex(guide.links)),
-                ],
-            );
+        let areas = room.guides.iter().map(|guide| (None, guide));
+        // A `row` is one past the table, which a route search reads.
+        let past = room.guides_past.iter();
+        for (row, guide) in areas.chain(past.map(|(row, guide)| (Some(row), guide))) {
+            let mut attributes = vec![
+                ("x0", dec(guide.x0)),
+                ("z0", dec(guide.z0)),
+                ("x1", dec(guide.x1)),
+                ("z1", dec(guide.z1)),
+                ("links", hex(guide.links)),
+            ];
+            if let Some(row) = row {
+                attributes.push(("row", dec(*row)));
+            }
+            w.empty("guide", &attributes);
         }
         w.close("guides");
     }
@@ -912,18 +916,20 @@ fn parse_document(document: &Document<'_>) -> Result<RoomSource> {
                 room.footstep_count = attr_or(node, "count", room.footstep_zones.len() as u16)?;
             }
             "guides" => {
-                room.guides = children(node, "guide")?
-                    .map(|guide| {
-                        check_attributes(guide, &["x0", "z0", "x1", "z1", "links"])?;
-                        Ok(crate::state::Guide {
-                            x0: attr(guide, "x0")?,
-                            z0: attr(guide, "z0")?,
-                            x1: attr(guide, "x1")?,
-                            z1: attr(guide, "z1")?,
-                            links: attr(guide, "links")?,
-                        })
-                    })
-                    .collect::<Result<_>>()?;
+                for node in children(node, "guide")? {
+                    check_attributes(node, &["x0", "z0", "x1", "z1", "links", "row"])?;
+                    let guide = crate::state::Guide {
+                        x0: attr(node, "x0")?,
+                        z0: attr(node, "z0")?,
+                        x1: attr(node, "x1")?,
+                        z1: attr(node, "z1")?,
+                        links: attr(node, "links")?,
+                    };
+                    match node.attribute("row") {
+                        Some(_) => room.guides_past.push((attr(node, "row")?, guide)),
+                        None => room.guides.push(guide),
+                    }
+                }
             }
             "slots" => room.slots = parse_slots(node)?,
             "doors" => room.doors = parse_doors(node)?,

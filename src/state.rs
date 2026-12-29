@@ -950,6 +950,9 @@ pub struct RoomState {
     pub footstep_zones: Vec<FootstepZone>,
     /// RE2's guide areas, `Root_ck`'s map of the room.
     pub guides: Vec<Guide>,
+    /// The rows past `guides` that a route search follows a link to, or
+    /// starts from (0xFF, a body off every area): what the file holds there.
+    pub guides_past: Vec<(u8, Guide)>,
     /// Raw RDT message block: a `u16` offset table followed by the encoded
     /// message streams. Absent when the RDT has no message pointer.
     pub messages: Option<Vec<u8>>,

@@ -1310,6 +1310,7 @@ fn run_zombie(
         stopped,
         bodies: &bodies,
         guides: &room.guides,
+        guides_past: &room.guides_past,
         root_stack,
         sca,
         effects,
@@ -3244,6 +3245,7 @@ fn root_ck_sys(game: &GameState, room: &RoomState, character: &mut Character, lo
     let (player, player_angle) = player_at(game, loading);
     let world = crate::partner2::RootSys {
         guides: &room.guides,
+        guides_past: &room.guides_past,
         sca,
         player,
         player_angle,

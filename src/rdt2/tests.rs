@@ -242,6 +242,43 @@ fn reads_the_footstep_zones_by_their_count() {
     assert!(read(&data).is_err());
 }
 
+/// A route search from a body in no area starts at row 255, past the table
+/// (`kara_rootck2`): it and the rows a link leads to are kept, and a row 255
+/// with no links isn't.
+#[test]
+fn keeps_the_guide_rows_a_route_search_reads_past_the_table() {
+    let mut data = vec![0u8; 4 + 256 * GUIDE_SIZE];
+    data[0] = 2;
+    fn row(data: &mut [u8], index: usize, x0: i16, links: u16) {
+        let at = 4 + index * GUIDE_SIZE;
+        data[at..at + 2].copy_from_slice(&x0.to_le_bytes());
+        data[at + 10..at + 12].copy_from_slice(&links.to_le_bytes());
+    }
+    row(&mut data, 0, 100, 0b10);
+    row(&mut data, 1, 200, 0b01);
+    let past = |data: &[u8]| {
+        let guides = [
+            guide_row(data, 0, 0).unwrap(),
+            guide_row(data, 0, 1).unwrap(),
+        ];
+        let rows = guides_past(data, 0, &guides);
+        rows.iter()
+            .map(|(row, guide)| (*row, guide.x0, guide.links))
+            .collect::<Vec<_>>()
+    };
+    row(&mut data, 5, 600, 0b1000);
+    row(&mut data, 3, 400, 0b01);
+    assert!(past(&data).is_empty());
+    row(&mut data, 255, 700, 0b10_0010);
+    assert_eq!(
+        past(&data),
+        [(3, 400, 1), (5, 600, 8), (255, 700, 0b10_0010)]
+    );
+    // Off the end of the file there is nothing to keep.
+    data.truncate(4 + 200 * GUIDE_SIZE);
+    assert!(past(&data).is_empty());
+}
+
 #[test]
 fn reads_the_last_room_animations_for_the_player() {
     let mut data = sample();
