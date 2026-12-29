@@ -1,0 +1,42 @@
+# room 109's crows in scenario B (oracle/re2-regress.d/crow_109.toml): Claire EQUIPs the grenades in slot 2, runs in among them, then fires every 40 ticks, which bursts two at 953 and 954
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+470 up run
+500
+520 aim
+540 aim fire
+545 aim
+580 aim fire
+585 aim
+620 aim fire
+625 aim
+660 aim fire
+665 aim
+700
+706 aim
+714 aim up
+726 aim up fire
+731 aim up
+766 aim up fire
+771 aim up
+806 aim up fire
+811 aim up
+846 aim up fire
+851 aim up
+886
+892 aim
+912 aim fire
+917 aim
+952 aim fire
+957 aim
+992 aim fire
+997 aim
+1032 aim fire
