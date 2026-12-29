@@ -111,7 +111,8 @@ pub const PARTNER_BACKUP_TRAILER_LEN: usize = 8;
 /// short id would name another retail room, is saved here, and the block
 /// then names the room's origin, so a reader without the trailer still
 /// loads a room of the right kind. The trailer is written only for such a
-/// room, so a retail game's saves stay the plain block.
+/// room and for RE 2's rooms 610 and 700, whose bytes older saves have for
+/// rooms 110 and 200, so any other retail save stays the plain block.
 pub const ROOM_TRAILER: [u8; 4] = *b"AKY\x05";
 /// Bytes of the room trailer: the magic, stage, room, flags and a reserved
 /// byte.
@@ -229,7 +230,7 @@ impl SaveFile {
         // another retail room), goes in the room trailer, and the block names
         // its origin.
         let own_origin = state.origins.origin_room(state.id) == (state.id.stage, state.id.room);
-        let block_room = if own_origin && block_names(state.id) {
+        let block_room = if own_origin && block_names(state.id, state.is_re2_room) {
             state.id
         } else {
             state.origin()
@@ -243,16 +244,17 @@ impl SaveFile {
                 bytes[0x1C..0x1E].copy_from_slice(&seconds.to_le_bytes());
                 bytes
             },
-            // The block stores the original's 0-based `g_stageId`, whose
+            // The block stores the original's 0-based `g_stageId`, whose RE 1
             // stages 6 and 7 are the second mansion visit; the port's
             // `RoomId.stage` is the 1-based RDT digit.
-            stage: block_room.table_row() as u8,
+            stage: block_row(block_room, state.is_re2_room) as u8,
             room: block_room.room,
             // The trailer holds no player: the character byte is it.
-            room_ext: (block_room != state.id).then_some(RoomId {
-                player_flag: 0,
-                ..state.id
-            }),
+            room_ext: (block_room != state.id || state.is_re2_room && !block_names(state.id, true))
+                .then_some(RoomId {
+                    player_flag: 0,
+                    ..state.id
+                }),
             camera: state.camera.current_cut.min(0xFF) as u8,
             cut: state.state_bytes[usize::from(STATE_BYTE_CUT)],
             menu_choice: state.state_bytes[usize::from(STATE_BYTE_MENU_CHOICE)],
@@ -715,13 +717,49 @@ struct Trailers<'a> {
     room: Option<RoomId>,
 }
 
+/// The stage byte of a block saved in room `id`: its row of the original's
+/// tables ([`RoomId::table_row`]), and RE 2's (`re2`) stage from 0.
+fn block_row(id: RoomId, re2: bool) -> usize {
+    if re2 {
+        id.stage_index().into()
+    } else {
+        id.table_row()
+    }
+}
+
+/// The room a block's stage and room bytes name, for player 0:
+/// [`RoomId::from_table_row`]'s, but that RE 2 (`re2`) has no second mansion
+/// visit and its rows 5 and 6 are its own stages 6 and 7.
+///
+/// Saves used to have RE 1's row for the RE 2 rooms whose numbers are those
+/// of a room only the second visit has, room 200's among them, so such a
+/// number in those rows is still the early stage's here
+/// ([`SaveFile::block_bytes`] tells some of them from the late stage's). A
+/// save now made in the late stage's own room of that number (610 and 700)
+/// has the room trailer.
+fn block_bytes_room(row: usize, room: u8, re2: bool) -> RoomId {
+    let id = RoomId::from_table_row(row, room);
+    if !re2 {
+        return id;
+    }
+    RoomId {
+        stage: if id.mansion2 && !id.second_visit_only() {
+            (row as u8).wrapping_add(1)
+        } else {
+            id.stage
+        },
+        mansion2: false,
+        ..id
+    }
+}
+
 /// Whether the block's stage and room bytes name room `id`: its table row
-/// reads back as it ([`RoomId::from_table_row`]).
-fn block_names(id: RoomId) -> bool {
+/// reads back as it ([`block_bytes_room`]).
+fn block_names(id: RoomId, re2: bool) -> bool {
     id.room <= RoomId::MAX_ROOM
         && RoomId {
             player_flag: id.player_flag,
-            ..RoomId::from_table_row(id.table_row(), id.room)
+            ..block_bytes_room(block_row(id, re2), id.room, re2)
         } == id
 }
 
@@ -1019,15 +1057,36 @@ impl SaveFile {
         }
     }
 
+    /// The room the block's own stage and room bytes name, for player 0
+    /// ([`block_bytes_room`]).
+    ///
+    /// Older saves in RE 2's rooms 610 and 700 have the bytes of its rooms 110
+    /// and 200 and no trailer. The door before is what tells them: in the
+    /// original game 610 and 700 are entered from stages 6 and 7, and 110 and
+    /// 200 never are. A save that names no door reads as 110 or 200.
+    fn block_bytes(&self) -> RoomId {
+        let id = block_bytes_room(self.stage.into(), self.room, self.re2.is_some());
+        let late = id.stage_index() != self.stage
+            && (self.re2.as_deref())
+                .and_then(crate::scd2::host::last_stage_in)
+                .is_some_and(|stage| matches!(stage, 6 | 7));
+        if late {
+            RoomId {
+                stage: self.stage.wrapping_add(1),
+                ..id
+            }
+        } else {
+            id
+        }
+    }
+
     /// The room the block was saved in: its 0-based `g_stageId` is the
-    /// original's, whose stages 6 and 7 are the second mansion visit.
+    /// original's, whose stages 6 and 7 are RE 1's second mansion visit.
     ///
     /// A room the block cannot name is the room trailer's
     /// ([`ROOM_TRAILER`]).
     pub fn room_id(&self) -> RoomId {
-        let room = self
-            .room_ext
-            .unwrap_or_else(|| RoomId::from_table_row(usize::from(self.stage), self.room));
+        let room = self.room_ext.unwrap_or_else(|| self.block_bytes());
         RoomId {
             player_flag: self.character & 1,
             ..room
@@ -1038,9 +1097,14 @@ impl SaveFile {
     /// for a retail room, and the room's origin for one the room trailer
     /// names ([`ROOM_TRAILER`]), whose labels it shares.
     pub fn block_room(&self) -> RoomId {
+        // RE 2's room 700, say, whose bytes read as room 200's.
+        let own = self.room_ext.filter(|id| {
+            self.re2.is_some() && (id.stage_index(), id.room) == (self.stage, self.room)
+        });
+        let room = own.unwrap_or_else(|| self.block_bytes());
         RoomId {
             player_flag: self.character & 1,
-            ..RoomId::from_table_row(usize::from(self.stage), self.room)
+            ..room
         }
     }
 
@@ -1999,6 +2063,77 @@ mod tests {
         let mut bytes = SaveFile::from_state(&state).to_file_bytes();
         bytes.extend_from_slice(b"AKY\x05\x09\x40\x00\x00\x00");
         assert_eq!(SaveFile::from_bytes(&bytes).unwrap().room_ext, None);
+    }
+
+    /// RE 2's stages 6 and 7 are the table rows of RE 1's second mansion
+    /// visit, which it hasn't, and some of its rooms have the numbers of rooms
+    /// only that visit has.
+    #[test]
+    fn an_re2_save_keeps_its_room() {
+        for (text, trailer) in [
+            ("6030", false),
+            ("6071", false),
+            ("7040", false),
+            ("1000", false),
+            ("1100", false),
+            ("2000", false),
+            ("20C1", false),
+            ("F120", false),
+            // Their bytes are what rooms 110 and 200 had.
+            ("6100", true),
+            ("7001", true),
+        ] {
+            let id = RoomId::parse(text).unwrap();
+            let mut state = GameState::new(id, &RoomState::default());
+            state.is_re2_room = true;
+            let file = SaveFile::from_state(&state);
+            assert_eq!(file.room_ext.is_some(), trailer, "{text}");
+            let parsed = SaveFile::from_bytes(&file.to_file_bytes()).unwrap();
+            assert_eq!(parsed.room_id(), id);
+            assert_eq!(parsed.block_room(), id);
+            let info = SaveSlotInfo::from_file(&parsed);
+            assert_eq!((info.stage, info.room), (id.stage, id.room));
+            let mut restored = GameState::default();
+            parsed.apply_to(&mut restored);
+            assert_eq!(restored.id, id);
+        }
+    }
+
+    /// Room 200's saves had RE 1's row for room 200, 6, and the late stages'
+    /// had no trailer.
+    #[test]
+    fn an_older_re2_save_is_in_the_room_it_was_made_in() {
+        for (stage, room, last, text) in [
+            (6, 0, 0x0100, "2000"),
+            (6, 0, 0x00FF, "2000"),
+            (6, 0, 0x0601, "7000"),
+            (5, 0x10, 0x0112, "1100"),
+            (5, 0x10, 0x060C, "6100"),
+            (6, 4, 0x00FF, "7040"),
+            (5, 3, 0x00FF, "6030"),
+        ] {
+            let id = RoomId::parse(text).unwrap();
+            let mut state = GameState::new(id, &RoomState::default());
+            state.is_re2_room = true;
+            state.re2.vars[crate::scd2::host::VAR_LAST_RDT] = last;
+            let file = SaveFile {
+                stage,
+                room,
+                room_ext: None,
+                ..SaveFile::from_state(&state)
+            };
+            assert_eq!((file.room_id(), file.block_room()), (id, id), "{last:x}");
+        }
+    }
+
+    /// RE 1's saves have no trailer for a room of the second visit that was
+    /// entered as the first's (a warp's), and load in the second's.
+    #[test]
+    fn an_re1_save_of_a_second_visits_room_is_the_plain_block() {
+        let id = RoomId::parse("2000").unwrap();
+        let file = SaveFile::from_state(&GameState::new(id, &RoomState::default()));
+        assert_eq!((file.stage, file.room, file.room_ext), (6, 0, None));
+        assert!(file.room_id().mansion2);
     }
 
     #[test]
