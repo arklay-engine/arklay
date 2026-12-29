@@ -17,3 +17,18 @@ setup = { pos = [-9960, -5400, -3480], angle = 2894, health = 200, rnd = 41895, 
 requires = ["room == 3:9"]
 record = "--start claire --rush 328 --warp 309:-9960:-5400:-3480:2894:2 --life 200 --rnd 41895 --equip-load 3 --give 0:3:255 --give 1:11:2 --give 2:26:12 --give 3:20:30 --give 4:39:1 --give 5:35:1 --give 6:0:0 --give 7:0:0 --flag 1:3"
 expect = "match"
+
+[[run]]
+name = "sweep_302_leon_a_play_1001"
+room = "302"
+entry = "1766 from the enemy at -11485, 4025, easy, weapon 0x0F, life 25"
+difficulty = "easy"
+input = "sweep_302_leon_a_play_1001.txt"
+input_shift = 344
+ticks = 2835
+frames = [344, 2834]
+frame_stride = 32
+setup = { pos = [-9720, 0, 3960], angle = 2334, health = 25, rnd = 63165, camera = 0, items = [[0, 15, 33], [1, 15, 33], [2, 2, 3], [3, 27, 48], [4, 20, 27], [5, 35, 1], [6, 35, 1], [7, 0, 0]], equip = 2, enemy_dest = [[0, 16398, -3603], [1, 284, 128]], enemy_speed = [[0, -8189, 11328, 16160], [1, 4384, 128, -5095]] }
+requires = ["room == 3:2"]
+record = "--rush 328 --warp 302:-9720:0:3960:2334:0 --life 25 --rnd 63165 --equip-load 2 --give 0:15:33:1 --give 1:15:33:2 --give 2:2:3 --give 3:27:48 --give 4:20:27 --give 5:35:1 --give 6:35:1 --give 7:0:0"
+expect = "match"
