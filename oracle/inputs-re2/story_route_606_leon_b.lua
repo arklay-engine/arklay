@@ -10,18 +10,4 @@ api:set_re2_flag(1, 1)
 api:set_item_slot(0, 5, 200)
 api:set_item_slot(1, 3, 13)
 api:set_equipped(5)
--- `Life`, which neither the arm's init nor the machine's sets, as their work's memory held it: once for each visit.
-api:set_re2_enemy_var("60D:0", 0, 108)
-for _ = 1, 3 do api:set_re2_enemy_var("608:0", 0, 17677) end
--- What the arm in 603 and G's fifth form found in their works' memory: their inits set none of it.
-api:set_re2_enemy_var("603:0", 0, -7172)
-api:set_re2_enemy_var("603:0", 1, 3)
-api:set_re2_enemy_var("603:0", 2, 174)
-api:set_re2_enemy_var("704:0", 6, 0xF3)
-api:set_re2_enemy_var("704:0", 24, 0xF212)
-api:set_re2_enemy_speed("704:0", -12013, -1557, 11559)
-api:set_re2_enemy_speed("704:1", 10794, 0, 7724)
-api:set_re2_enemy_speed("704:2", 2404, 0, 7784)
-api:set_re2_enemy_speed("704:3", -27243, -27243, -27243)
-api:set_re2_enemy_speed("704:4", 24672, 24672, 24672)
 api:set_re2_play_clock(6, 35)

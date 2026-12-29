@@ -996,6 +996,30 @@ mod imp {
                 },
             );
 
+            // `set_re2_enemy_spl("ROOM:SLOT", l_spl, dir_spl)`: the `L_spl` and
+            // `Dir_spl` the next enemy another one makes in that slot of that
+            // room starts with, which the original leaves as its new work's
+            // memory held them.
+            methods.add_method_mut(
+                "set_re2_enemy_spl",
+                |_lua, game, (pair, l_spl, dir_spl): (String, u32, Option<u16>)| {
+                    let parsed = pair.split_once(':').and_then(|(room, slot)| {
+                        Some((
+                            u16::from_str_radix(room, 16).ok()?,
+                            slot.parse::<usize>().ok()?,
+                        ))
+                    });
+                    let Some((room, slot)) = parsed else {
+                        return Err(mlua::Error::RuntimeError(format!(
+                            "set_re2_enemy_spl: {pair:?} is not ROOM:SLOT"
+                        )));
+                    };
+                    let spl = (l_spl, dir_spl.unwrap_or(0));
+                    game.re2_enemy_spl.push((room, slot, spl));
+                    Ok(())
+                },
+            );
+
             // `set_re2_enemy_var("ROOM:SLOT", index, value)`: a script variable
             // of the next zombie placed in that slot of that room.
             methods.add_method_mut(

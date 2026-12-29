@@ -1213,8 +1213,9 @@ fn run_zombie(
     let re2 = &mut game.re2;
     // The alligator's scene flags, an ivy shut in until flag 4:95 lets it
     // out (state 11, `0x486ee0`), the Super Tyrant's test of the rocket
-    // launcher held up (`fg_status`'s `0x40000`), and a giant spider's of
-    // Extreme Battle (`fg_system`'s `0x1000000`).
+    // launcher held up (`fg_status`'s `0x40000`), a giant spider's of Extreme
+    // Battle (`fg_system`'s `0x1000000`), and a larva's of `fg_room`'s 31
+    // (`0x4b0710`).
     let reads_flags = alligator
         || matches!(
             character.id,
@@ -1222,6 +1223,7 @@ fn run_zombie(
                 | crate::zombie2::POISON_IVY_ID
                 | crate::zombie2::TYRANT_ID
                 | crate::zombie2::SPIDER_ID
+                | crate::zombie2::LARVA_ID
         );
     let banks = if reads_flags {
         re2.banks.to_vec()
@@ -1545,7 +1547,11 @@ fn run_zombie(
             let vars = crate::zombie2::vine_held_vars(spawn.id, held.vine_turn).chain(given);
             spawn.vars.splice(0..0, vars);
         }
-        let given = (&mut game.re2_enemy_dest, &mut game.re2_enemy_speed);
+        let given = (
+            &mut game.re2_enemy_dest,
+            &mut game.re2_enemy_speed,
+            &mut game.re2_enemy_spl,
+        );
         spawn_on_memory(re2, character, slot, spawn, loading, room_code, held, given);
     }
     let pos = character.body.pos;
@@ -1653,6 +1659,13 @@ fn run_spawned(
 /// What a setup script gives the works of a room's slots.
 type Given<T> = Vec<(u16, usize, T)>;
 
+/// A setup script's `Dest`s, speeds, and `L_spl`s with their `Dir_spl`s.
+type GivenWords<'a> = (
+    &'a mut Given<[i16; 2]>,
+    &'a mut Given<[i16; 3]>,
+    &'a mut Given<(u32, u16)>,
+);
+
 /// A setup script's words for the enemy work in `slot` of `room`, used once.
 fn take_given<T>(given: &mut Given<T>, room: u16, slot: usize) -> Option<T> {
     let index = given.iter().position(|&(r, s, _)| (r, s) == (room, slot))?;
@@ -1673,7 +1686,7 @@ fn spawn_on_memory(
     loading: bool,
     room: u16,
     held: crate::heap2::Held,
-    given: (&mut Given<[i16; 2]>, &mut Given<[i16; 3]>),
+    given: GivenWords<'_>,
 ) {
     let (slot, reused) = (spawn.slot, spawn.reused);
     set_enemy_work(re2, parent, parent_slot, spawn, loading);
@@ -1681,10 +1694,16 @@ fn spawn_on_memory(
         return;
     }
     let dest = take_given(given.0, room, slot).or(held.dest);
-    let spd = take_given(given.1, room, slot).or(held.spd);
+    let spd = take_given(given.1, room, slot);
+    let (l_spl, dir_spl) = take_given(given.2, room, slot).unwrap_or((
+        held.l_spl.unwrap_or_default(),
+        held.dir_spl.unwrap_or_default(),
+    ));
     if let Some(new) = re2.characters.0.get_mut(slot).and_then(Option::as_mut) {
         new.work.dest = dest.unwrap_or(new.work.dest);
-        new.work.spd = spd.unwrap_or(new.work.spd);
+        new.work.spd = spd.unwrap_or(held.speed_over(new.work.spd));
+        // The last of its id's aren't copied.
+        (new.l_spl, new.dir_spl) = (l_spl, dir_spl);
     }
 }
 
@@ -8938,20 +8957,22 @@ pub(crate) mod tests {
     }
 
     /// A giant spider's script sees Extreme Battle's flag (`fg_system`'s
-    /// 0x1000000), by which its hits and deaths send fewer young.
+    /// 0x1000000), by which its hits and deaths send fewer young, and a
+    /// larva's `fg_room`'s 31, which holds it.
     #[test]
-    fn a_giant_spider_reads_extreme_battles_flag() {
-        let sees = |raised: u8| {
+    fn a_giant_spider_and_a_larva_read_the_flags_they_test() {
+        let sees = |id: u8, (bank, bit): (u8, u8), raised: u8| {
             let mut game = GameState::default();
-            game.re2.set_flag(0, 7, raised);
+            game.re2.set_flag(bank, bit, raised);
             let mut zombie = crate::zombie2::Zombie::default();
-            let script = "function update(e)
-                e:set_var(40, e:flag(0, 7) and 1 or 0)
-            end";
-            tick_in(&mut game, 0x25, script, &mut zombie);
+            let script =
+                format!("function update(e) e:set_var(40, e:flag({bank}, {bit}) and 1 or 0) end");
+            tick_in(&mut game, id, &script, &mut zombie);
             zombie.vars()[40]
         };
-        assert_eq!([sees(0), sees(1)], [0, 1]);
+        for (id, flag) in [(0x25, (0, 7)), (0x3B, (5, 0x1F))] {
+            assert_eq!([sees(id, flag, 0), sees(id, flag, 1)], [0, 1]);
+        }
     }
 
     /// `Em_25` puts a floating spider under the water's level while `fg_stop`
@@ -9772,6 +9793,10 @@ pub(crate) mod tests {
             (0x303, 4, [7, 8]),
         ];
         let mut speeds = vec![(0x303, 4, [80, 10605, 9547]), (0x303, 4, [3, 4, 5])];
+        let mut spls = vec![(0x303, 4, (0x4000_0123, 9)), (0x303, 4, (7, 0))];
+        // What the partner measured of the last of the id isn't the new one's.
+        let last = game.re2.characters.0[8].as_deref_mut().unwrap();
+        (last.l_spl, last.dir_spl) = (0x8000_0999, 77);
         let mut spawn = |reused| {
             let spawn = crate::zombie2::Spawn {
                 slot: 4,
@@ -9784,9 +9809,11 @@ pub(crate) mod tests {
                 be_flg: 0,
                 floor: None,
             };
-            let given = (&mut dests, &mut speeds);
+            let given = (&mut dests, &mut speeds, &mut spls);
             let held = crate::heap2::Held {
                 dest: Some([-1, -2]),
+                l_spl: Some(0x7FFF_FFFE),
+                dir_spl: Some(0x456),
                 ..Default::default()
             };
             spawn_on_memory(
@@ -9799,13 +9826,22 @@ pub(crate) mod tests {
                 held,
                 given,
             );
-            let work = &game.re2.characters.0[4].as_deref().unwrap().work;
-            (work.dest, work.spd)
+            let new = game.re2.characters.0[4].as_deref().unwrap();
+            (new.work.dest, new.work.spd, (new.l_spl, new.dir_spl))
         };
-        assert_eq!(spawn(false), ([9547, 9548], [80, 10605, 9547]));
-        assert_eq!(spawn(true), ([9547, 9548], [80, 10605, 9547]), "its own");
-        assert_eq!(spawn(false), ([7, 8], [3, 4, 5]), "each is used once");
-        assert_eq!(spawn(false), ([-1, -2], [0; 3]), "its memory's");
+        let first = ([9547, 9548], [80, 10605, 9547], (0x4000_0123, 9));
+        assert_eq!(spawn(false), first);
+        assert_eq!(spawn(true), first, "its own");
+        assert_eq!(
+            spawn(false),
+            ([7, 8], [3, 4, 5], (7, 0)),
+            "each is used once"
+        );
+        assert_eq!(
+            spawn(false),
+            ([-1, -2], [0; 3], (0x7FFF_FFFE, 0x456)),
+            "its memory's"
+        );
         assert_eq!(dests, [(0x303, 3, [1, 2]), (0x309, 4, [5, 6])]);
         assert_eq!(speeds, []);
     }

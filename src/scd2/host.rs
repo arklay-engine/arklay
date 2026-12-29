@@ -3999,9 +3999,7 @@ impl GameHost<'_> {
             work.kind = kind & crate::player2::KIND_NOT_MOVED;
             // `Spl_Init` sets neither `Spd` nor `D_life_u` (`init` clears the
             // second for the ids whose own init does).
-            if let Some(spd) = held.spd {
-                work.spd = spd;
-            }
+            work.spd = held.speed_over(work.spd);
             if let Some(life) = held.d_life_u {
                 work.d_life_u = life;
             }
@@ -4018,8 +4016,8 @@ impl GameHost<'_> {
             // other. Of the ids left out here some inits leave it too, but
             // nothing of theirs reads it first.
             let kept = matches!(id, 0x10..=0x1F | 0x22 | 0x24 | 0x25 | 0x27..=0x29 | 0x36);
-            if kept && let Some(spd) = held.spd {
-                work.spd = spd;
+            if kept {
+                work.spd = held.speed_over(work.spd);
             }
             let given = &mut self.game.re2_enemy_speed;
             if let Some(index) = given.iter().position(|&(r, s, _)| (r, s) == (room, slot)) {
@@ -4041,6 +4039,10 @@ impl GameHost<'_> {
             // and the first tick the step.
             vars.extend(crate::zombie2::g4_held_vars(held.g4_counts, held.g4_spurt));
         }
+        if id == crate::zombie2::G5_ID {
+            vars.extend(crate::zombie2::g5_held_vars(held.g5));
+        }
+        vars.extend(crate::zombie2::prop_held_vars(id, held.life, held.motion));
         if zombie {
             vars.extend(take_enemy_vars(&mut self.game.re2_enemy_vars, room, slot));
         }
@@ -4817,8 +4819,15 @@ impl Host for GameHost<'_> {
                     // its `Be_flg`: a shadow the body has switched off stays
                     // off.
                     if let Some(zombie) = character.zombie.as_mut() {
-                        zombie.shadow_half = Some(kage.half.0);
-                        zombie.shadow_half_z = Some(kage.half.1);
+                        // What a pool has grown by so far is in the sizes it
+                        // writes over, and what it grows by next isn't.
+                        let dead = character.work.routine[0] == 7;
+                        let pool = if dead { i32::from(zombie.pool) } else { 0 };
+                        let licker = zombie.licker.as_mut();
+                        let grown =
+                            pool + licker.map_or(0, |licker| licker.shadow_written(kage.color));
+                        zombie.shadow_half = Some(kage.half.0 - grown);
+                        zombie.shadow_half_z = Some(kage.half.1 - grown);
                         zombie.shadow_color = None;
                         if let Some(place) = zombie.shadow_place.as_mut() {
                             (place.1, place.2) = (kage.off.0 as i16, kage.off.1 as i16);
@@ -7110,6 +7119,62 @@ mod tests {
         assert_eq!(placed(vec![(0x617, 0, 39, 0)]), (35, 0), "a setup's stands");
     }
 
+    /// The inits of room 603's arm, of room 60D's and of the power unit leave
+    /// `Life`, the first's its frame and blend as well, and `Em36_Init` five
+    /// fields of G5's: their scripts start with what was there, unless a setup
+    /// script says otherwise.
+    #[test]
+    fn props_and_g5_start_with_what_their_inits_leave() {
+        struct Room(std::sync::Arc<[u8]>);
+        impl crate::heap2::Source for Room {
+            fn read(&self, entry: &str) -> Option<std::sync::Arc<[u8]>> {
+                (entry == crate::heap2::rdt_entry("6030")).then(|| self.0.clone())
+            }
+        }
+        let mut rdt = vec![0u8; 0x1000];
+        rdt[16..20].copy_from_slice(&0x100u32.to_le_bytes());
+        let mut at = |offset: usize, bytes: &[u8]| {
+            rdt[0x100 + offset..][..bytes.len()].copy_from_slice(bytes);
+        };
+        at(0x14C, &[9, 3, 174]);
+        at(0x156, &(-7172i16).to_le_bytes());
+        at(0x21E, &[0xFE, 0xFF, 0x81, 0x12, 0xF3, 1, 2, 3, 0x12, 0xF2]);
+        let known = crate::heap2::Files(Some(std::sync::Arc::new(Room(rdt.into()))));
+        let vars = |files: &crate::heap2::Files, id: i64, given: Vec<(u16, usize, usize, i32)>| {
+            let mut game = GameState::default();
+            game.id = crate::state::RoomId::parse("6030").unwrap();
+            game.re2_heap_files = files.clone();
+            game.re2_heap.enter_room(files, "6030", 0xFFFF, false);
+            game.re2_enemy_vars = given;
+            let em = [0, 0, id, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0];
+            exec(&mut game, "sce_em_set", &em);
+            let character = game.re2.characters.0[0].as_ref().unwrap();
+            let vars = character.zombie.as_ref().unwrap().vars();
+            [0, 1, 2, 4, 5, 6, 16, 24].map(|index| vars[index])
+        };
+        assert_eq!(
+            vars(&known, 0x2C, Vec::new()),
+            [-7172, 3, 174, 0, 0, 0, 0, 0]
+        );
+        let given = vec![(0x603, 0, 2, 173)];
+        assert_eq!(
+            vars(&known, 0x2C, given),
+            [-7172, 3, 173, 0, 0, 0, 0, 0],
+            "a setup's stands"
+        );
+        for id in [0x3E, 0x3F] {
+            assert_eq!(vars(&known, id, Vec::new()), [-7172, 0, 0, 0, 0, 0, 0, 0]);
+        }
+        assert_eq!(
+            vars(&known, 0x36, Vec::new()),
+            [0, 0, 0, -2, 0x12, 0xF3, 0x81, 0xF212]
+        );
+        assert_eq!(vars(&known, 0x2D, Vec::new()), [0; 8], "another's");
+        for id in [0x2C, 0x36] {
+            assert_eq!(vars(&Default::default(), id, Vec::new()), [0; 8]);
+        }
+    }
+
     /// `Sce_em_set` clears a work's `Move_no` (`+0x14C`) and neither
     /// `Move_cnt` nor `Hokan_flg` after it, so a dog starts with what the
     /// memory there held (here an RDT's), unless a setup script says
@@ -8726,6 +8791,34 @@ mod tests {
         assert_eq!(zombie.shadow_color, None);
         assert_eq!(zombie.shadow_place, Some((Some(10), 7, 9)));
         assert_eq!(character.kage.map(|kage| kage.half), Some((2000, 1500)));
+    }
+
+    /// It writes the size a pool has grown to as well, and the pool goes on
+    /// from there (`FUN_004880c0` adds to the size itself): a dead body's, and
+    /// a dead licker's own.
+    #[test]
+    fn kage_set_writes_over_what_a_pool_has_grown_to() {
+        let sized = |routine: u8, licker: i32| {
+            let mut game = GameState::default();
+            spawn_character(&mut game, 0x31, 255);
+            let character = game.re2.characters.0[0].as_deref_mut().unwrap();
+            character.work.routine[0] = routine;
+            let zombie = character.zombie.get_or_insert_default();
+            zombie.pool = 80;
+            if licker != 0 {
+                let mut own = crate::zombie2::licker::Licker::default();
+                own.shadow_grown = licker;
+                zombie.licker = Some(Box::new(own));
+            }
+            let kage = [3, 0, 16, 191, 191, 2000, 1500, 7, 9];
+            exec(&mut game, "kage_set", &kage);
+            let character = game.re2.characters.0[0].as_deref().unwrap();
+            let zombie = character.zombie.as_ref().unwrap();
+            (zombie.shadow_half.unwrap(), zombie.shadow_half_z.unwrap())
+        };
+        assert_eq!(sized(7, 0), (2000 - 80, 1500 - 80));
+        assert_eq!(sized(1, 0), (2000, 1500), "no pool yet");
+        assert_eq!(sized(3, 12), (2000 - 12, 1500 - 12));
     }
 
     /// `Sce_Kage_set` leaves `KAGE_WORK.Be_flg`: a shadow its body switched

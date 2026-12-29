@@ -33,6 +33,10 @@ pub const SPD: usize = 0x144;
 pub const D_LIFE_U: usize = 0x151;
 /// `Move_cnt` and `Hokan_flg`'s offset in a work ([`Held::motion`]).
 pub const MOTION: usize = 0x14D;
+/// `Life`'s offset in a work ([`Held::life`]).
+pub const LIFE: usize = 0x156;
+/// `L_spl`'s offset in a work ([`Held::l_spl`]), `Dir_spl` after it.
+pub const L_SPL: usize = 0x1F4;
 /// The offset in a work of a partner's follow point, its state word and its distance
 /// ([`Held::follow`]).
 pub const FOLLOW: usize = 0x218;
@@ -40,6 +44,8 @@ pub const FOLLOW: usize = 0x218;
 pub const G4_COUNTS: [usize; 2] = [0x236, 0x23B];
 /// G4's spurt of blood's offset in a work ([`Held::g4_spurt`]).
 pub const G4_SPURT: usize = 0x220;
+/// The offset in a work of the ten bytes [`Held::g5`] keeps.
+pub const G5_HELD: usize = 0x21E;
 /// What `Mirror_model_cp` leaves after a player's mirrored parts for the mirrored weapon's.
 const MIRROR_WEAPON_SIZE: usize = 0xD70;
 /// A part's `Poly_rgb`, which `PartsWork_link` sets to 0x808080.
@@ -272,20 +278,33 @@ pub struct Held {
     /// `Dest`, which neither `Sce_em_set` nor the zombies' inits set.
     pub dest: Option<[i16; 2]>,
     /// `Spd_x`, `Spd_y` and `Spd_z`, which a zombie, a licker, a character and a few others keep
-    /// until their first move (an embryo only the last two).
-    pub spd: Option<[i16; 3]>,
+    /// until their first move (an embryo only the last two). Each word on its own: `Em_Zombie`
+    /// tests `Spd_x` alone.
+    pub spd: [Option<i16>; 3],
     /// `D_life_u`, which nothing writes for a character until a hit but the
     /// inits of five ids (`Spl_in41`, `Spl_in45` and `Spl_in5a`).
     pub d_life_u: Option<u8>,
     /// `Move_cnt` and `Hokan_flg`: `Sce_em_set` clears `Move_no` before them, but not them, and an
-    /// eating dog plays the frame of clip 0 they name first.
+    /// eating dog plays the frame of clip 0 they name first, and room 603's burning arm poses from
+    /// it.
     pub motion: Option<[u8; 2]>,
+    /// `Life`, which the inits of three props (the ids 0x2C, 0x3E and 0x3F) don't set.
+    pub life: Option<i16>,
+    /// `L_spl`, which `Sce_em_set` clears but `Set_enemy_work` doesn't: only a partner's
+    /// `Spl_enemy_ck` writes it after.
+    pub l_spl: Option<u32>,
+    /// `Dir_spl`, which neither clears. It is read only once `L_spl` has been written.
+    pub dir_spl: Option<u16>,
     /// `+0x236` and `+0x23b`, the two counts of G4's that its init doesn't set: the leaps it has
     /// left from ledge to ledge, and the pounces it has chosen since its last leap to one.
     pub g4_counts: [Option<u8>; 2],
     /// `+0x220` to `+0x223`: the step of the spurt a magnum starts in G4, its drops so far and
     /// its direction (a word), which its init doesn't set either.
     pub g4_spurt: Option<[u8; 4]>,
+    /// `+0x21E` to `+0x227`, of which G5's init sets only `+0x223` to `+0x225`: the speed and the
+    /// place of its core's sway, what its hits have added up to with the ticks to the next step
+    /// down, and its flags' word.
+    pub g5: [Option<u8>; 10],
     /// `+0x218` to `+0x21F`: a partner's follow point (x, z), the state word whose low two bits
     /// choose it and her distance from it, which `_Spl`'s first `Spl_Root_ck_sys` reads before
     /// `Spl_Init`.
@@ -295,21 +314,30 @@ pub struct Held {
 }
 
 impl Held {
+    /// `spd` with the words the memory held over it.
+    pub fn speed_over(&self, spd: [i16; 3]) -> [i16; 3] {
+        std::array::from_fn(|i| self.spd[i].unwrap_or(spd[i]))
+    }
+
     /// What the memory under a work at `at` holds.
     fn under(image: &Image, at: usize, model_type: u8) -> Self {
         Self {
             model_type,
             dest: words(image, at + DEST),
-            spd: words(image, at + SPD),
+            spd: std::array::from_fn(|i| words(image, at + SPD + 2 * i).map(|[word]| word)),
             d_life_u: byte(image, at + D_LIFE_U),
             motion: byte(image, at + MOTION)
                 .zip(byte(image, at + MOTION + 1))
                 .map(<[u8; 2]>::from),
+            life: words(image, at + LIFE).map(|[life]| life),
+            l_spl: image.word(at + L_SPL),
+            dir_spl: words(image, at + L_SPL + 4).map(|[dir]| dir as u16),
             g4_counts: G4_COUNTS.map(|offset| byte(image, at + offset)),
             g4_spurt: words(image, at + G4_SPURT).map(|[step, dir]: [i16; 2]| {
                 let ([step, drops], [low, high]) = (step.to_le_bytes(), dir.to_le_bytes());
                 [step, drops, low, high]
             }),
+            g5: std::array::from_fn(|i| byte(image, at + G5_HELD + i)),
             follow: words(image, at + FOLLOW),
             vine_turn: words(image, at + VINE_TURN).map(|[turn]| turn),
         }
@@ -410,6 +438,10 @@ impl Heap {
     /// room's music word (`bgm`), the RDT, and `Mem_top` at its section 2. `again` is a load whose
     /// init runs a second time, which starts from the image the first found.
     pub fn enter_room(&mut self, files: &Files, code: &str, bgm: u16, again: bool) {
+        if let Some(lost) = self.lost.take() {
+            // The last room's: what went there isn't known here either.
+            Arc::make_mut(&mut self.image).forget(lost, CAP);
+        }
         if again && let Some((image, word)) = self.before.clone() {
             self.image = image;
             self.bgm = word;
@@ -423,7 +455,6 @@ impl Heap {
         self.id = None;
         self.kind = 0xFF;
         self.top = None;
-        self.lost = None;
         self.rbj = None;
         self.load_bgm(files, bgm);
         let Some(rdt) = files.read(&rdt_entry(code)) else {

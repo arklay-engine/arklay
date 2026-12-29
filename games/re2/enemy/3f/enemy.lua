@@ -13,8 +13,8 @@
 -- then a `Sce_free0` of 1 sends it to `Routine_0` 3 and is cleared. The
 -- engine runs nothing around `update`: no `Root_ck`, no pushes and no walls.
 --
--- The init doesn't set `Life`: it is what the work's memory held. A run's
--- setup can hand it over in var 0.
+-- The init doesn't set `Life`: it is what the work's memory held. The engine
+-- puts it in var 0 where it knows it, and a run's setup can.
 
 local HELD_LIFE <const> = 0 -- `Life` as the work's memory held it.
 
