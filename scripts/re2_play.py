@@ -125,6 +125,7 @@ class Plan:
         self.dice, self.floor, self.gear, self.targets, self.ticks = dice, floor, gear, targets, ticks
         self.x, self.z, self.turn = place
         self.steps: list[tuple[int, str]] = []
+        self.opened = 0
         self.tick = 0
         self.weapon = gear["handgun"]
         self.slots = dict(zip(range(len(gear["items"])), cells_of(gear["items"])))
@@ -324,6 +325,7 @@ class Plan:
                 self.use(step[1])
             else:
                 self.hold(*step)
+        self.opened = self.tick
         while self.tick < self.ticks - 40:
             act = dice.weighted([(6 if self.targets else 0, self.visit), (7, self.fight), (3, self.struggle), (3, self.wander), (2, self.look),
                                  (2, self.heal), (1, self.combine),
