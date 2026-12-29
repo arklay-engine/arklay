@@ -4793,6 +4793,26 @@ pub(crate) mod tests {
         assert_eq!(stands(None), [0, 0]);
     }
 
+    /// A leaping dog bites by part 4's `Workm` (`0x45F7F0`), where the last
+    /// draw left it: one moved since bites from where it was. With no draw
+    /// yet, it is the pose's.
+    #[test]
+    fn a_dogs_jaw_is_where_its_last_draw_left_it() {
+        let script = "function update(e)
+            local x, z = e:jaw()
+            e:set_var(1, x) e:set_var(2, z)
+        end";
+        let jaw = |drawn: Option<[i32; 3]>| {
+            let mut zombie = crate::zombie2::Zombie::default();
+            let m = player2::rot_matrix([0; 3]);
+            zombie.drawn = vec![drawn.map(|t| player2::Matrix { m, t }); 15];
+            tick_of_id(0x20, script, &mut zombie);
+            [zombie.vars()[1], zombie.vars()[2]]
+        };
+        assert_eq!(jaw(Some([300, -800, -120])), [300, -120]);
+        assert_eq!(jaw(None), [0, 0]);
+    }
+
     /// An enemy whose last draw had `part` at `matrix`.
     pub(crate) fn drawn_body(id: u8, part: u8, matrix: player2::Matrix) -> Character {
         let mut character = sherry(0);
