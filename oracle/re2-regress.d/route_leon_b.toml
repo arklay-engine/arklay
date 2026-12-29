@@ -1,0 +1,50 @@
+# Leon's scenario B in one run, from the title: Claire A's save loaded, the prologue skipped, and the game from room 104 to the results, with no warp and no flag of its own
+# (oracle/re2.md, "Leon B in one run"). Its reference is too large for the shared store (a trace over 300 MB): a machine without it skips the run.
+[[run]]
+name = "route_leon_b"
+ui = "title"
+offset = 189
+ticks = 164575
+# the tick after `Game_loop`'s first (1646), as `prologue_claire_b_skip_play`'s
+compare_from = 1647
+setup_script = "route_leon_b.lua"
+input = "route_leon_b.txt"
+input_shift = 189
+input_drop_early = true
+saves_from = "result_claire_a_route"
+voice_from_ref = true
+# from the title both games play the enemies' own sounds
+keep_sound_3 = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,em,emspd,es,esspd,msg,hk,tw,scene,fl,om*,zm*,zp,zd,fgscn,fgstat,fgitem,fgitem2,fgroom,fgcom,fgkey,pc,movie,esp,spe,fguse,scv,atsce,res,pl,spl,spc,rfade,rest,rmus"
+requires = ["res[3] == 7"]
+expect = "match"
+# drawn from before 601's lift scene (149918), which leaves work to the draw that `--rush` skips
+record = "--rush 149800 --voice-ticks route_leon_b_voice.txt"
+ignore = [
+    # The doors from 206 to 205 and from 219 to 301, each from a room where a sub's track plays once: `Snd_bgm_ck` fades it only while its buffer
+    # plays, and the buffer ends by the clock, which `--rush` outruns (2.1 seconds for the 473 ticks from the first one's start to its door), so
+    # here it still plays. arklay counts its length in ticks (oracle/re2-deviations.md, "A door to a new sub"), and so it has ended, as it had in
+    # an earlier and slower recording of this input, which matches
+    [24453, 24542, "bgm[3]"], [75474, 75563, "bgm[3]"],
+    # 30B, while the player is Ada: Leon's wall turn, its count and the wait (`+0x220`, `+0x224`, `+0x22A`), which nothing sets there: they
+    # keep one value from his placing to the end of the visit, where arklay has 0 (as Claire's in 307, `route_claire_a_game`)
+    [48473, 50421, "spl[5,6,7]"],
+    # 508, as in `route_leon_a`: zombie 2's and 3's `Dest` as their works' memory held it, Ada's last word (`esspd`), and her first follow point, the
+    # player's own place for one tick, where arklay has the point beside him
+    [106969, 106972, "zd"], [106969, 107031, "esspd"], [106969, "spl[1,2,4,10,11]"],
+    # 60B on the second visit, as in `route_leon_a`: `Dest`, turn and `L_spl` of the six vines (slots 3 to 8) as their works' memory held them (oracle/re2-deviations.md, "Plants")
+    [133672, 133923, "zd"], [133672, 133923, "spe"], [133672, 133673, "zm3[4]"], [133672, 133673, "zm4[4]"], [133672, 133673, "zm5[4]"],
+    [133672, 133673, "zm6[4]"], [133672, 133673, "zm7[4]"], [133672, 133673, "zm8[4]"],
+    # The results. The original's traced line is the title's once its game has ended and holds none of the game's fields, which
+    # arklay's still does; `res`, `rest`, `rmus`, `rfade`, `rng`, `room`, `snd` and `bgm` are compared to the end
+    [163706, 164574, "rseed"], [163706, 164574, "cam"], [163706, 164574, "p.x"], [163706, 164574, "p.y"], [163706, 164574, "p.z"],
+    [163706, 164574, "p.angle"], [163706, 164574, "p.beh"], [163706, 164574, "p.as"], [163706, 164574, "p.hp"], [163706, 164574, "mot"],
+    [163706, 164574, "em"], [163706, 164574, "emspd"], [163706, 164574, "spl"], [163706, 164574, "spe"], [163706, 164574, "spc"],
+    [163706, 164574, "pneck"], [163706, 164574, "xavol"], [163706, 164574, "movie"], [163706, 164574, "inv"], [163706, 164574, "msg"],
+    [163706, 164574, "fgkey"], [163706, 164574, "scene"], [163706, 164574, "atsce"], [163706, 164574, "fgcom"], [163706, 164574, "fgitem"],
+    [163706, 164574, "fgitem2"], [163706, 164574, "fgroom"], [163706, 164574, "fgscn"], [163706, 164574, "fgstat"], [163706, 164574, "fguse"],
+    [163706, 164574, "fl"], [163706, 164574, "hk"], [163706, 164574, "pc"], [163706, 164574, "pl"], [163706, 164574, "plmax"], [163706, 164574, "scv"],
+    [163706, 164574, "tw"], [163706, 164574, "zp"], [163706, 164574, "zd"], [163706, 164574, "espn"], [163706, 164574, "espk"], [163706, "om0"],
+    [163706, "om1"], [163706, "om2"], [163706, "om3"], [163706, "om4"], [163706, "om5"], [163706, "om6"], [163706, "om7"], [163706, "om8"],
+    [163706, "om9"], [163706, "om10"],
+]
