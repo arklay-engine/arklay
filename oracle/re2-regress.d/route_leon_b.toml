@@ -15,7 +15,7 @@ saves_from = "result_claire_a_route"
 voice_from_ref = true
 # from the title both games play the enemies' own sounds
 keep_sound_3 = true
-fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,em,emspd,es,esspd,msg,hk,tw,scene,fl,om*,zm*,zp,zd,fgscn,fgstat,fgitem,fgitem2,fgroom,fgcom,fgkey,pc,movie,esp,spe,fguse,scv,atsce,res,pl,spl,spc,rfade"
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,em,emspd,es,esspd,msg,hk,tw,scene,fl,om*,zm*,zp,zd,fgscn,fgstat,fgitem,fgitem2,fgroom,fgcom,fgkey,pc,movie,esp,spe,fguse,scv,atsce,res,pl,spl,spc,rfade,rest,rmus"
 requires = ["res[3] == 7"]
 expect = "match"
 # drawn from before 601's lift scene (149918), which leaves work to the draw that `--rush` skips
@@ -25,7 +25,7 @@ ignore = [
     # plays, and the buffer ends by the clock, which `--rush` outruns (2.1 seconds for the 473 ticks from the first one's start to its door), so
     # here it still plays. arklay counts its length in ticks (oracle/re2-deviations.md, "A door to a new sub"), and so it has ended, as it had in
     # an earlier and slower recording of this input, which matches
-    [24453, 24542, "bgm"], [75474, 75563, "bgm"],
+    [24453, 24542, "bgm[3]"], [75474, 75563, "bgm[3]"],
     # 30B, while the player is Ada: Leon's wall turn, its count and the wait (`+0x220`, `+0x224`, `+0x22A`), which nothing sets there: they
     # keep one value from his placing to the end of the visit, where arklay has 0 (as Claire's in 307, `route_claire_a_game`)
     [48473, 50421, "spl[5,6,7]"],
@@ -36,7 +36,7 @@ ignore = [
     [133672, 133923, "zd"], [133672, 133923, "spe"], [133672, 133673, "zm3[4]"], [133672, 133673, "zm4[4]"], [133672, 133673, "zm5[4]"],
     [133672, 133673, "zm6[4]"], [133672, 133673, "zm7[4]"], [133672, 133673, "zm8[4]"],
     # The results. The original's traced line is the title's once its game has ended and holds none of the game's fields, which
-    # arklay's still does; `res`, `rfade`, `rng`, `room`, `snd` and `bgm` are compared to the end
+    # arklay's still does; `res`, `rest`, `rmus`, `rfade`, `rng`, `room`, `snd` and `bgm` are compared to the end
     [163706, 164574, "rseed"], [163706, 164574, "cam"], [163706, 164574, "p.x"], [163706, 164574, "p.y"], [163706, 164574, "p.z"],
     [163706, 164574, "p.angle"], [163706, 164574, "p.beh"], [163706, 164574, "p.as"], [163706, 164574, "p.hp"], [163706, 164574, "mot"],
     [163706, 164574, "em"], [163706, 164574, "emspd"], [163706, 164574, "spl"], [163706, 164574, "spe"], [163706, 164574, "spc"],
