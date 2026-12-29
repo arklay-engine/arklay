@@ -440,6 +440,8 @@ pub fn player_held(
         .and_then(|character| character.zombie.as_ref())
         .and_then(|zombie| zombie.g3_grip());
     let work0 = work0_place(&game.re2.characters.0);
+    let splayer =
+        splayer_work(&game.re2).map_or([0; 2], |partner| [partner.pos[0], partner.pos[2]]);
     let re2 = &mut game.re2;
     let mut held = player2::Held {
         holder,
@@ -450,6 +452,7 @@ pub fn player_held(
         holder_move_cnt,
         holder_grip,
         work0,
+        splayer,
         draw_buffer: re2.draw_buffer,
         rnd: &mut re2.rnd,
         life: &mut game.entities[0].health,
