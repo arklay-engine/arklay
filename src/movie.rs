@@ -30,7 +30,8 @@
 //! spends the grace on the latch: the first poll latches the pad and any
 //! unmasked edge on a later poll skips the film. A button held from before
 //! the film therefore cannot skip it, and a single fresh press always can. A
-//! mask of zero makes a film unskippable.
+//! mask of zero makes a film unskippable, until the interactive window unlocks
+//! it ([`MovieSession::allow_skip`], [`MovieSession::allow_re2_skip`]).
 //!
 //! Id 1 (the intro) drops the Chris-only beat for Jill: the session presents
 //! up to the first cut point, decodes the removed frames to keep the Cinepak
@@ -725,6 +726,14 @@ impl MovieSession {
         self.skip_mask = SKIPPABLE_MASK;
     }
 
+    /// [`Self::allow_skip`] for an RE2 film: the buttons that end the game's
+    /// other films end the endings (rooms 700, 703 and 704) and the staff
+    /// roll too. The original's pad can't outside its gallery, though any key
+    /// of its keyboard ends any film.
+    pub fn allow_re2_skip(&mut self) {
+        self.skip_mask = re2_skip_buttons(RE2_GALLERY_SKIP);
+    }
+
     /// Poll the skip state with the currently held pad word. Returns `true`
     /// when the film was skipped.
     ///
@@ -1353,6 +1362,18 @@ mod tests {
         session.allow_skip();
         session.tick(0, None);
         assert_eq!(session.tick(1, None), MovieTick::Skipped);
+    }
+
+    #[test]
+    fn allow_re2_skip_takes_the_other_films_buttons_and_no_more() {
+        let mut session = session(400, (10, 1), 400);
+        session.skip_mask = 0;
+        session.allow_re2_skip();
+        assert_eq!(session.skip_mask(), RE2_SKIPS);
+        assert!(!session.poll_skip(0));
+        assert!(!session.poll_skip(0x0FF0), "the d-pad and the shoulders");
+        assert!(!session.poll_skip(0));
+        assert!(session.poll_skip(0x0001), "confirm");
     }
 
     #[test]
