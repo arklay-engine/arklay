@@ -2609,8 +2609,9 @@ struct GameSession {
     /// The play clock over [`Self::re2_title_start`]'s ticks.
     re2_title_clock: Option<Re2TitleClock>,
     /// Whether the action button may skip the loading narration and the
-    /// letterboxed cutscenes. Only the interactive loops turn it on, so a
-    /// scripted input or trace run plays every scene out like the
+    /// letterboxed cutscenes, and a film's buttons RE2's ending films and
+    /// staff roll. Only the interactive loops and a script's bot turn it on,
+    /// so a scripted input or trace run plays every scene out like the
     /// reference.
     skips_enabled: bool,
     /// The Subtitles option is off: a voiced line's subtitle message runs
@@ -6685,6 +6686,9 @@ impl GameSession {
             return Ok(());
         }
         let mut session = MovieSession::open_re2(pack, id, claire)?;
+        if self.skips_enabled {
+            session.allow_re2_skip();
+        }
         // Checked once the film opens: a null or missing id has already
         // returned its error above.
         debug_assert!(
@@ -15654,10 +15658,13 @@ impl App {
                 };
                 let film = self.films.then(|| {
                     if gallery {
-                        MovieSession::open_re2_gallery(&self.pack, id, claire)
-                    } else {
-                        MovieSession::open_re2(&self.pack, id, claire)
+                        return MovieSession::open_re2_gallery(&self.pack, id, claire);
                     }
+                    let mut session = MovieSession::open_re2(&self.pack, id, claire)?;
+                    if self.skips_enabled {
+                        session.allow_re2_skip();
+                    }
+                    Ok(session)
                 });
                 match film {
                     Some(Ok(session)) => {
@@ -51647,6 +51654,35 @@ off_0010:
         );
     }
 
+    /// RE2's endings and staff roll have no skip button of their own: in the
+    /// interactive window they end as its other films do, and in a scripted
+    /// run they play out.
+    #[test]
+    fn re2_s_endings_and_staff_roll_end_on_a_press_in_the_window_only() {
+        let tiny = include_bytes!("mpeg/testdata/tiny.mpg").to_vec();
+        for (id, stem) in [(12, "r700l"), (13, "r703l"), (14, "r704l"), (17, "staff")] {
+            for window in [true, false] {
+                let (_dir, pack, mut session) = re2_film_session(&[(stem, tiny.clone())]);
+                session.set_skips_enabled(window);
+                // The results play the last two.
+                session.game.re2_result = Some(Box::new(crate::result2::Result::new(
+                    crate::result2::Clear::default(),
+                    [0; crate::result2::PIECES],
+                    crate::result2::Fade {
+                        level: -1,
+                        add: 0,
+                        mode: 2,
+                    },
+                )));
+                session.start_re2_movie(&pack, id, false).unwrap();
+                let film = session.movie.as_mut().unwrap();
+                assert!(!film.poll_skip(0));
+                assert_eq!(film.poll_skip(0x0001), window, "film {id}");
+                assert_eq!(film.skipped(), window, "film {id}");
+            }
+        }
+    }
+
     /// A script's film (`film_pads`) plays to its end after the tick's
     /// `Swap_Cbuff`, in no traced tick: 0x200 comes down, the sound opens
     /// again, `Movie_set(1)` is left for the next tick to count down, a
@@ -54465,7 +54501,8 @@ off_0010:
     /// The gallery's playing of a film: the frame its title drew as it
     /// asked shows until the film starts, and a skip button ends a film
     /// whose own mask has none (the credits, 17). Asked for as any other
-    /// title's film, the frame is black and the film plays out.
+    /// title's film, the frame is black and the film plays out, but for the
+    /// interactive window, whose skip buttons end it too.
     #[test]
     fn the_gallerys_film_keeps_its_frame_and_takes_a_skip() {
         const TITLE: &str = "local M = {}
@@ -54484,17 +54521,19 @@ off_0010:
             end
             return M";
         let dir = TempDir::new();
-        for gallery in [true, false] {
+        for (gallery, window) in [(true, false), (false, false), (false, true)] {
+            let skips = gallery || window;
             let title = TITLE.replace("GALLERY", if gallery { "true" } else { "false" });
             let mut app = App::new(re2_title_pack(&title, &["staff"]), dir.0.clone(), false);
             app.boot(AppBoot::Title).unwrap();
             app.films = true;
+            app.skips_enabled = window;
             idle(&mut app);
             let pending = app.pending_movie.as_ref().expect("the film is queued");
             assert_eq!(pending.session.id(), crate::movie::NAMED_ID);
             assert_eq!(
                 pending.session.skip_mask(),
-                if gallery {
+                if skips {
                     crate::movie::re2_skip_buttons(crate::movie::RE2_GALLERY_SKIP)
                 } else {
                     0
@@ -54515,10 +54554,10 @@ off_0010:
                 app_press(&mut app, |ui| ui.map = true);
                 idle(&mut app);
             }
-            assert_eq!(matches!(app.mode, Mode::Title(_)), gallery);
+            assert_eq!(matches!(app.mode, Mode::Title(_)), skips);
             run_app_until(&mut app, |app| matches!(app.mode, Mode::Title(_)));
             assert_eq!(title_value(&app, "woke"), 1);
-            assert_eq!(title_value(&app, "skipped"), i64::from(gallery));
+            assert_eq!(title_value(&app, "skipped"), i64::from(skips));
         }
     }
 
