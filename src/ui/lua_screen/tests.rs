@@ -2417,15 +2417,18 @@ fn a_character_draws_unposed_in_its_textures_own_colours() {
         model.source,
         crate::hires::ModelSource::Character(_)
     ));
-    assert_eq!(model.vertices.len(), 3);
-    // Each corner is on the triangle's row, and its depth its own view Z's
-    // as an RE 2 character's is: the point is 3000 away, at the centre.
-    for vertex in &model.vertices {
-        assert_eq!(vertex.packed, 1 << 8 | 1 << 22);
+    // An RE 2 character, its texels filtered as a scene's: the point is 3000
+    // away, at the centre.
+    assert!(model.vertices.is_empty());
+    let marni = model.marni.as_ref().expect("RE 2's triangles");
+    assert_eq!(marni.vertices.len(), 3);
+    for vertex in &marni.vertices {
+        assert_eq!(vertex.packed & 3, crate::gpu::scene::MARNI_FILTERED);
+        assert_eq!(vertex.packed >> crate::gpu::scene::MARNI_ROW_SHIFT, 1);
         assert_eq!(vertex.clip[3], 3000.0);
-        assert_eq!(vertex.shade, [1.0; 3]);
+        assert_eq!(vertex.colour, [1.0; 4]);
     }
-    let point = model.vertices[2].clip;
+    let point = marni.vertices[2].clip;
     assert!(
         point[0].abs() < 3000.0 / 160.0 && point[1].abs() < 3000.0 / 120.0,
         "{point:?}"

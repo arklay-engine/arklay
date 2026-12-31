@@ -2349,11 +2349,7 @@ impl Framebuffer {
                 page,
                 &mut triangles,
             );
-            // The GPU renderer samples the packets' own pages and rows, so it
-            // takes every packet; Marni's surfaces are the software's.
-            if self.list.is_none() {
-                MarniPart::mark(model.marni, index, object, &mut triangles, 0);
-            }
+            MarniPart::mark(model.marni, index, object, &mut triangles, 0);
             triangles.sort_by(|a, b| b.depth.total_cmp(&a.depth));
             parts.push((slot, index, triangles));
         }
@@ -2523,7 +2519,8 @@ impl Framebuffer {
     }
 
     /// Queue `triangles`, drawn in order, for the GPU renderer's model pass
-    /// ([`crate::draw2d::Kind::Model`]).
+    /// ([`crate::draw2d::Kind::Model`]). RE2's Direct3D models are drawn as
+    /// a scene's are, through the texture and the blends Marni gives them.
     fn queue_model(
         &mut self,
         source: crate::hires::ModelSource,
@@ -2540,8 +2537,14 @@ impl Framebuffer {
         }
         let [x0, y0, x1, y1] = visible;
         let (width, height) = ((x1 - x0) as f32, (y1 - y0) as f32);
+        let filtered = triangles.iter().any(|triangle| triangle.filtered);
+        let marni = filtered.then(|| {
+            let draws = marni_scene::model_draws(triangles, texture);
+            crate::gpu::scene::marni_model(&draws, [x0, y0, x1, y1].map(|side| side as f32))
+        });
         let vertices = triangles
             .iter()
+            .filter(|_| !filtered)
             .flat_map(|triangle| {
                 let packed = (triangle.palette_row as u32 & 0xFF) << 8
                     | u32::from(triangle.view_depth) << 22
@@ -2568,6 +2571,7 @@ impl Framebuffer {
             kind: crate::draw2d::Kind::Model(std::sync::Arc::new(crate::hires::Model {
                 source,
                 vertices,
+                marni,
                 page,
             })),
             rect: rect.map(|side| side as f32),
@@ -11619,7 +11623,7 @@ mod tests {
             framebuffer.draw_character_unlit(&model, &joints, &camera, [0, 0]);
             framebuffer
         };
-        // The software draws through Marni's surfaces, so it drops it ...
+        // Both draw through Marni's surfaces, so both drop it.
         let software = drawn(false);
         let mut alone = Framebuffer::new();
         let mut first_two = (*model).clone();
@@ -11634,7 +11638,6 @@ mod tests {
                 .iter()
                 .any(|pixel| pixel[..3] != [0; 3])
         );
-        // ... but the GPU samples the packets' own pages, so it draws it.
         let gpu = drawn(true);
         let models: Vec<usize> = gpu
             .list()
@@ -11642,11 +11645,11 @@ mod tests {
             .items
             .iter()
             .filter_map(|item| match &item.kind {
-                crate::draw2d::Kind::Model(model) => Some(model.vertices.len()),
+                crate::draw2d::Kind::Model(model) => Some(model.corners().len()),
                 _ => None,
             })
             .collect();
-        assert_eq!(models, [9]);
+        assert_eq!(models, [6]);
     }
 
     #[test]

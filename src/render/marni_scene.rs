@@ -152,6 +152,28 @@ impl MarniTriangle {
     }
 }
 
+/// The draws of an RE 2 model on a screen (the gallery's), `triangles` given
+/// in the order they are painted, as [`Framebuffer::rasterize_in_order`]
+/// draws them: what Marni queues comes last.
+pub(super) fn model_draws(triangles: &[Triangle], texture: &Texture8) -> Vec<MarniTriangle> {
+    let mut twins = KnockoutTwins::default();
+    let mut queue = MarniQueue::take();
+    let mut draws = Vec::with_capacity(triangles.len());
+    for (index, triangle) in triangles.iter().enumerate() {
+        let page = twins.get(texture, triangle);
+        if marni_queues(triangle, &page) {
+            queue.push(triangle.queue_key, index, page);
+        } else {
+            draws.extend(MarniTriangle::new(triangle, texture, &page));
+        }
+    }
+    for (_, index, page) in queue.sorted() {
+        draws.extend(MarniTriangle::new(&triangles[*index], texture, page));
+    }
+    queue.recycle();
+    draws
+}
+
 impl<'a> GameplayScene<'a> {
     /// The scene's draws when it is RE 2's (a room lit as RE 2's, or a door
     /// through RE 2's camera), which the software renderer draws on RE 2's

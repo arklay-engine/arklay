@@ -992,8 +992,45 @@ pub struct MarniFrame<'a> {
     pub rows: Vec<u32>,
 }
 
-/// One triangle's three vertices.
-fn marni_vertices(triangle: &marni_scene::MarniTriangle) -> [MarniVertex; 3] {
+/// An RE 2 model the 2D pass draws ([`crate::hires::Model`]).
+#[derive(Debug, Clone, Default)]
+pub struct MarniModel {
+    pub vertices: Vec<MarniVertex>,
+    /// Runs of `vertices` in draw order: the first, how many, and the
+    /// pipeline.
+    pub runs: Vec<(u32, u32, MarniPass)>,
+}
+
+/// Pack a model's `draws` for a target that shows `[x0, y0, x1, y1]` of the
+/// frame.
+pub(crate) fn marni_model(draws: &[marni_scene::MarniTriangle], shown: [f32; 4]) -> MarniModel {
+    let [x0, y0, x1, y1] = shown;
+    let place = |[x, y]: [f32; 2]| {
+        [
+            (x - x0) / (x1 - x0) * 2.0 - 1.0,
+            1.0 - (y - y0) / (y1 - y0) * 2.0,
+        ]
+    };
+    let mut model = MarniModel::default();
+    for triangle in draws {
+        let first = model.vertices.len() as u32;
+        let passes = marni_passes(triangle);
+        model.vertices.extend(marni_vertices(triangle, place));
+        match model.runs.last_mut() {
+            Some((_, count, pass)) if passes == [*pass] => *count += 3,
+            _ => model
+                .runs
+                .extend(passes.iter().map(|&pass| (first, 3, pass))),
+        }
+    }
+    model
+}
+
+/// One triangle's three vertices, `place` a corner's in clip space.
+fn marni_vertices(
+    triangle: &marni_scene::MarniTriangle,
+    place: impl Fn([f32; 2]) -> [f32; 2],
+) -> [MarniVertex; 3] {
     let (mut packed, rows, surface) = match triangle.sampling {
         marni_scene::MarniSampling::Flat => (MARNI_FLAT, 0, 0),
         marni_scene::MarniSampling::Nearest => (MARNI_NEAREST, 0, 0),
@@ -1028,7 +1065,7 @@ fn marni_vertices(triangle: &marni_scene::MarniTriangle) -> [MarniVertex; 3] {
     }
     packed |= (triangle.row.min(0xFF) as u32) << MARNI_ROW_SHIFT;
     triangle.corners.map(|corner| {
-        let [nx, ny] = ndc(corner.position[0], corner.position[1]);
+        let [nx, ny] = place(corner.position);
         let w = corner.w;
         MarniVertex {
             clip: [nx * w, ny * w, corner.sz * w, w],
@@ -1112,7 +1149,9 @@ pub(crate) fn marni_frame<'a>(
                     }
                     _ => false,
                 };
-                frame.vertices.extend(marni_vertices(triangle));
+                frame
+                    .vertices
+                    .extend(marni_vertices(triangle, |[x, y]| ndc(x, y)));
                 if !joined {
                     frame
                         .steps
@@ -1977,7 +2016,7 @@ mod tests {
             mix: PacketMix::SourceColour,
             ..marni_triangle(0, filtered, true)
         };
-        let vertices = marni_vertices(&triangle);
+        let vertices = marni_vertices(&triangle, |[x, y]| ndc(x, y));
         // The frame's centre is the origin of clip space; `sz` and the
         // place are times the view Z, which is `w`.
         assert_eq!(vertices[0].clip, [0.0, 0.0, 100.0, 200.0]);
@@ -2002,10 +2041,11 @@ mod tests {
         }
         // An opaque, untextured one carries none of it.
         let flat = marni_triangle(0, marni_scene::MarniSampling::Flat, false);
-        let vertex = marni_vertices(&marni_scene::MarniTriangle {
+        let flat = marni_scene::MarniTriangle {
             half_pixel: false,
             ..flat
-        })[0];
+        };
+        let vertex = marni_vertices(&flat, |[x, y]| ndc(x, y))[0];
         assert_eq!(vertex.packed, MARNI_FLAT | 5 << MARNI_ROW_SHIFT);
         assert_eq!((vertex.rows, vertex.surface), (0, 0));
     }

@@ -383,21 +383,20 @@ mod tests {
             let list = framebuffer.list().expect("recording");
             assert_eq!(list.error, None);
             let models = list.items.iter().filter_map(|item| match &item.kind {
-                crate::draw2d::Kind::Model(model) => Some(model.vertices.clone()),
+                crate::draw2d::Kind::Model(model) => Some(model.corners()),
                 _ => None,
             });
             models.collect::<Vec<_>>()
         };
-        let depth = |vertices: &[crate::hires::ModelVertex]| vertices[0].clip[3];
+        let depth = |corners: &[[f32; 4]]| corners[0][3];
         for works in [[(0, 1000), (3, -1000)], [(0, -1000), (3, 1000)]] {
             let order = queued(&works);
             assert_eq!(order.len(), 2, "{works:?}");
             assert!(depth(&order[0]) > depth(&order[1]), "{works:?}");
         }
         let alone = |slot| queued(&[(slot, 0)]).remove(0);
-        let places = |slot| alone(slot).iter().map(|v| v.clip).collect::<Vec<_>>();
-        assert_eq!(places(1), places(3), "nobody else's is");
-        assert_ne!(places(0), places(1));
+        assert_eq!(alone(1), alone(3), "nobody else's is");
+        assert_ne!(alone(0), alone(1));
     }
 
     /// Before a load there are no works: a trace is nil and the steps do

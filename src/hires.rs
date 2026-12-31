@@ -918,10 +918,24 @@ pub struct Model {
     pub source: ModelSource,
     /// Three per triangle, back to front, in the item's clip space.
     pub vertices: Vec<ModelVertex>,
+    /// An RE 2 character's triangles, in place of `vertices`: drawn as a
+    /// scene's are.
+    pub marni: Option<crate::gpu::scene::MarniModel>,
     /// A named or content-hash HD replacement of the model's page, covering
     /// the whole page. The caller resolves it before queuing the model; when
     /// absent the page draws from its own palette.
     pub page: Option<Arc<Replacement>>,
+}
+
+#[cfg(test)]
+impl Model {
+    /// Every corner's clip-space position, in draw order.
+    pub fn corners(&self) -> Vec<[f32; 4]> {
+        match &self.marni {
+            Some(marni) => marni.vertices.iter().map(|vertex| vertex.clip).collect(),
+            None => self.vertices.iter().map(|vertex| vertex.clip).collect(),
+        }
+    }
 }
 
 /// One projected model corner (40 bytes), the input of `ivm.vert`.

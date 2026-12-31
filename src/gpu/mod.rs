@@ -390,14 +390,40 @@ struct ModelTarget {
     size: (u32, u32),
 }
 
-/// A 2D pass model to draw: its page, its run of vertices in
-/// `model_buffer` and the `model_targets` slot it renders into.
-#[derive(Clone, Copy)]
+/// A 2D pass model to draw: its page, its vertices in `model_buffer` and the
+/// `model_targets` slot it renders into.
+#[derive(Clone)]
 struct ModelRun {
     page: PageTextures,
-    first: u32,
-    count: u32,
+    /// Where its vertices start, in bytes.
+    offset: u32,
+    draws: ModelDraws,
     slot: usize,
+}
+
+/// Hand `marni.vert` a target of `size`: Direct3D's pixel centres are on
+/// whole coordinates, half a pixel of the target right and down.
+fn push_marni_frame(command: *mut SDL_GPUCommandBuffer, size: (u32, u32)) {
+    let [x, y] = scene::half_pixel(size);
+    let frame = [x, y, 0.0, 0.0];
+    unsafe {
+        SDL_PushGPUVertexUniformData(
+            command,
+            0,
+            frame.as_ptr().cast::<c_void>(),
+            std::mem::size_of_val(&frame) as u32,
+        );
+    }
+}
+
+/// How a [`ModelRun`]'s vertices are drawn.
+#[derive(Clone)]
+enum ModelDraws {
+    /// This many [`hires::ModelVertex`], opaque texels first and then the
+    /// blending ones.
+    Page(u32),
+    /// [`scene::MarniVertex`] runs in order ([`scene::MarniModel::runs`]).
+    Marni(Vec<(u32, u32, scene::MarniPass)>),
 }
 
 /// A GPU's self-description, each part `None` when the driver keeps it.
@@ -2650,18 +2676,7 @@ impl GpuRenderer {
         meshes: &[Option<(MeshBuffer, PageTextures)>],
         draw_sprites: &DrawSprites<'_>,
     ) {
-        // Direct3D's pixel centres are on whole coordinates: half a pixel of
-        // the target, right and down.
-        let [x, y] = scene::half_pixel(self.scene_size());
-        let frame = [x, y, 0.0, 0.0];
-        unsafe {
-            SDL_PushGPUVertexUniformData(
-                command,
-                0,
-                frame.as_ptr().cast::<c_void>(),
-                std::mem::size_of_val(&frame) as u32,
-            );
-        }
+        push_marni_frame(command, self.scene_size());
         let binding = SDL_GPUBufferBinding {
             buffer: self.marni_buffer,
             offset: 0,
@@ -2680,49 +2695,7 @@ impl GpuRenderer {
                     if self.marni_buffer.is_null() {
                         continue;
                     }
-                    let pipeline = match marni_pass {
-                        scene::MarniPass::Opaque => self.pipelines.marni_opaque,
-                        scene::MarniPass::Blend => self.pipelines.marni_blend,
-                        scene::MarniPass::SourceColour => self.pipelines.marni_source_colour,
-                    };
-                    let hd = if page.hd.is_null() {
-                        [self.no_hd, self.no_hd_rows]
-                    } else {
-                        [page.hd, page.hd_rows]
-                    };
-                    let material = [
-                        if page.hd.is_null() { 0.0f32 } else { 1.0 },
-                        if marni_pass == scene::MarniPass::SourceColour {
-                            1.0
-                        } else {
-                            0.0
-                        },
-                        0.0,
-                        0.0,
-                    ];
-                    let samplers = [page.indices, page.palette, hd[0], hd[1]].map(|texture| {
-                        SDL_GPUTextureSamplerBinding {
-                            texture,
-                            sampler: self.sampler,
-                        }
-                    });
-                    unsafe {
-                        SDL_BindGPUGraphicsPipeline(pass, pipeline);
-                        SDL_PushGPUFragmentUniformData(
-                            command,
-                            0,
-                            material.as_ptr().cast::<c_void>(),
-                            std::mem::size_of_val(&material) as u32,
-                        );
-                        SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
-                        SDL_BindGPUFragmentSamplers(
-                            pass,
-                            0,
-                            samplers.as_ptr(),
-                            samplers.len() as u32,
-                        );
-                        SDL_DrawGPUPrimitives(pass, count, 1, first, 0);
-                    }
+                    self.draw_marni_run(command, pass, &binding, page, marni_pass, [first, count]);
                 }
                 // `record_scene_into` splits the steps at a tear.
                 scene::MarniStep::Tear { .. } => {}
@@ -2735,6 +2708,57 @@ impl GpuRenderer {
                     draw_sprites(pass, pipeline, self.no_mask_keys, std::slice::from_ref(run));
                 }
             }
+        }
+    }
+
+    /// Draw `count` of `binding`'s [`scene::MarniVertex`]es from `first`
+    /// with `page`, through `marni_pass`'s pipeline.
+    fn draw_marni_run(
+        &self,
+        command: *mut SDL_GPUCommandBuffer,
+        pass: *mut SDL_GPURenderPass,
+        binding: &SDL_GPUBufferBinding,
+        page: &PageTextures,
+        marni_pass: scene::MarniPass,
+        [first, count]: [u32; 2],
+    ) {
+        let pipeline = match marni_pass {
+            scene::MarniPass::Opaque => self.pipelines.marni_opaque,
+            scene::MarniPass::Blend => self.pipelines.marni_blend,
+            scene::MarniPass::SourceColour => self.pipelines.marni_source_colour,
+        };
+        let hd = if page.hd.is_null() {
+            [self.no_hd, self.no_hd_rows]
+        } else {
+            [page.hd, page.hd_rows]
+        };
+        let material = [
+            if page.hd.is_null() { 0.0f32 } else { 1.0 },
+            if marni_pass == scene::MarniPass::SourceColour {
+                1.0
+            } else {
+                0.0
+            },
+            0.0,
+            0.0,
+        ];
+        let samplers = [page.indices, page.palette, hd[0], hd[1]].map(|texture| {
+            SDL_GPUTextureSamplerBinding {
+                texture,
+                sampler: self.sampler,
+            }
+        });
+        unsafe {
+            SDL_BindGPUGraphicsPipeline(pass, pipeline);
+            SDL_PushGPUFragmentUniformData(
+                command,
+                0,
+                material.as_ptr().cast::<c_void>(),
+                std::mem::size_of_val(&material) as u32,
+            );
+            SDL_BindGPUVertexBuffers(pass, 0, binding, 1);
+            SDL_BindGPUFragmentSamplers(pass, 0, samplers.as_ptr(), samplers.len() as u32);
+            SDL_DrawGPUPrimitives(pass, count, 1, first, 0);
         }
     }
 
@@ -3206,11 +3230,9 @@ impl GpuRenderer {
         &self,
         command: *mut SDL_GPUCommandBuffer,
         target: &ModelTarget,
-        run: ModelRun,
+        run: &ModelRun,
     ) -> Result<()> {
-        let ModelRun {
-            page, first, count, ..
-        } = run;
+        let page = run.page;
         let clear_color = SDL_FColor {
             r: 0.0,
             g: 0.0,
@@ -3255,7 +3277,18 @@ impl GpuRenderer {
         }
         let binding = SDL_GPUBufferBinding {
             buffer: self.model_buffer,
-            offset: 0,
+            offset: run.offset,
+        };
+        let count = match &run.draws {
+            ModelDraws::Page(count) => *count,
+            ModelDraws::Marni(runs) => {
+                push_marni_frame(command, target.size);
+                for &(first, count, marni_pass) in runs {
+                    self.draw_marni_run(command, pass, &binding, &page, marni_pass, [first, count]);
+                }
+                unsafe { SDL_EndGPURenderPass(pass) };
+                return Ok(());
+            }
         };
         let mut material = scene::material(None, scene::MeshPass::Opaque);
         let hd = if page.hd.is_null() {
@@ -3288,7 +3321,7 @@ impl GpuRenderer {
                 );
                 SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
                 SDL_BindGPUFragmentSamplers(pass, 0, samplers.as_ptr(), samplers.len() as u32);
-                SDL_DrawGPUPrimitives(pass, count, 1, first, 0);
+                SDL_DrawGPUPrimitives(pass, count, 1, 0, 0);
             }
         }
         unsafe { SDL_EndGPURenderPass(pass) };
@@ -3392,7 +3425,7 @@ impl GpuRenderer {
             let mut vertices = Vec::with_capacity(list.items.len() * 6);
             let mut draws = Vec::with_capacity(list.items.len());
             let mut models = Vec::new();
-            let mut model_vertices = Vec::new();
+            let mut model_vertices: Vec<u8> = Vec::new();
             let mut lut = Vec::new();
             let mut lut_rows: Vec<(usize, u32)> = Vec::new();
             for item in &list.items {
@@ -3436,12 +3469,21 @@ impl GpuRenderer {
                             None,
                             model.page.as_ref(),
                         )?;
-                        let count = model.vertices.len() as u32;
-                        let Some(page) = page.filter(|_| count > 0) else {
+                        let (bytes, draws) = match &model.marni {
+                            Some(marni) => (
+                                as_bytes(&marni.vertices),
+                                ModelDraws::Marni(marni.runs.clone()),
+                            ),
+                            None => (
+                                as_bytes(&model.vertices),
+                                ModelDraws::Page(model.vertices.len() as u32),
+                            ),
+                        };
+                        let Some(page) = page.filter(|_| !bytes.is_empty()) else {
                             continue;
                         };
-                        let first = model_vertices.len() as u32;
-                        model_vertices.extend_from_slice(&model.vertices);
+                        let offset = model_vertices.len() as u32;
+                        model_vertices.extend_from_slice(bytes);
                         // The item's own rect at the target's resolution.
                         let [x0, y0, x1, y1] = item.rect;
                         let side = |extent: f32, target: u32, frame: u32| {
@@ -3454,12 +3496,13 @@ impl GpuRenderer {
                         );
                         let run = ModelRun {
                             page,
-                            first,
-                            count,
+                            offset,
+                            draws,
                             slot: models.len(),
                         };
+                        let slot = run.slot;
                         models.push((run, size));
-                        (MODE_PREMULTIPLIED, ItemImage::Model(run.slot))
+                        (MODE_PREMULTIPLIED, ItemImage::Model(slot))
                     }
                 };
                 let first = vertices.len() as u32;
@@ -3485,7 +3528,7 @@ impl GpuRenderer {
                 }
                 self.upload_buffer(copy, self.overlay_buffer, bytes, true)?;
             }
-            let bytes = as_bytes(&model_vertices);
+            let bytes = &model_vertices[..];
             if !bytes.is_empty() {
                 if self.model_capacity < bytes.len() as u32 {
                     let capacity = (bytes.len() as u32).next_power_of_two();
@@ -3498,8 +3541,8 @@ impl GpuRenderer {
                 }
                 self.upload_buffer(copy, self.model_buffer, bytes, true)?;
             }
-            for &(run, size) in &models {
-                self.ensure_model_target(run.slot, size)?;
+            for (run, size) in &models {
+                self.ensure_model_target(run.slot, *size)?;
             }
             Ok((
                 vertices,
@@ -3511,7 +3554,7 @@ impl GpuRenderer {
         let (vertices, draws, models) = uploads?;
 
         for run in &models {
-            self.render_model(command, &self.model_targets[run.slot], *run)?;
+            self.render_model(command, &self.model_targets[run.slot], run)?;
             self.model_frame = self.overlay_frame;
         }
 
@@ -5790,6 +5833,7 @@ mod tests {
                 draw2d::Kind::Model(Arc::new(hires::Model {
                     source: hires::ModelSource::Item(ivm.clone()),
                     vertices,
+                    marni: None,
                     page: None,
                 })),
                 rect,
@@ -5840,6 +5884,134 @@ mod tests {
         assert!(gpu.model_targets.is_empty());
     }
 
+    /// An RE 2 character on a screen (the gallery's) is drawn as the
+    /// software renderer draws it: its texels filtered, a semi-transparent
+    /// packet blended over what is behind it, and a wall in front hiding the
+    /// one behind, whatever the order.
+    #[test]
+    fn gpu_2d_pass_filters_an_re2_character_as_software() {
+        let _lock = crate::audio::test_lock::sdl();
+        let Ok(_sdl) = crate::engine::SdlHandle::acquire() else {
+            eprintln!("skipping: SDL video unavailable");
+            return;
+        };
+        let mut gpu = match GpuRenderer::offscreen(2) {
+            Ok(gpu) => gpu,
+            Err(err) => {
+                eprintln!("skipping: {err:#}");
+                return;
+            }
+        };
+        // Texels of 1 to 4 in no pattern, a dozen pixels each on the screen.
+        let mut palettes = vec![[0, 0, 0, 255]; crate::model::PALETTE_ROW_LEN];
+        palettes[1] = [240, 40, 40, 255];
+        palettes[2] = [40, 240, 40, 255];
+        palettes[3] = [40, 40, 240, 255];
+        palettes[4] = [240, 240, 240, 255];
+        // As wide as its Direct3D texture, so none of it is transparent.
+        let texture = Texture8 {
+            width: 256,
+            height: 32,
+            indices: (0..8192u32).map(|i| (i * i / 7 % 4 + 1) as u8).collect(),
+            palettes: palettes.repeat(2),
+            stp: vec![true; 2 * crate::model::PALETTE_ROW_LEN],
+        };
+        let wall = |corners: [u16; 3], blend| TmdPrim {
+            vertices: corners,
+            normals: [0; 3],
+            uv: [[1, 1], [14, 1], [1, 14]],
+            clut: 480 << 6,
+            tsb: 0,
+            textured: true,
+            blend,
+            mix: crate::model::PacketMix::Weighted,
+            raw_y: false,
+            uv_nudge: [0; 3],
+            flat_color: None,
+            quad: None,
+        };
+        let model = Arc::new(crate::model::Emd {
+            marni: Some(crate::model::MarniLayout::CHARACTER),
+            skeleton: crate::model::Skeleton {
+                relative: vec![[0; 3]],
+                children: vec![Vec::new()],
+            },
+            keyframes: Vec::new(),
+            clips: Vec::new(),
+            damage_clips: Vec::new(),
+            damage_keyframes: Vec::new(),
+            banks: Vec::new(),
+            mesh: Tmd {
+                objects: vec![TmdObject {
+                    vertices: vec![
+                        [-1400, -1000, 0],
+                        [1000, -1000, 0],
+                        [-1400, 1000, 0],
+                        [-200, -900, -200],
+                        [1400, -900, 200],
+                        [-200, 900, 200],
+                        [-900, -200, -400],
+                        [900, -200, -400],
+                        [-900, 1100, -400],
+                    ],
+                    normals: vec![[0, 0, -4096]],
+                    prims: vec![
+                        wall([3, 4, 5], false),
+                        wall([0, 1, 2], false),
+                        wall([6, 7, 8], true),
+                    ],
+                    size: crate::model::DrawSize::Whole,
+                    screen: None,
+                }],
+            },
+            texture,
+            morphs: Vec::new(),
+            triangles: Vec::new(),
+        });
+        let joints = [Mat4x3 {
+            r: crate::anim::IDENTITY_MATRIX,
+            t: [0, 0, 3000],
+        }];
+        let camera = Camera {
+            view: crate::anim::IDENTITY_MATRIX,
+            trans: [0, 0, 0],
+            fov: 300,
+            roll: 0,
+            screen: [0, 0],
+            from: [0, 0, 0],
+            look_at: [0, 0, 100],
+            mirrored: None,
+            view_z_shift: 0,
+            near_clip: false,
+            centre_only: false,
+            stored: None,
+        };
+        let mut software = Framebuffer::new();
+        software.draw_character_coloured(&model, &joints, &camera, [0, 0], [0x80; 3], false);
+        let mut recorded = Framebuffer::new();
+        recorded.record();
+        recorded.draw_character_coloured(&model, &joints, &camera, [0, 0], [0x80; 3], false);
+        gpu.draw_frame(recorded.list().unwrap()).unwrap();
+        let (pixels, size) = read_target(&gpu);
+        assert_eq!(size, (640, 480));
+        let (mut covered, mut apart) = (0, 0);
+        for (index, want) in software.rgba.as_chunks::<4>().0.iter().enumerate() {
+            let (left, top) = (index % 320 * 2, index / 320 * 2);
+            let off = (0..3).any(|channel| {
+                let at = |x: usize, y: usize| u32::from(pixels[(y * 640 + x) * 4 + channel]);
+                let four =
+                    at(left, top) + at(left + 1, top) + at(left, top + 1) + at(left + 1, top + 1);
+                (four / 4).abs_diff(u32::from(want[channel])) > 4
+            });
+            covered += usize::from(want[..3] != [0; 3]);
+            apart += usize::from(off);
+        }
+        assert!(covered > 15_000, "{covered} pixels drawn");
+        // The triangles' edges may fall on either side of a pixel's centre.
+        assert!(apart * 100 < covered, "{apart} of {covered} pixels apart");
+        gpu.retire();
+    }
+
     /// A model's HD page replacement is bound and sampled; without one the
     /// base palette draws.
     #[test]
@@ -5885,6 +6057,7 @@ mod tests {
                 draw2d::Kind::Model(Arc::new(hires::Model {
                     source: hires::ModelSource::Item(ivm.clone()),
                     vertices: vertices.clone(),
+                    marni: None,
                     page,
                 })),
                 [100.0, 80.0, 200.0, 160.0],
